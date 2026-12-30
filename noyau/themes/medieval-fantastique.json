@@ -1,0 +1,71 @@
+{
+  "id": "medieval-fantastique",
+  "nom": "Médiéval fantastique",
+  "description": "Royaumes anciens, routes peu sûres, magie rare et ruines pleines de secrets.",
+  "monnaie": "pièces d'or",
+  "competences": {
+    "combat_rapproche": "Combat rapproché", "combat_distance": "Tir", "esquive": "Esquive", "athletisme": "Athlétisme",
+    "discretion": "Discrétion", "perception": "Perception", "survie": "Survie", "soins": "Soins", "savoir": "Savoir",
+    "artisanat": "Artisanat et serrures", "persuasion": "Persuasion", "intimidation": "Intimidation",
+    "tromperie": "Tromperie", "commandement": "Commandement", "pouvoir": "Magie"
+  },
+  "archetypes": [
+    {"id": "guerrier", "nom": "Guerrier", "description": "Solide, toujours en première ligne.", "caracs": {"force": 8, "agilite": 5, "constitution": 7, "intelligence": 4, "volonte": 5, "charisme": 4}, "competences": {"combat_rapproche": 3, "athletisme": 2, "esquive": 1, "intimidation": 1, "commandement": 1}, "arme": "epee", "armure": "mailles"},
+    {"id": "rodeur", "nom": "Rôdeur", "description": "À l'aise dehors, l'arc toujours prêt.", "caracs": {"force": 5, "agilite": 8, "constitution": 6, "intelligence": 5, "volonte": 5, "charisme": 4}, "competences": {"combat_distance": 3, "survie": 2, "perception": 2, "discretion": 1}, "arme": "arc", "armure": "cuir"},
+    {"id": "mage", "nom": "Mage", "description": "Fragile, savant, redoutable quand sa magie répond.", "caracs": {"force": 3, "agilite": 5, "constitution": 5, "intelligence": 8, "volonte": 8, "charisme": 4}, "competences": {"pouvoir": 3, "savoir": 3, "perception": 1, "esquive": 1}, "arme": "baton", "armure": "robe"},
+    {"id": "voleur", "nom": "Voleur", "description": "Passe où personne ne passe, et ouvre ce qui est fermé.", "caracs": {"force": 4, "agilite": 9, "constitution": 5, "intelligence": 6, "volonte": 4, "charisme": 5}, "competences": {"discretion": 2, "artisanat": 2, "esquive": 2, "combat_distance": 1, "tromperie": 1}, "arme": "dagues", "armure": "cuir"},
+    {"id": "soigneur", "nom": "Soigneur", "description": "Garde le groupe debout.", "caracs": {"force": 5, "agilite": 4, "constitution": 6, "intelligence": 7, "volonte": 6, "charisme": 5}, "competences": {"soins": 3, "savoir": 1, "persuasion": 1, "combat_rapproche": 2, "survie": 1}, "arme": "masse", "armure": "cuir"},
+    {"id": "barde", "nom": "Barde", "description": "Connaît tout le monde, ou le fait croire.", "caracs": {"force": 4, "agilite": 6, "constitution": 5, "intelligence": 5, "volonte": 5, "charisme": 8}, "competences": {"persuasion": 3, "tromperie": 2, "commandement": 1, "combat_rapproche": 1, "savoir": 1}, "arme": "rapiere", "armure": "cuir"}
+  ],
+  "armes": [
+    {"id": "baton", "nom": "Bâton", "de": 6, "distance": false, "prix": 5},
+    {"id": "dagues", "nom": "Dagues de lancer", "de": 6, "distance": true, "prix": 15},
+    {"id": "masse", "nom": "Masse", "de": 8, "distance": false, "prix": 30},
+    {"id": "rapiere", "nom": "Rapière", "de": 8, "distance": false, "prix": 35},
+    {"id": "epee", "nom": "Épée", "de": 8, "distance": false, "prix": 40},
+    {"id": "arc", "nom": "Arc", "de": 8, "distance": true, "prix": 45},
+    {"id": "hache", "nom": "Grande hache", "de": 10, "distance": false, "prix": 110},
+    {"id": "arbalete", "nom": "Arbalète", "de": 10, "distance": true, "prix": 130},
+    {"id": "lame-runique", "nom": "Lame runique", "de": 12, "distance": false, "prix": 320}
+  ],
+  "armures": [
+    {"id": "robe", "nom": "Robe épaisse", "protection": 0, "prix": 5},
+    {"id": "cuir", "nom": "Armure de cuir", "protection": 1, "prix": 30},
+    {"id": "mailles", "nom": "Cotte de mailles", "protection": 2, "prix": 90},
+    {"id": "plates", "nom": "Armure de plates", "protection": 3, "prix": 260}
+  ],
+  "remede": "Potion de soins",
+  "prix_remede": 20,
+  "adversaires": [
+    {"id": "gobelin", "nom": "Gobelin", "pv": 10, "attaque": 48, "defense": 5, "de": 6, "bonus": 1, "armure": 0, "initiative": 6, "parle": true, "milieux": ["route", "foret", "grotte", "forteresse"]},
+    {"id": "bandit", "nom": "Bandit", "pv": 14, "attaque": 52, "defense": 6, "de": 6, "bonus": 2, "armure": 1, "initiative": 5, "parle": true, "milieux": ["route", "foret", "forteresse", "landes"]},
+    {"id": "loup", "nom": "Loup", "pv": 11, "attaque": 54, "defense": 9, "de": 6, "bonus": 1, "armure": 0, "initiative": 8, "milieux": ["route", "foret", "landes", "montagne"]},
+    {"id": "araignee", "nom": "Araignée géante", "pv": 13, "attaque": 50, "defense": 8, "de": 8, "bonus": 1, "armure": 0, "initiative": 7, "milieux": ["foret", "grotte", "marais"]},
+    {"id": "squelette", "nom": "Squelette", "pv": 12, "attaque": 50, "defense": 4, "de": 8, "bonus": 1, "armure": 1, "initiative": 4, "milieux": ["forteresse", "marais", "landes"]},
+    {"id": "orque", "nom": "Orque", "pv": 20, "attaque": 56, "defense": 5, "de": 10, "bonus": 2, "armure": 1, "initiative": 4, "parle": true, "milieux": ["forteresse", "montagne", "route"]},
+    {"id": "troll", "nom": "Troll", "pv": 32, "attaque": 52, "defense": 3, "de": 12, "bonus": 3, "armure": 1, "initiative": 3, "milieux": ["grotte", "montagne", "marais"]},
+    {"id": "capitaine", "nom": "Capitaine renégat", "pv": 30, "attaque": 66, "defense": 9, "de": 10, "bonus": 2, "armure": 2, "initiative": 6, "parle": true, "chef": true, "milieux": ["forteresse"]},
+    {"id": "liche", "nom": "Sorcier mort-vivant", "pv": 26, "attaque": 68, "defense": 7, "de": 12, "bonus": 2, "armure": 1, "initiative": 5, "parle": true, "chef": true, "milieux": ["forteresse"]},
+    {"id": "reine-araignee", "nom": "Reine araignée", "pv": 32, "attaque": 62, "defense": 9, "de": 10, "bonus": 2, "armure": 1, "initiative": 8, "chef": true, "milieux": ["grotte"]},
+    {"id": "drake", "nom": "Jeune dragon", "pv": 38, "attaque": 64, "defense": 7, "de": 12, "bonus": 3, "armure": 2, "initiative": 6, "parle": true, "chef": true, "milieux": ["grotte"]}
+  ],
+  "lieux": [
+    {"genre": "ville", "nom": "Ville", "noms": ["Hautemarche", "Port-Aubier", "Valombre", "Roquelune", "Clairgarde", "Sept-Tours"], "descriptions": ["Une ville serrée derrière ses remparts, bruyante du matin au soir.", "Des toits d'ardoise, un marché couvert et des gardes qui observent chaque arrivant."]},
+    {"genre": "village", "nom": "Village", "noms": ["Fontbrune", "Les Aulnes", "Pierrelevée", "Moulinrouge", "Combe-aux-Merles", "Vieuxpont", "Trois-Chênes", "Noirépine"], "descriptions": ["Une vingtaine de maisons autour d'un puits. On vous regarde passer sans hostilité.", "Des champs, un moulin, une auberge à l'enseigne écaillée.", "Le village sent le feu de bois et le pain. Un chien aboie, sans conviction."]},
+    {"genre": "sauvage", "nom": "Forêt", "milieu": "foret", "noms": ["Bois des Murmures", "Forêt d'Ormeval", "Futaie Grise", "Bois-Perdu"], "descriptions": ["Les arbres se referment derrière vous et les bruits de la route s'éteignent.", "La lumière tombe en taches vertes. Quelque chose a marché ici récemment."]},
+    {"genre": "sauvage", "nom": "Marais", "milieu": "marais", "noms": ["Marais des Lanternes", "Fagne Noire", "Les Eaux Mortes"], "descriptions": ["Le sentier disparaît par endroits sous une eau noire et tiède.", "Des lueurs flottent au ras des roseaux."]},
+    {"genre": "sauvage", "nom": "Montagne", "milieu": "montagne", "noms": ["Dent du Corbeau", "Mont Cendré", "Les Aiguilles"], "descriptions": ["Le vent siffle entre les pierres et l'air devient vif.", "Un chemin de chèvres longe le vide."]},
+    {"genre": "sauvage", "nom": "Landes", "milieu": "landes", "noms": ["Landes de Brume", "Lande aux Menhirs", "Plaine des Os"], "descriptions": ["De la bruyère à perte de vue, et quelques pierres dressées par on ne sait qui.", "Rien n'arrête le vent. Rien ne vous cache non plus."]},
+    {"genre": "frontiere", "nom": "Passage", "noms": ["Col de la Sentinelle", "Pont des Géants", "Porte des Brumes", "Gué du Bout-du-Monde"], "descriptions": ["Au-delà commence une contrée que personne ici ne connaît vraiment.", "Une borne usée marque la fin des terres connues."]}
+  ],
+  "contrees": ["Marches d'Ormeval", "Pays de Brume", "Comté de Valserre", "Terres du Corbeau", "Royaume d'Istre", "Baronnie de Haute-Lande"],
+  "prenoms": ["Aldric", "Maëlle", "Corentin", "Isaure", "Bertrand", "Ysolde", "Gauvain", "Mahaut", "Renaud", "Aliénor", "Tancrède", "Brunehilde", "Odon", "Séraphine", "Lambert", "Guenièvre", "Eudes", "Héloïse", "Thibaut", "Clémence"],
+  "metiers": ["aubergiste", "forgeron", "herboriste", "marchand", "garde", "meunier", "prêtre", "chasseur", "tisserand", "érudit"],
+  "temperaments": ["bavard", "méfiant", "jovial", "mélancolique", "rusé", "pieux", "impatient", "timide"],
+  "objets_de_quete": ["la couronne ternie", "le grimoire scellé", "la cloche d'argent", "l'épée du fondateur", "la coupe des serments", "le médaillon de famille"],
+  "meteos": ["ciel clair", "nuages bas", "pluie fine", "brouillard", "vent froid", "orage"],
+  "ambiances_forteresse": ["Une salle de garde aux râteliers vides.", "Un réfectoire dont les tables sont renversées.", "Une chapelle aux vitraux brisés.", "Un dortoir où la paille a pourri.", "Une cuisine froide. Quelqu'un y est passé il y a peu.", "Une bibliothèque rongée par l'humidité.", "Une galerie de portraits aux visages griffés.", "Un cellier rempli de tonneaux éventrés."],
+  "ambiances_grotte": ["Une caverne où l'eau goutte sans fin.", "Un boyau étroit qui s'ouvre sur une salle basse.", "Des champignons pâles éclairent faiblement la roche.", "Un lac souterrain, parfaitement immobile.", "Des os jonchent le sol.", "Des cristaux renvoient la lueur de votre torche.", "Un courant d'air froid vient d'une fissure.", "Des marques de griffes couvrent les parois."],
+  "noms_forteresse": ["Fort-Déchu", "Tour du Parjure", "Donjon de Malegarde", "Château des Corneilles"],
+  "noms_grotte": ["Antre du Vieux Souffle", "Grottes de l'Écho", "Gouffre aux Crânes", "Cavernes de Suie"]
+}

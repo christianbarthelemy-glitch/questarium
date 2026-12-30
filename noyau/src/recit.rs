@@ -1,0 +1,209 @@
+//! Textes simples, sans IA. Plus tard, l'IA racontera les mêmes faits avec ses mots.
+use crate::combat::{Combat, Evenement, Fin};
+use crate::hasard::Alea;
+use crate::partie::Moyen;
+use crate::regles::{Competence, Issue, Tirage};
+use crate::theme::Theme;
+use Issue::*;
+
+pub fn liste(noms: &[&str]) -> String {
+    match noms {
+        [] => String::new(),
+        [n] => (*n).into(),
+        [debut @ .., fin] => format!("{} et {fin}", debut.join(", ")),
+    }
+}
+
+pub fn attitude(a: i32) -> &'static str {
+    match a {
+        ..=-2 => "hostile",
+        -1 => "sur ses gardes",
+        0 => "neutre",
+        1 => "bien disposé envers vous",
+        _ => "en confiance",
+    }
+}
+
+/// « ciel clair » se lit bien après « sous un » ; pour le reste, on reste neutre.
+pub fn sous(meteo: &str) -> String {
+    if meteo.starts_with("ciel") { meteo.into() } else { format!("ciel changeant ({meteo})") }
+}
+
+pub fn action_libre(q: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} réussit au-delà de toute attente."),
+        Reussite => format!("{q} y parvient."),
+        Echec => format!("{q} n'y arrive pas."),
+        EchecCritique => format!("{q} échoue, et cela tourne vraiment mal."),
+    }
+}
+
+pub fn campement(q: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} trouve un abri parfait, sec et invisible de la route."),
+        Reussite => format!("{q} choisit un bon endroit et organise les tours de garde."),
+        Echec => format!("{q} n'a rien trouvé de mieux que ce creux humide."),
+        EchecCritique => format!("{q} allume un feu bien trop visible."),
+    }
+}
+
+pub fn exploration(q: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} lit le terrain comme un livre ouvert."),
+        Reussite => format!("{q} ouvre la marche et trouve ce que d'autres auraient manqué."),
+        Echec => format!("{q} vous fait tourner en rond pendant trois heures."),
+        EchecCritique => format!("{q} vous mène droit dans un mauvais pas."),
+    }
+}
+
+pub fn discussion(q: &str, h: &str, c: Competence, i: Issue) -> String {
+    match (c, i) {
+        (Competence::Persuasion, Exceptionnelle) => format!("{q} et {h} parlent comme de vieux amis."),
+        (Competence::Persuasion, Reussite) => format!("{h} se détend et répond volontiers aux questions. {q} écoute."),
+        (Competence::Persuasion, Echec) => format!("{h} répond par politesse, sans rien dire d'utile."),
+        (Competence::Persuasion, EchecCritique) => format!("{q} touche un sujet douloureux. {h} coupe court."),
+        (Competence::Intimidation, Exceptionnelle | Reussite) => format!("{q} fait un pas de trop. {h} pâlit et parle."),
+        (Competence::Intimidation, Echec) => format!("{h} soutient le regard et se tait."),
+        (Competence::Intimidation, EchecCritique) => format!("{h} appelle à l'aide. Tout le monde a vu {q}."),
+        (_, Exceptionnelle | Reussite) => format!("{q} invente une histoire. {h} y croit."),
+        (_, Echec) => format!("{h} plisse les yeux : l'histoire ne tient pas."),
+        (_, EchecCritique) => format!("{q} s'embrouille dans son mensonge. {h} n'oubliera pas."),
+    }
+}
+
+pub fn soin(q: &str, cible: &str, i: Issue) -> String {
+    let qui = if q == cible { "ses propres blessures".to_string() } else { format!("les blessures ({cible})") };
+    match i {
+        Exceptionnelle => format!("{q} soigne {qui} avec une adresse remarquable."),
+        Reussite => format!("{q} nettoie et bande {qui}."),
+        Echec => format!("{q} fait de son mieux avec {qui}, sans grand effet."),
+        EchecCritique => format!("{q} aggrave presque {qui}, et doit s'arrêter là."),
+    }
+}
+
+pub fn contourner(q: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} vous guide si bien que personne ne lève la tête."),
+        Reussite => format!("{q} trouve un détour. Vous retenez votre souffle, et vous passez."),
+        Echec => format!("Une pierre roule sous le pied : {q} se fige, trop tard."),
+        EchecCritique => format!("{q} trébuche en plein milieu. Tous les regards se tournent vers vous."),
+    }
+}
+
+pub fn guet(q: &str, ou: &str, noms: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle | Reussite => format!("{ou}, {q} lève la main. Droit devant, sans vous avoir vus : {noms}."),
+        Echec => format!("{ou}, {q} n'a rien vu venir."),
+        EchecCritique => format!("{ou}, {q} regardait ailleurs au pire moment."),
+    }
+}
+
+pub fn piege_vu(q: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} repère un piège et le rend inoffensif d'un geste."),
+        Reussite => format!("{q} repère un fil tendu au ras du sol. Vous l'enjambez."),
+        _ => format!("{q} ne remarque rien. Un déclic résonne."),
+    }
+}
+
+pub fn piege_subi(q: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} bondit en arrière. Le piège claque dans le vide."),
+        Reussite => format!("{q} se jette de côté et évite le pire."),
+        Echec => format!("{q} n'a pas le temps de réagir."),
+        EchecCritique => format!("{q} plonge exactement du mauvais côté."),
+    }
+}
+
+pub fn porte(q: &str, m: Moyen, i: Issue) -> String {
+    match (m, i) {
+        (Moyen::Crocheter, Exceptionnelle | Reussite) => format!("{q} écoute, tourne, appuie. La serrure s'ouvre."),
+        (Moyen::Crocheter, Echec) => format!("{q} s'acharne en vain sur la serrure."),
+        (Moyen::Crocheter, EchecCritique) => format!("Un crochet casse net. Cette fois, {q} ne pourra plus rien en faire."),
+        (Moyen::Forcer, Exceptionnelle | Reussite) => format!("{q} prend son élan, et la porte vole en éclats."),
+        (Moyen::Forcer, _) => format!("{q} heurte la porte de toutes ses forces. Elle ne bouge pas."),
+    }
+}
+
+pub fn fouille(q: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("Rien n'échappe à {q}."),
+        Reussite => format!("{q} fouille avec méthode."),
+        Echec => format!("{q} retourne la salle sans rien remarquer de spécial."),
+        EchecCritique => format!("{q} ne trouve que de la poussière, et beaucoup."),
+    }
+}
+
+pub fn survie(q: &str, survit: bool) -> String {
+    if survit { format!("{q} respire encore, à peine.") } else { format!("{q} ne se relèvera pas. Le groupe se tait.") }
+}
+
+/// Raconte un fait de combat. En combat automatique, seuls les moments marquants restent.
+pub fn evenement(c: &Combat, e: &Evenement, t: &Theme, detaille: bool, alea: &mut Alea) -> Option<(String, Option<Tirage>)> {
+    let nom = |i: &usize| c.combattants[*i].nom.as_str();
+    let sans = |s: String| Some((s, None));
+    match e {
+        Evenement::Tour(n) => detaille.then(|| (format!("Tour {n}"), None)),
+        Evenement::Attaque { par, cible, pouvoir, tirage, degats, abattu } => {
+            if !detaille && !abattu && !matches!(tirage.issue, Exceptionnelle | EchecCritique) {
+                return None;
+            }
+            let (a, b) = (nom(par), nom(cible));
+            let art = t.competence(Competence::Pouvoir).to_lowercase();
+            let mut s = match (tirage.issue, pouvoir) {
+                (Exceptionnelle, false) => format!("{a} trouve la faille parfaite. {b} encaisse un coup terrible : {degats} dégâts."),
+                (Exceptionnelle, true) => format!("{a} déchaîne son art ({art}). {b} est frappé de plein fouet : {degats} dégâts."),
+                (Reussite, false) => alea
+                    .choisir(&[
+                        format!("{a} touche {b} : {degats} dégâts."),
+                        format!("{a} frappe, {b} accuse le coup : {degats} dégâts."),
+                        format!("{b} ne pare pas assez vite. {a} inflige {degats} dégâts."),
+                    ])
+                    .clone(),
+                (Reussite, true) => format!("{a} atteint {b} ({art}) : {degats} dégâts."),
+                (Echec, false) => alea
+                    .choisir(&[
+                        format!("{a} attaque {b}, sans toucher."),
+                        format!("{b} esquive. {a} frappe dans le vide."),
+                        format!("L'attaque glisse : {a} manque {b}."),
+                    ])
+                    .clone(),
+                (Echec, true) => format!("{a} se concentre, mais rien ne vient ({art})."),
+                (EchecCritique, _) => format!("{a} manque {b} et perd l'équilibre."),
+            };
+            if *abattu {
+                s.push_str(&format!(" {b} s'écroule."));
+            }
+            Some((s, Some(tirage.clone())))
+        }
+        Evenement::Soin { par, cible, tirage, points } => {
+            let s = if *points > 0 { format!("{} soigne {} : {points} PV rendus.", nom(par), nom(cible)) } else { format!("{} tente de soigner {}, sans effet.", nom(par), nom(cible)) };
+            Some((s, Some(tirage.clone())))
+        }
+        Evenement::Remede { par, cible, points } => {
+            let pour = if par == cible { String::new() } else { format!(" pour {}", nom(cible)) };
+            sans(format!("{} : {}{pour}, {points} PV rendus.", nom(par), t.remede.to_lowercase()))
+        }
+        Evenement::Protection { par } => sans(format!("{} se met en garde.", nom(par))),
+        Evenement::Aide { par, cible } => sans(format!("{} ouvre une brèche pour {}.", nom(par), nom(cible))),
+        Evenement::Parole { par, tirage } => {
+            let s = if tirage.issue.reussie() { format!("{} trouve les mots justes. Les armes s'abaissent.", nom(par)) } else { format!("{} parle, mais personne n'écoute.", nom(par)) };
+            Some((s, Some(tirage.clone())))
+        }
+        Evenement::Fuite { par, tirage } => {
+            let s = if tirage.issue.reussie() { format!("{} crie la retraite, et tout le monde suit.", nom(par)) } else { format!("{} cherche une issue, sans la trouver.", nom(par)) };
+            Some((s, Some(tirage.clone())))
+        }
+        Evenement::Desarroi { par, surpris } => (detaille && !surpris).then(|| (format!("{} perd son tour à reprendre ses esprits.", nom(par)), None)),
+        Evenement::Deserte { par } => sans(format!("{} jette un regard autour de soi et s'enfuit.", nom(par))),
+        Evenement::Fin(f) => sans(
+            match f {
+                Fin::Victoire => "Le silence retombe. Vous avez gagné.",
+                Fin::Defaite => "Votre dernier combattant tombe à son tour.",
+                Fin::Fuite => "Vous courez sans vous retourner.",
+                Fin::Accord => "L'affrontement s'arrête là, sans un coup de plus.",
+            }
+            .into(),
+        ),
+    }
+}

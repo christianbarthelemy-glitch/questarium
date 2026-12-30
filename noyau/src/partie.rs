@@ -1,0 +1,1251 @@
+//! La partie : son état complet, les choix offerts au joueur et leurs conséquences.
+use crate::combat::*;
+use crate::donjon::{Contenu, EtatPassage};
+use crate::hasard::Alea;
+use crate::monde::{But, EtatQuete, Monde, Route};
+use crate::personnage::{Etat, Fiche, Personnage};
+use crate::recit;
+use crate::regles::*;
+use crate::theme::{GenreLieu, Theme};
+use crate::{Erreur, Resultat};
+use serde::{Deserialize, Serialize};
+
+pub const VERSION: u32 = 1;
+const JOUR: i64 = 24 * 60;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tonalite {
+    Serieuse,
+    Humoristique,
+    Dramatique,
+    Cosy,
+    Epique,
+    Horreur,
+    Mystere,
+}
+
+/// Ce que le joueur choisit en commençant.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Options {
+    pub titre: String,
+    pub theme: String,
+    pub tonalite: Tonalite,
+    pub difficulte: Difficulte,
+    pub mort_definitive: bool,
+    /// Début d'aventure écrit par le joueur (facultatif).
+    #[serde(default)]
+    pub debut: String,
+    pub groupe: Vec<Fiche>,
+    #[serde(default)]
+    pub graine: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GenreEntree {
+    Recit,
+    Action,
+    Combat,
+    Info,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Entree {
+    pub n: u64,
+    pub minutes: i64,
+    pub genre: GenreEntree,
+    pub texte: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tirage: Option<Tirage>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DansDonjon {
+    pub donjon: usize,
+    pub salle: usize,
+    pub precedente: usize,
+}
+
+/// Des adversaires repérés avant qu'ils ne voient le groupe.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Menace {
+    pub adversaires: Vec<Combattant>,
+    /// D'où vient le groupe, pour rebrousser chemin sur une route.
+    pub origine: Option<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Partie {
+    pub version: u32,
+    pub titre: String,
+    pub theme: String,
+    pub tonalite: Tonalite,
+    pub difficulte: Difficulte,
+    pub mort_definitive: bool,
+    pub debut: String,
+    pub graine: u64,
+    pub alea: Alea,
+    /// Temps écoulé depuis le premier jour à minuit.
+    pub minutes: i64,
+    pub meteo: String,
+    pub or: i32,
+    pub remedes: i32,
+    pub groupe: Vec<Personnage>,
+    pub monde: Monde,
+    pub lieu: usize,
+    pub donjon: Option<DansDonjon>,
+    pub menace: Option<Menace>,
+    pub combat: Option<Combat>,
+    /// Jour du dernier soin reçu, par personnage : un par jour.
+    pub soignes: Vec<Option<i64>>,
+    pub perdue: bool,
+    /// Numéro de la dernière entrée du journal.
+    pub derniere: u64,
+    /// Entrées créées depuis le dernier enregistrement.
+    #[serde(skip)]
+    pub nouvelles: Vec<Entree>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Moyen {
+    Crocheter,
+    Forcer,
+}
+
+/// Une action du joueur. `personnage` est la place dans le groupe.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Action {
+    Voyager { route: usize },
+    PasserFrontiere,
+    Explorer { personnage: usize },
+    Auberge,
+    Camper { personnage: usize },
+    AcheterRemede,
+    AcheterArme { objet: String, personnage: usize },
+    AcheterArmure { objet: String, personnage: usize },
+    Discuter { habitant: usize, competence: Competence, personnage: usize },
+    AccepterQuete { quete: usize },
+    RendreQuete { quete: usize },
+    EntrerDonjon,
+    SortirDonjon,
+    Avancer { passage: usize },
+    Ouvrir { passage: usize, moyen: Moyen, personnage: usize },
+    Fouiller { personnage: usize },
+    Soigner { cible: usize, personnage: usize },
+    BoireRemede { personnage: usize },
+    /// Face à une menace repérée.
+    Surprendre,
+    Contourner { personnage: usize },
+    Rebrousser,
+    Combat { geste: Geste },
+    CombatAutomatique,
+    /// Action libre : le joueur (plus tard l'IA) choisit la compétence et la difficulté.
+    Tenter { personnage: usize, competence: Competence, epreuve: Epreuve, intention: String },
+}
+
+impl Action {
+    fn personnage(&mut self) -> Option<&mut usize> {
+        match self {
+            Action::Explorer { personnage }
+            | Action::Camper { personnage }
+            | Action::AcheterArme { personnage, .. }
+            | Action::AcheterArmure { personnage, .. }
+            | Action::Discuter { personnage, .. }
+            | Action::Ouvrir { personnage, .. }
+            | Action::Fouiller { personnage }
+            | Action::Soigner { personnage, .. }
+            | Action::BoireRemede { personnage }
+            | Action::Contourner { personnage } => Some(personnage),
+            _ => None,
+        }
+    }
+    /// Sépare l'action de celui qui la fait.
+    fn separer(&self) -> (Action, Option<usize>) {
+        let mut a = self.clone();
+        let p = a.personnage().map(std::mem::take);
+        (a, p)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Acteur {
+    pub personnage: usize,
+    pub nom: String,
+    pub chance: Option<i32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Categorie {
+    Quete,
+    Combat,
+    Avancer,
+    Agir,
+    Parler,
+    Acheter,
+    Soigner,
+    Voyager,
+}
+
+/// Une action possible maintenant, prête à afficher.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Choix {
+    pub categorie: Categorie,
+    pub libelle: String,
+    pub detail: String,
+    pub chance: Option<i32>,
+    /// Personnages qui peuvent le faire, le meilleur en premier. Vide : tout le groupe.
+    pub acteurs: Vec<Acteur>,
+    pub action: Action,
+}
+
+impl Partie {
+    pub fn nouvelle(o: Options, graine: u64) -> Resultat<Partie> {
+        let theme = Theme::trouver(&o.theme)?;
+        if !(1..=4).contains(&o.groupe.len()) {
+            return Err(Erreur::Regle("Le groupe compte de un à quatre personnages.".into()));
+        }
+        let titre = o.titre.trim();
+        if titre.is_empty() {
+            return Err(Erreur::Regle("Donnez un titre à la partie.".into()));
+        }
+        let groupe = o.groupe.iter().map(|f| Personnage::creer(&theme, f)).collect::<Resultat<Vec<_>>>()?;
+        let mut noms: Vec<String> = groupe.iter().map(|p| p.nom.to_lowercase()).collect();
+        noms.sort();
+        if noms.windows(2).any(|w| w[0] == w[1]) {
+            return Err(Erreur::Regle("Deux personnages portent le même nom.".into()));
+        }
+        let graine = o.graine.unwrap_or(graine);
+        let mut alea = Alea::new(graine);
+        let mut monde = Monde::default();
+        let lieu = monde.ajouter_contree(&sans_homonymes(&theme, &groupe), &mut alea);
+        monde.lieux[lieu].visite = true;
+        monde.quetes[0].etat = EtatQuete::Proposee;
+        let donneur = monde.quetes[0].donneur;
+        monde.habitants[donneur].rencontre = true;
+        monde.habitants[donneur].attitude = monde.habitants[donneur].attitude.max(0);
+        let meteo = alea.choisir(&theme.meteos).clone();
+        let mut p = Partie {
+            version: VERSION,
+            titre: titre.into(),
+            theme: theme.id.clone(),
+            tonalite: o.tonalite,
+            difficulte: o.difficulte,
+            mort_definitive: o.mort_definitive && o.tonalite != Tonalite::Cosy,
+            debut: o.debut.trim().into(),
+            graine,
+            alea,
+            minutes: 8 * 60,
+            meteo,
+            or: 30 * groupe.len() as i32,
+            remedes: 2,
+            soignes: vec![None; groupe.len()],
+            groupe,
+            monde,
+            lieu,
+            donjon: None,
+            menace: None,
+            combat: None,
+            perdue: false,
+            derniere: 0,
+            nouvelles: vec![],
+        };
+        if !p.debut.is_empty() {
+            p.dire(p.debut.clone());
+        }
+        let l = &p.monde.lieux[lieu];
+        let h = &p.monde.habitants[donneur];
+        let texte = format!(
+            "{} : {}. {} {}, {} plutôt {}, vous fait signe : « {} Accepteriez-vous d'y aller ? »",
+            p.monde.contrees[0], l.nom, l.description, h.nom, h.metier, h.temperament, p.monde.quetes[0].texte
+        );
+        p.dire(texte);
+        Ok(p)
+    }
+
+    pub fn theme(&self) -> Theme {
+        Theme::trouver(&self.theme).expect("thème vérifié à l'ouverture")
+    }
+    pub fn jour(&self) -> i64 {
+        self.minutes / JOUR + 1
+    }
+
+    // ------------------------------------------------------------- journal
+
+    fn noter(&mut self, genre: GenreEntree, texte: String, tirage: Option<Tirage>) {
+        self.derniere += 1;
+        self.nouvelles.push(Entree { n: self.derniere, minutes: self.minutes, genre, texte, tirage });
+    }
+    fn dire(&mut self, t: impl Into<String>) {
+        self.noter(GenreEntree::Recit, t.into(), None);
+    }
+    fn informer(&mut self, t: impl Into<String>) {
+        self.noter(GenreEntree::Info, t.into(), None);
+    }
+
+    /// Un personnage tente quelque chose : tirage, marque de progression, récit.
+    fn essayer(&mut self, qui: usize, c: Competence, modificateur: i32, recit: impl Fn(&str, Issue) -> String) -> Issue {
+        let t = self.theme();
+        let chance = self.groupe[qui].chance(c, modificateur + self.difficulte.modificateur());
+        let nom = self.groupe[qui].nom.clone();
+        let tirage = tirer(&mut self.alea, &nom, t.competence(c), chance);
+        let issue = tirage.issue;
+        self.groupe[qui].marquer(c, issue);
+        self.noter(GenreEntree::Recit, recit(&nom, issue), Some(tirage));
+        issue
+    }
+
+    // ------------------------------------------------------------- choix
+
+    fn debout(&self) -> impl Iterator<Item = (usize, &Personnage)> {
+        self.groupe.iter().enumerate().filter(|(_, p)| p.debout())
+    }
+
+    fn acteurs(&self, c: Competence, modificateur: i32) -> Vec<Acteur> {
+        let m = modificateur + self.difficulte.modificateur();
+        let mut v: Vec<Acteur> = self
+            .debout()
+            .map(|(i, p)| Acteur { personnage: i, nom: p.nom.clone(), chance: Some(p.chance(c, m)) })
+            .collect();
+        v.sort_by_key(|a| -a.chance.unwrap_or(0));
+        v
+    }
+    fn meilleur(&self, c: Competence) -> usize {
+        self.acteurs(c, 0).first().map_or(0, |a| a.personnage)
+    }
+
+    fn offre(&self, categorie: Categorie, libelle: impl Into<String>, detail: impl Into<String>, acteurs: Vec<Acteur>, mut action: Action) -> Choix {
+        if let (Some(p), Some(a)) = (action.personnage(), acteurs.first()) {
+            *p = a.personnage;
+        }
+        Choix {
+            categorie,
+            libelle: libelle.into(),
+            detail: detail.into(),
+            chance: acteurs.first().and_then(|a| a.chance),
+            acteurs,
+            action,
+        }
+    }
+
+    pub fn choix(&self) -> Vec<Choix> {
+        if self.perdue {
+            return vec![];
+        }
+        if let Some(c) = &self.combat {
+            return self.choix_combat(c);
+        }
+        if let Some(m) = &self.menace {
+            return self.choix_menace(m);
+        }
+        let mut v = if self.donjon.is_some() { self.choix_donjon() } else { self.choix_lieu() };
+        v.extend(self.choix_soins());
+        v
+    }
+
+    fn choix_combat(&self, c: &Combat) -> Vec<Choix> {
+        let t = self.theme();
+        let moi = c.actif();
+        let h = &c.combattants[moi];
+        let geste = |libelle: String, detail: &str, chance: Option<i32>, geste: Geste| Choix {
+            categorie: Categorie::Combat,
+            libelle,
+            detail: detail.into(),
+            chance,
+            acteurs: vec![],
+            action: Action::Combat { geste },
+        };
+        let mut v = vec![];
+        let ennemis: Vec<usize> = c.camp(false).collect();
+        for &e in &ennemis {
+            v.push(geste(format!("Attaquer {}", c.combattants[e].nom), "", Some(c.chance_attaque(moi, e, false)), Geste::Attaquer { cible: e }));
+        }
+        if h.energie > 0 {
+            for &e in &ennemis {
+                v.push(geste(
+                    format!("{} sur {}", t.competence(Competence::Pouvoir), c.combattants[e].nom),
+                    &format!("Ignore l'armure. Reste {} en énergie.", h.energie),
+                    Some(c.chance_attaque(moi, e, true)),
+                    Geste::Pouvoir { cible: e },
+                ));
+            }
+        }
+        for (i, a) in c.combattants.iter().enumerate().filter(|(_, a)| a.heros.is_some() && a.pv < a.pv_max) {
+            let etat = if a.pv == 0 { "à terre".to_string() } else { format!("{}/{} PV", a.pv, a.pv_max) };
+            v.push(geste(format!("Soigner {}", a.nom), &etat, Some(borner(h.soins)), Geste::Soigner { cible: i }));
+            if c.remedes > 0 {
+                v.push(geste(format!("{} pour {}", t.remede, a.nom), &format!("{etat}. Reste {}.", c.remedes), None, Geste::Remede { cible: i }));
+            }
+        }
+        v.push(geste("Se protéger".into(), "Plus difficile à toucher jusqu'à son prochain tour.", None, Geste::Proteger));
+        for i in c.camp(true).filter(|i| *i != moi) {
+            v.push(geste(format!("Aider {}", c.combattants[i].nom), "Sa prochaine attaque gagne 20 %.", None, Geste::Aider { cible: i }));
+        }
+        if c.peut_parlementer() {
+            v.push(geste("Parlementer".into(), "Une seule tentative par combat, plus facile quand l'ennemi faiblit.", Some(c.chance_parole(moi)), Geste::Parlementer));
+        }
+        v.push(geste("Fuir".into(), "Tout le groupe se replie.", Some(borner(h.fuite)), Geste::Fuir));
+        v.push(Choix {
+            categorie: Categorie::Combat,
+            libelle: "Finir le combat automatiquement".into(),
+            detail: "Le programme joue pour vos personnages jusqu'au bout.".into(),
+            chance: None,
+            acteurs: vec![],
+            action: Action::CombatAutomatique,
+        });
+        v
+    }
+
+    fn choix_menace(&self, m: &Menace) -> Vec<Choix> {
+        let noms = recit::liste(&m.adversaires.iter().map(|a| a.nom.as_str()).collect::<Vec<_>>());
+        let mut v = vec![self.offre(Categorie::Agir, "Attaquer par surprise", format!("{noms} : ils perdent leur premier tour."), vec![], Action::Surprendre)];
+        if !self.salle_du_gardien() {
+            v.push(self.offre(
+                Categorie::Agir,
+                "Contourner sans bruit",
+                "En cas d'échec, le combat commence.",
+                self.acteurs(Competence::Discretion, 0),
+                Action::Contourner { personnage: 0 },
+            ));
+        }
+        v.push(self.offre(Categorie::Agir, "Rebrousser chemin", "", vec![], Action::Rebrousser));
+        v
+    }
+
+    fn choix_donjon(&self) -> Vec<Choix> {
+        let dd = self.donjon.as_ref().unwrap();
+        let d = &self.monde.donjons[dd.donjon];
+        let mut v = vec![];
+        for (i, s, p) in d.voisins(dd.salle) {
+            let cible = &d.salles[s];
+            let nom = if cible.visitee { format!("Retourner salle {}", s + 1) } else { format!("Avancer vers la salle {}", s + 1) };
+            let sens = direction(d.salles[dd.salle].centre, cible.centre);
+            match p.etat {
+                EtatPassage::Ouvert => v.push(self.offre(Categorie::Avancer, nom, sens, vec![], Action::Avancer { passage: i })),
+                EtatPassage::Verrouille if d.cle_trouvee => {
+                    v.push(self.offre(Categorie::Avancer, format!("Ouvrir la porte de la salle {} avec la clé", s + 1), sens, vec![], Action::Avancer { passage: i }))
+                }
+                EtatPassage::Verrouille => {
+                    if !p.bloque {
+                        v.push(self.offre(
+                            Categorie::Avancer,
+                            format!("Crocheter la porte de la salle {}", s + 1),
+                            format!("{sens}. Un échec critique bloque la serrure."),
+                            self.acteurs(Competence::Artisanat, Epreuve::Difficile.modificateur()),
+                            Action::Ouvrir { passage: i, moyen: Moyen::Crocheter, personnage: 0 },
+                        ));
+                    }
+                    v.push(self.offre(
+                        Categorie::Avancer,
+                        format!("Enfoncer la porte de la salle {}", s + 1),
+                        format!("{sens}. Chaque échec blesse un peu."),
+                        self.acteurs(Competence::Athletisme, Epreuve::Difficile.modificateur()),
+                        Action::Ouvrir { passage: i, moyen: Moyen::Forcer, personnage: 0 },
+                    ));
+                }
+                EtatPassage::Secret => {}
+            }
+        }
+        if !d.salles[dd.salle].fouillee {
+            v.push(self.offre(Categorie::Agir, "Fouiller la salle", "", self.acteurs(Competence::Perception, 0), Action::Fouiller { personnage: 0 }));
+        }
+        let vaincu = d.salles.iter().any(|s| s.contenu == Contenu::Gardien && s.reglee);
+        if dd.salle == 0 || vaincu {
+            v.push(self.offre(Categorie::Avancer, "Ressortir à l'air libre", "", vec![], Action::SortirDonjon));
+        }
+        v
+    }
+
+    fn choix_lieu(&self) -> Vec<Choix> {
+        let t = self.theme();
+        let l = &self.monde.lieux[self.lieu];
+        let habite = matches!(l.genre, GenreLieu::Ville | GenreLieu::Village);
+        let mut v = vec![];
+
+        for (i, q) in self.monde.quetes.iter().enumerate() {
+            let h = &self.monde.habitants[q.donneur];
+            if h.lieu != self.lieu {
+                continue;
+            }
+            match q.etat {
+                EtatQuete::Proposee => v.push(self.offre(
+                    Categorie::Quete,
+                    format!("Accepter : {}", q.titre),
+                    format!("{} promet {} {}.", h.nom, q.recompense, t.monnaie),
+                    vec![],
+                    Action::AccepterQuete { quete: i },
+                )),
+                EtatQuete::Accomplie => v.push(self.offre(
+                    Categorie::Quete,
+                    format!("Annoncer votre succès : {}", q.titre),
+                    format!("{} vous doit {} {}.", h.nom, q.recompense, t.monnaie),
+                    vec![],
+                    Action::RendreQuete { quete: i },
+                )),
+                _ => {}
+            }
+        }
+        if l.donjon.is_some() {
+            v.push(self.offre(Categorie::Avancer, format!("Entrer : {}", l.nom), "", vec![], Action::EntrerDonjon));
+        }
+        for (i, h) in self.monde.habitants_de(self.lieu) {
+            if h.discute == Some(self.jour()) {
+                continue;
+            }
+            for c in [Competence::Persuasion, Competence::Intimidation, Competence::Tromperie] {
+                let (verbe, detail) = match c {
+                    Competence::Persuasion => ("Discuter avec", "Peut en faire un ami."),
+                    Competence::Intimidation => ("Faire pression sur", "Il parlera peut-être, mais il s'en souviendra."),
+                    _ => ("Baratiner", "Risqué si le mensonge se voit."),
+                };
+                v.push(self.offre(
+                    Categorie::Parler,
+                    format!("{verbe} {}", h.nom),
+                    format!("{}, {}, {}. {detail}", h.metier, h.temperament, recit::attitude(h.attitude)),
+                    self.acteurs(c, 10 * h.attitude + 10),
+                    Action::Discuter { habitant: i, competence: c, personnage: 0 },
+                ));
+            }
+        }
+        if habite {
+            let prix = self.prix_auberge();
+            if self.or >= prix {
+                v.push(self.offre(Categorie::Agir, "Dormir à l'auberge", format!("{prix} {}. Tout le monde récupère entièrement.", t.monnaie), vec![], Action::Auberge));
+            }
+            if self.or >= t.prix_remede {
+                v.push(self.offre(Categorie::Acheter, &t.remede, format!("{} {}", t.prix_remede, t.monnaie), vec![], Action::AcheterRemede));
+            }
+            let accessible = |prix: i32| l.genre == GenreLieu::Ville || prix <= 45;
+            for a in t.armes.iter().filter(|a| accessible(a.prix)) {
+                let ac = self.acheteurs(a.prix, |p| {
+                    let actuelle = t.arme(&p.arme);
+                    (actuelle.is_none_or(|x| x.distance == a.distance && x.de < a.de)).then(|| actuelle.map_or(0, |x| x.prix / 2))
+                });
+                if !ac.is_empty() {
+                    v.push(self.offre(Categorie::Acheter, &a.nom, format!("{} {}, ancienne arme reprise à moitié prix. Dégâts : dé à {} faces.", a.prix, t.monnaie, a.de), ac, Action::AcheterArme { objet: a.id.clone(), personnage: 0 }));
+                }
+            }
+            for a in t.armures.iter().filter(|a| accessible(a.prix)) {
+                let ac = self.acheteurs(a.prix, |p| {
+                    let actuelle = t.armure(&p.armure);
+                    (actuelle.is_none_or(|x| x.protection < a.protection)).then(|| actuelle.map_or(0, |x| x.prix / 2))
+                });
+                if !ac.is_empty() {
+                    v.push(self.offre(Categorie::Acheter, &a.nom, format!("{} {}, ancienne armure reprise à moitié prix. Protection : {}.", a.prix, t.monnaie, a.protection), ac, Action::AcheterArmure { objet: a.id.clone(), personnage: 0 }));
+                }
+            }
+        }
+        if l.genre == GenreLieu::Sauvage && l.explore != Some(self.jour()) {
+            v.push(self.offre(Categorie::Agir, "Explorer les environs", "Trois heures.", self.acteurs(Competence::Survie, 0), Action::Explorer { personnage: 0 }));
+        }
+        v.push(self.offre(
+            Categorie::Agir,
+            "Camper pour la nuit",
+            format!("Rend {} % des points de vie.", self.difficulte.repos_dehors()),
+            self.acteurs(Competence::Survie, 10),
+            Action::Camper { personnage: 0 },
+        ));
+        for (i, vers, r) in self.monde.routes_de(self.lieu) {
+            let x = &self.monde.lieux[vers];
+            let nom = if x.connu { format!("Aller à : {}", x.nom) } else { format!("Suivre une piste ({})", direction_carte(l.x, l.y, x.x, x.y)) };
+            let sorte = if x.connu { format!("{}, ", x.sorte) } else { String::new() };
+            v.push(self.offre(Categorie::Voyager, nom, format!("{sorte}{} h de marche", r.heures), vec![], Action::Voyager { route: i }));
+        }
+        if l.genre == GenreLieu::Frontiere && !self.monde.frontiere_ouverte(self.lieu) {
+            v.push(self.offre(Categorie::Voyager, "Passer dans la contrée voisine", "Terres inconnues, 6 h de marche", vec![], Action::PasserFrontiere));
+        }
+        v
+    }
+
+    fn prix_auberge(&self) -> i32 {
+        5 * self.groupe.iter().filter(|p| p.vivant()).count() as i32
+    }
+
+    fn acheteurs(&self, prix: i32, reprise: impl Fn(&Personnage) -> Option<i32>) -> Vec<Acteur> {
+        self.debout()
+            .filter(|(_, p)| reprise(p).is_some_and(|r| self.or + r >= prix))
+            .map(|(i, p)| Acteur { personnage: i, nom: p.nom.clone(), chance: None })
+            .collect()
+    }
+
+    fn choix_soins(&self) -> Vec<Choix> {
+        let mut v = vec![];
+        let blesses: Vec<(usize, &Personnage)> = self.groupe.iter().enumerate().filter(|(_, p)| p.vivant() && p.pv < p.pv_max()).collect();
+        for &(i, p) in &blesses {
+            if self.soignes[i] != Some(self.jour()) {
+                v.push(self.offre(
+                    Categorie::Soigner,
+                    format!("Panser {}", p.nom),
+                    format!("{}/{} PV, une fois par jour", p.pv, p.pv_max()),
+                    self.acteurs(Competence::Soins, 10),
+                    Action::Soigner { cible: i, personnage: 0 },
+                ));
+            }
+        }
+        if self.remedes > 0 && !blesses.is_empty() {
+            let ac = blesses.iter().map(|(i, p)| Acteur { personnage: *i, nom: p.nom.clone(), chance: None }).collect();
+            v.push(self.offre(Categorie::Soigner, format!("Boire : {}", self.theme().remede), format!("Reste {}.", self.remedes), ac, Action::BoireRemede { personnage: 0 }));
+        }
+        v
+    }
+
+    // ------------------------------------------------------------- actions
+
+    /// Exécute une action. En cas d'erreur, la partie ne change pas.
+    pub fn agir(&mut self, action: Action) -> Resultat<()> {
+        let mut suite = self.clone();
+        if let Action::Tenter { personnage, competence, epreuve, intention } = action {
+            suite.tenter(personnage, competence, epreuve, &intention)?;
+        } else {
+            let (forme, qui) = action.separer();
+            let permis = self.choix().iter().any(|c| {
+                c.action.separer().0 == forme && (c.acteurs.is_empty() || qui.is_some_and(|q| c.acteurs.iter().any(|a| a.personnage == q)))
+            });
+            if !permis {
+                return Err(Erreur::Regle("Cette action n'est pas possible maintenant.".into()));
+            }
+            suite.executer(action);
+        }
+        *self = suite;
+        Ok(())
+    }
+
+    fn tenter(&mut self, qui: usize, c: Competence, e: Epreuve, intention: &str) -> Resultat<()> {
+        let intention = intention.trim();
+        if intention.is_empty() || !self.groupe.get(qui).is_some_and(|p| p.debout()) || self.combat.is_some() || self.menace.is_some() || self.perdue {
+            return Err(Erreur::Regle("Choisissez un personnage debout et décrivez ce qu'il tente, hors combat.".into()));
+        }
+        let nom = self.groupe[qui].nom.clone();
+        self.noter(GenreEntree::Action, format!("{nom} : {intention}"), None);
+        self.passer(30);
+        self.essayer(qui, c, e.modificateur(), recit::action_libre);
+        Ok(())
+    }
+
+    /// `action` fait partie des choix offerts : elle est permise.
+    fn executer(&mut self, action: Action) {
+        let t = self.theme();
+        match action {
+            Action::Voyager { route } => {
+                let r = self.monde.routes[route].clone();
+                let vers = if r.a == self.lieu { r.b } else { r.a };
+                self.voyager(vers, r.heures);
+            }
+            Action::PasserFrontiere => {
+                let ici = self.lieu;
+                let vers = self.monde.ajouter_contree(&sans_homonymes(&t, &self.groupe), &mut self.alea);
+                self.monde.routes.push(Route { a: ici, b: vers, heures: 6 });
+                self.dire(format!("Vous laissez derrière vous tout ce que vous connaissiez. Ici commence une autre contrée : {}.", self.monde.contrees.last().unwrap()));
+                self.voyager(vers, 6);
+            }
+            Action::Explorer { personnage } => self.explorer(personnage),
+            Action::Auberge => {
+                self.or -= self.prix_auberge();
+                self.dire("Une soupe chaude, des draps presque propres, une porte qui ferme. La nuit passe.");
+                self.dormir(100);
+            }
+            Action::Camper { personnage } => {
+                let i = self.essayer(personnage, Competence::Survie, 10, recit::campement);
+                let sauvage = !matches!(self.monde.lieux[self.lieu].genre, GenreLieu::Ville | GenreLieu::Village);
+                self.dormir(self.difficulte.repos_dehors());
+                if i == Issue::EchecCritique || (sauvage && i == Issue::Echec && self.alea.pourcent(35)) {
+                    let milieu = self.monde.lieux[self.lieu].milieu.clone();
+                    self.dire("Au petit matin, un bruit vous tire du sommeil. Trop tard pour se cacher.");
+                    let a = composer(&t, &self.groupe, self.difficulte, &milieu, false, &mut self.alea);
+                    self.engager(a, false);
+                }
+            }
+            Action::AcheterRemede => {
+                self.or -= t.prix_remede;
+                self.remedes += 1;
+                self.informer(format!("Achat : {}. Vous en avez {}.", t.remede, self.remedes));
+            }
+            Action::AcheterArme { objet, personnage } => {
+                let reprise = t.arme(&self.groupe[personnage].arme).map_or(0, |a| a.prix / 2);
+                let a = t.arme(&objet).unwrap();
+                self.or += reprise - a.prix;
+                self.groupe[personnage].arme = objet;
+                self.informer(format!("{} s'équipe : {}.", self.groupe[personnage].nom, a.nom));
+            }
+            Action::AcheterArmure { objet, personnage } => {
+                let reprise = t.armure(&self.groupe[personnage].armure).map_or(0, |a| a.prix / 2);
+                let a = t.armure(&objet).unwrap();
+                self.or += reprise - a.prix;
+                self.groupe[personnage].armure = objet;
+                self.informer(format!("{} s'équipe : {}.", self.groupe[personnage].nom, a.nom));
+            }
+            Action::Discuter { habitant, competence, personnage } => self.discuter(habitant, competence, personnage),
+            Action::AccepterQuete { quete } => {
+                self.monde.quetes[quete].etat = EtatQuete::Acceptee;
+                let q = self.monde.quetes[quete].clone();
+                let l = self.monde.lieu_du_donjon(q.donjon);
+                self.monde.lieux[l].connu = true;
+                self.dire(format!("{} vous indique le chemin sur la carte : {}.", self.monde.habitants[q.donneur].nom, self.monde.lieux[l].nom));
+                self.informer(format!("Nouvelle quête : {}.", q.titre));
+            }
+            Action::RendreQuete { quete } => {
+                let q = self.monde.quetes[quete].clone();
+                self.monde.quetes[quete].etat = EtatQuete::Rendue;
+                self.or += q.recompense;
+                let h = &mut self.monde.habitants[q.donneur];
+                h.attitude = 2;
+                let texte = format!("{} écoute votre récit jusqu'au bout, puis vous serre la main longuement.", h.nom);
+                self.dire(texte);
+                self.informer(format!("Quête terminée : {}. Vous recevez {} {}.", q.titre, q.recompense, t.monnaie));
+            }
+            Action::EntrerDonjon => {
+                let d = self.monde.lieux[self.lieu].donjon.unwrap();
+                self.donjon = Some(DansDonjon { donjon: d, salle: 0, precedente: 0 });
+                self.dire(format!("Vous entrez. {}", self.monde.lieux[self.lieu].description));
+                self.entrer_salle(0);
+            }
+            Action::SortirDonjon => {
+                self.passer(20);
+                self.donjon = None;
+                self.dire("L'air libre, enfin. Vous clignez des yeux.");
+            }
+            Action::Avancer { passage } => {
+                let dd = self.donjon.clone().unwrap();
+                let p = &mut self.monde.donjons[dd.donjon].passages[passage];
+                let vers = p.autre(dd.salle).unwrap();
+                if p.etat == EtatPassage::Verrouille {
+                    p.etat = EtatPassage::Ouvert;
+                    self.dire("La clé tourne en grinçant. La porte cède.");
+                }
+                self.aller_salle(vers);
+            }
+            Action::Ouvrir { passage, moyen, personnage } => self.ouvrir(passage, moyen, personnage),
+            Action::Fouiller { personnage } => self.fouiller(personnage),
+            Action::Soigner { cible, personnage } => {
+                self.passer(30);
+                self.soignes[cible] = Some(self.jour());
+                let nom = self.groupe[cible].nom.clone();
+                let i = self.essayer(personnage, Competence::Soins, 10, |qui, i| recit::soin(qui, &nom, i));
+                let base = self.alea.d(8) + 3 * i32::from(self.groupe[personnage].niveau(Competence::Soins)) + 2;
+                let pv = match i {
+                    Issue::Exceptionnelle => base * 2,
+                    Issue::Reussite => base,
+                    _ => 0,
+                };
+                let rendus = self.groupe[cible].soigner(pv);
+                if rendus > 0 {
+                    self.informer(format!("{nom} récupère {rendus} PV."));
+                }
+            }
+            Action::BoireRemede { personnage } => {
+                self.remedes -= 1;
+                let pv = points_remede(&mut self.alea);
+                let r = self.groupe[personnage].soigner(pv);
+                self.informer(format!("{} boit : {}. {r} PV récupérés.", self.groupe[personnage].nom, t.remede));
+            }
+            Action::Surprendre => {
+                let m = self.menace.take().unwrap();
+                self.engager(m.adversaires, true);
+            }
+            Action::Contourner { personnage } => {
+                let m = self.menace.take().unwrap();
+                let i = self.essayer(personnage, Competence::Discretion, 0, recit::contourner);
+                if !i.reussie() {
+                    self.engager(m.adversaires, false);
+                }
+            }
+            Action::Rebrousser => {
+                let m = self.menace.take().unwrap();
+                self.dire("Vous reculez pas à pas, sans quitter le danger des yeux.");
+                if let Some(dd) = &mut self.donjon {
+                    dd.salle = dd.precedente;
+                } else if let Some(o) = m.origine {
+                    self.lieu = o;
+                    self.passer(60);
+                }
+            }
+            Action::Combat { geste } => {
+                let mut c = self.combat.take().unwrap();
+                let parole = t.competence(c.combattants[c.actif()].competence_parole.unwrap_or(Competence::Persuasion)).to_string();
+                let mut ev = c.agir(geste, &parole, &mut self.alea).expect("geste offert, donc permis");
+                ev.extend(c.derouler(&mut self.alea));
+                self.suite_combat(c, ev, true);
+            }
+            Action::CombatAutomatique => {
+                let mut c = self.combat.take().unwrap();
+                let ev = c.jouer_seul(&mut self.alea);
+                self.suite_combat(c, ev, false);
+            }
+            Action::Tenter { .. } => unreachable!("traitée à part"),
+        }
+    }
+
+    fn passer(&mut self, minutes: i64) {
+        let avant = self.jour();
+        self.minutes += minutes;
+        if self.jour() != avant {
+            self.meteo = self.alea.choisir(&self.theme().meteos).clone();
+        }
+    }
+
+    /// La nuit, jusqu'à huit heures : points de vie, énergie et progression.
+    fn dormir(&mut self, part: i32) {
+        let depuis_minuit = self.minutes % JOUR;
+        let reveil = if depuis_minuit < 4 * 60 { 8 * 60 } else { JOUR + 8 * 60 };
+        self.passer(reveil - depuis_minuit);
+        let t = self.theme();
+        let mut infos = vec![];
+        for p in self.groupe.iter_mut().filter(|p| p.vivant()) {
+            p.soigner((p.pv_max() * part + 99) / 100);
+            p.energie = p.energie_max();
+            for (c, n) in p.progresser() {
+                infos.push(format!("{} progresse : {}, {}.", p.nom, t.competence(c), nom_niveau(n)));
+            }
+        }
+        infos.push(format!("Jour {}, {}.", self.jour(), self.meteo));
+        infos.into_iter().for_each(|i| self.informer(i));
+    }
+
+    fn voyager(&mut self, vers: usize, heures: i64) {
+        let origine = self.lieu;
+        let t = self.theme();
+        self.passer(heures * 60);
+        self.lieu = vers;
+        let premiere = !self.monde.lieux[vers].visite;
+        self.monde.lieux[vers].connu = true;
+        self.monde.lieux[vers].visite = true;
+        let l = self.monde.lieux[vers].clone();
+        self.dire(if premiere {
+            format!("Après {heures} h de marche sous un {}, vous arrivez : {}. {}", recit::sous(&self.meteo), l.nom, l.description)
+        } else {
+            format!("{heures} h de marche. Vous revoici : {}.", l.nom)
+        });
+        if premiere && matches!(l.genre, GenreLieu::Ville | GenreLieu::Village) {
+            for h in self.monde.habitants.iter_mut().filter(|h| h.lieu == vers) {
+                h.rencontre = true;
+            }
+        }
+        if self.alea.pourcent(35) {
+            let milieu = if l.genre == GenreLieu::Sauvage { l.milieu } else { "route".into() };
+            let a = composer(&t, &self.groupe, self.difficulte, &milieu, false, &mut self.alea);
+            self.menacer(a, Some(origine), "En chemin");
+        }
+    }
+
+    /// Le meilleur guetteur voit-il le danger à temps ?
+    fn menacer(&mut self, adversaires: Vec<Combattant>, origine: Option<usize>, ou: &str) {
+        let q = self.meilleur(Competence::Perception);
+        let noms = recit::liste(&adversaires.iter().map(|a| a.nom.as_str()).collect::<Vec<_>>());
+        let i = self.essayer(q, Competence::Perception, 10, |qui, i| recit::guet(qui, ou, &noms, i));
+        if i.reussie() {
+            self.menace = Some(Menace { adversaires, origine });
+        } else {
+            self.engager(adversaires, false);
+        }
+    }
+
+    fn explorer(&mut self, qui: usize) {
+        self.monde.lieux[self.lieu].explore = Some(self.jour());
+        self.passer(180);
+        let t = self.theme();
+        let l = self.monde.lieux[self.lieu].clone();
+        let i = self.essayer(qui, Competence::Survie, 0, recit::exploration);
+        let danger = match i {
+            Issue::Exceptionnelle => {
+                if !self.decouvrir_lieu(l.contree) {
+                    self.gagner_or(25, 40);
+                }
+                self.remedes += 1;
+                self.informer(format!("Des plantes rares : {} (vous en avez {}).", t.remede, self.remedes));
+                0
+            }
+            Issue::Reussite => {
+                if self.alea.pourcent(40) {
+                    self.remedes += 1;
+                    self.informer(format!("De bonnes herbes : {} (vous en avez {}).", t.remede, self.remedes));
+                } else if self.alea.pourcent(50) || !self.decouvrir_lieu(l.contree) {
+                    self.gagner_or(8, 20);
+                }
+                15
+            }
+            Issue::Echec => 45,
+            Issue::EchecCritique => 100,
+        };
+        if self.alea.pourcent(danger) {
+            let a = composer(&t, &self.groupe, self.difficulte, &l.milieu, false, &mut self.alea);
+            self.menacer(a, None, "Entre les ombres");
+        }
+    }
+
+    fn gagner_or(&mut self, min: i32, max: i32) {
+        let n = self.alea.entre(min, max);
+        self.or += n;
+        self.informer(format!("Vous trouvez {n} {}.", self.theme().monnaie));
+    }
+
+    fn decouvrir_lieu(&mut self, contree: usize) -> bool {
+        let inconnus: Vec<usize> = (0..self.monde.lieux.len()).filter(|&i| self.monde.lieux[i].contree == contree && !self.monde.lieux[i].connu).collect();
+        if inconnus.is_empty() {
+            return false;
+        }
+        let i = *self.alea.choisir(&inconnus);
+        self.monde.lieux[i].connu = true;
+        self.informer(format!("Nouveau lieu sur la carte : {} ({}).", self.monde.lieux[i].nom, self.monde.lieux[i].sorte.to_lowercase()));
+        true
+    }
+
+    fn discuter(&mut self, habitant: usize, c: Competence, qui: usize) {
+        self.passer(45);
+        let jour = self.jour();
+        let h = self.monde.habitants[habitant].clone();
+        let i = self.essayer(qui, c, 10 * h.attitude + 10, |q, i| recit::discussion(q, &h.nom, c, i));
+        let change = match (c, i) {
+            (Competence::Persuasion, Issue::Exceptionnelle) => 2,
+            (Competence::Persuasion, Issue::Reussite) => 1,
+            (Competence::Intimidation, Issue::EchecCritique) | (Competence::Tromperie, Issue::EchecCritique) => -2,
+            (Competence::Intimidation, _) => -1,
+            (_, Issue::EchecCritique) => -1,
+            _ => 0,
+        };
+        let m = &mut self.monde.habitants[habitant];
+        m.attitude = (h.attitude + change).clamp(-2, 2);
+        m.discute = Some(jour);
+        m.rencontre = true;
+        for _ in 0..match i {
+            Issue::Exceptionnelle => 2,
+            Issue::Reussite => 1,
+            _ => 0,
+        } {
+            self.confidence(habitant);
+        }
+    }
+
+    /// Ce que l'habitant a de plus utile à dire : sa quête, sinon un lieu, sinon une rumeur.
+    fn confidence(&mut self, habitant: usize) {
+        let h = self.monde.habitants[habitant].clone();
+        if let Some(q) = self.monde.quetes.iter_mut().find(|q| q.donneur == habitant && q.etat == EtatQuete::Cachee) {
+            q.etat = EtatQuete::Proposee;
+            let texte = format!("{} baisse la voix : « {} »", h.nom, q.texte);
+            self.dire(texte);
+            return;
+        }
+        let contree = self.monde.lieux[h.lieu].contree;
+        if self.decouvrir_lieu(contree) {
+            return;
+        }
+        let autre = self.monde.quetes.iter().find(|q| q.etat == EtatQuete::Cachee && self.monde.lieux[self.monde.habitants[q.donneur].lieu].contree == contree);
+        let texte = match autre {
+            Some(q) => {
+                let d = &self.monde.habitants[q.donneur];
+                format!("« Allez donc voir {}, {} : {}. Il y a quelque chose qui l'inquiète. »", d.nom, d.metier, self.monde.lieux[d.lieu].nom)
+            }
+            None => "« Je vous ai dit tout ce que je savais. Au-delà de la frontière, en revanche… »".into(),
+        };
+        self.dire(texte);
+    }
+
+    // ------------------------------------------------------------- donjon
+
+    fn salle_du_gardien(&self) -> bool {
+        self.donjon.as_ref().is_some_and(|d| self.monde.donjons[d.donjon].salles[d.salle].contenu == Contenu::Gardien)
+    }
+
+    fn aller_salle(&mut self, vers: usize) {
+        let dd = self.donjon.as_mut().unwrap();
+        dd.precedente = dd.salle;
+        dd.salle = vers;
+        self.passer(10);
+        self.entrer_salle(vers);
+    }
+
+    fn entrer_salle(&mut self, s: usize) {
+        let di = self.donjon.as_ref().unwrap().donjon;
+        let t = self.theme();
+        let salle = &mut self.monde.donjons[di].salles[s];
+        let premiere = !salle.visitee;
+        salle.visitee = true;
+        let (contenu, reglee, description) = (salle.contenu, salle.reglee, salle.description.clone());
+        self.dire(if premiere { format!("Salle {}. {description}", s + 1) } else { format!("Vous revenez dans la salle {}.", s + 1) });
+        if reglee {
+            return;
+        }
+        let milieu = self.monde.donjons[di].forme.milieu();
+        match contenu {
+            Contenu::Rencontre => {
+                let a = composer(&t, &self.groupe, self.difficulte, milieu, false, &mut self.alea);
+                self.menacer(a, None, "Dans la pénombre");
+            }
+            Contenu::Gardien => {
+                self.dire("Le maître des lieux est là.");
+                let a = composer(&t, &self.groupe, self.difficulte, milieu, true, &mut self.alea);
+                self.menacer(a, None, "Au fond de la salle");
+            }
+            Contenu::Piege => {
+                self.monde.donjons[di].salles[s].reglee = true;
+                self.piege();
+            }
+            Contenu::Cle => {
+                self.monde.donjons[di].salles[s].reglee = true;
+                self.monde.donjons[di].cle_trouvee = true;
+                self.dire("Une lourde clé pend à un clou, couverte de poussière. Vous la prenez.");
+            }
+            Contenu::Entree | Contenu::Vide | Contenu::Tresor => {}
+        }
+    }
+
+    fn piege(&mut self) {
+        let q = self.meilleur(Competence::Perception);
+        if self.essayer(q, Competence::Perception, 0, recit::piege_vu).reussie() {
+            return;
+        }
+        let debout: Vec<usize> = self.debout().map(|x| x.0).collect();
+        let v = *self.alea.choisir(&debout);
+        let i = self.essayer(v, Competence::Esquive, 0, recit::piege_subi);
+        let d = self.alea.d(10) + 2;
+        let degats = match i {
+            Issue::Exceptionnelle => 0,
+            Issue::Reussite => d / 2,
+            Issue::Echec => d,
+            Issue::EchecCritique => d + 4,
+        };
+        self.blesser_hors_combat(v, degats);
+    }
+
+    /// Hors combat, une blessure ne met jamais à terre.
+    fn blesser_hors_combat(&mut self, qui: usize, degats: i32) {
+        let d = degats.min(self.groupe[qui].pv - 1).max(0);
+        if d > 0 {
+            self.groupe[qui].blesser(d);
+            self.informer(format!("{} perd {d} PV.", self.groupe[qui].nom));
+        }
+    }
+
+    fn ouvrir(&mut self, passage: usize, moyen: Moyen, qui: usize) {
+        let dd = self.donjon.clone().unwrap();
+        self.passer(20);
+        let c = if moyen == Moyen::Crocheter { Competence::Artisanat } else { Competence::Athletisme };
+        let i = self.essayer(qui, c, Epreuve::Difficile.modificateur(), |q, i| recit::porte(q, moyen, i));
+        let p = &mut self.monde.donjons[dd.donjon].passages[passage];
+        if i.reussie() {
+            p.etat = EtatPassage::Ouvert;
+        } else if moyen == Moyen::Crocheter {
+            p.bloque = i == Issue::EchecCritique;
+        } else {
+            self.blesser_hors_combat(qui, if i == Issue::EchecCritique { 5 } else { 2 });
+        }
+    }
+
+    fn fouiller(&mut self, qui: usize) {
+        let dd = self.donjon.clone().unwrap();
+        self.passer(20);
+        let i = self.essayer(qui, Competence::Perception, 0, recit::fouille);
+        let d = &mut self.monde.donjons[dd.donjon];
+        d.salles[dd.salle].fouillee = true;
+        let tresor = d.salles[dd.salle].contenu == Contenu::Tresor;
+        if tresor {
+            d.salles[dd.salle].reglee = true;
+        }
+        if i.reussie() {
+            let mut secret = None;
+            for p in d.passages.iter_mut().filter(|p| p.autre(dd.salle).is_some() && p.etat == EtatPassage::Secret) {
+                p.etat = EtatPassage::Ouvert;
+                secret = p.autre(dd.salle);
+            }
+            if let Some(s) = secret {
+                self.dire(format!("Une pierre s'enfonce sous la main. Un passage secret mène à la salle {}.", s + 1));
+            }
+        }
+        match (tresor, i) {
+            (true, Issue::Exceptionnelle) => {
+                self.gagner_or(45, 75);
+                self.remedes += 1;
+                self.informer(format!("Vous trouvez aussi : {}.", self.theme().remede));
+            }
+            (true, Issue::Reussite) => self.gagner_or(25, 45),
+            (true, _) => {
+                self.dire("Il devait y avoir plus que cela, mais où ?");
+                self.gagner_or(6, 12);
+            }
+            (false, Issue::Exceptionnelle) => self.gagner_or(10, 20),
+            (false, Issue::Reussite) if self.alea.pourcent(35) => self.gagner_or(3, 10),
+            _ => {}
+        }
+    }
+
+    // ------------------------------------------------------------- combat
+
+    fn engager(&mut self, adversaires: Vec<Combattant>, surprise: bool) {
+        let t = self.theme();
+        let mut tous: Vec<Combattant> = self.debout().map(|(i, p)| Combattant::heros(&t, i, p, self.difficulte)).collect();
+        let noms = recit::liste(&adversaires.iter().map(|a| a.nom.as_str()).collect::<Vec<_>>());
+        tous.extend(adversaires);
+        self.noter(GenreEntree::Combat, if surprise { format!("Vous frappez les premiers, par surprise. Face à vous : {noms}.") } else { format!("Le combat commence ! Face à vous : {noms}.") }, None);
+        let mut c = Combat::nouveau(tous, self.remedes, surprise, &mut self.alea);
+        let ev = c.derouler(&mut self.alea);
+        self.suite_combat(c, ev, true);
+    }
+
+    fn suite_combat(&mut self, c: Combat, ev: Vec<Evenement>, detaille: bool) {
+        let t = self.theme();
+        for e in &ev {
+            let (qui, comp, issue) = match e {
+                Evenement::Attaque { par, pouvoir, tirage, .. } => {
+                    (*par, if *pouvoir { Some(Competence::Pouvoir) } else { c.combattants[*par].competence }, Some(tirage.issue))
+                }
+                Evenement::Soin { par, tirage, .. } => (*par, Some(Competence::Soins), Some(tirage.issue)),
+                Evenement::Parole { par, tirage } => (*par, c.combattants[*par].competence_parole, Some(tirage.issue)),
+                _ => (0, None, None),
+            };
+            if let (Some(h), Some(comp), Some(i)) = (c.combattants[qui].heros, comp, issue) {
+                self.groupe[h].marquer(comp, i);
+            }
+            if let Some((texte, tirage)) = recit::evenement(&c, e, &t, detaille, &mut self.alea) {
+                self.noter(GenreEntree::Combat, texte, tirage);
+            }
+        }
+        for x in &c.combattants {
+            if let Some(h) = x.heros {
+                let p = &mut self.groupe[h];
+                p.pv = x.pv;
+                p.energie = x.energie;
+                p.etat = if x.pv > 0 { Etat::Debout } else { Etat::HorsDeCombat };
+            }
+        }
+        self.remedes = c.remedes;
+        match c.fin {
+            None => self.combat = Some(c),
+            Some(f) => self.finir_combat(&c, f),
+        }
+    }
+
+    fn finir_combat(&mut self, c: &Combat, fin: Fin) {
+        self.passer(10);
+        let t = self.theme();
+        match fin {
+            Fin::Victoire | Fin::Accord => {
+                self.relever(40, false);
+                if fin == Fin::Victoire {
+                    let butin: i32 = c.combattants.iter().filter(|x| x.heros.is_none() && !x.parti).map(|x| x.pv_max / 6 + 1).sum();
+                    self.or += butin;
+                    self.informer(format!("Butin : {butin} {}.", t.monnaie));
+                    if self.alea.pourcent(15) {
+                        self.remedes += 1;
+                        self.informer(format!("Dans les affaires des vaincus : {}.", t.remede));
+                    }
+                }
+                self.regler_salle();
+            }
+            Fin::Fuite => {
+                self.relever(20, false);
+                if let Some(dd) = &mut self.donjon {
+                    dd.salle = dd.precedente;
+                }
+            }
+            Fin::Defaite => {
+                self.relever(20, true);
+                if self.groupe.iter().all(|p| !p.vivant()) {
+                    self.perdue = true;
+                    self.dire("Plus personne ne se relève. L'histoire du groupe s'achève ici.");
+                    return;
+                }
+                self.donjon = None;
+                self.reveil();
+            }
+        }
+        if self.groupe.iter().all(|p| !p.vivant()) {
+            self.perdue = true;
+        }
+    }
+
+    /// Ceux qui sont tombés : se relèvent-ils ? Sans mort définitive, toujours.
+    fn relever(&mut self, bonus: i32, severe: bool) {
+        for i in 0..self.groupe.len() {
+            if self.groupe[i].etat != Etat::HorsDeCombat {
+                continue;
+            }
+            let nom = self.groupe[i].nom.clone();
+            let mut survit = true;
+            if self.mort_definitive {
+                let ch = chance(self.groupe[i].carac(Carac::Constitution), 0, bonus + self.difficulte.modificateur());
+                let tirage = tirer(&mut self.alea, &nom, "Survivre", ch);
+                // Après une victoire, seul un échec critique est fatal.
+                survit = if severe { tirage.issue.reussie() } else { tirage.issue != Issue::EchecCritique };
+                self.noter(GenreEntree::Recit, recit::survie(&nom, survit), Some(tirage));
+            }
+            if survit {
+                self.groupe[i].etat = Etat::Debout;
+                self.groupe[i].pv = 1;
+            } else {
+                self.groupe[i].etat = Etat::Mort;
+            }
+        }
+    }
+
+    /// Après une défaite, les survivants se réveillent au village le plus proche.
+    fn reveil(&mut self) {
+        let (x, y, c) = (self.monde.lieux[self.lieu].x, self.monde.lieux[self.lieu].y, self.monde.lieux[self.lieu].contree);
+        let refuge = (0..self.monde.lieux.len())
+            .filter(|&i| self.monde.lieux[i].contree == c && self.monde.lieux[i].genre == GenreLieu::Village)
+            .min_by_key(|&i| (self.monde.lieux[i].x - x).pow(2) + (self.monde.lieux[i].y - y).pow(2))
+            .unwrap();
+        self.lieu = refuge;
+        self.monde.lieux[refuge].connu = true;
+        self.monde.lieux[refuge].visite = true;
+        let perte = self.or / 2;
+        self.or -= perte;
+        self.dire(format!("Vous rouvrez les yeux dans un lit étroit : {}. Quelqu'un vous a ramenés, et votre bourse est plus légère.", self.monde.lieux[refuge].nom));
+        self.informer(format!("Vous perdez {perte} {}.", self.theme().monnaie));
+        self.dormir(50);
+    }
+
+    fn regler_salle(&mut self) {
+        let Some(dd) = self.donjon.clone() else { return };
+        let salle = &mut self.monde.donjons[dd.donjon].salles[dd.salle];
+        if !matches!(salle.contenu, Contenu::Rencontre | Contenu::Gardien) {
+            return;
+        }
+        salle.reglee = true;
+        if salle.contenu != Contenu::Gardien {
+            return;
+        }
+        let prime = 20 * self.monde.contrees.len() as i32;
+        self.gagner_or(prime, prime + 25);
+        for k in 0..self.monde.quetes.len() {
+            let q = &mut self.monde.quetes[k];
+            if q.donjon == dd.donjon && !matches!(q.etat, EtatQuete::Accomplie | EtatQuete::Rendue) {
+                q.etat = EtatQuete::Accomplie;
+                let q = q.clone();
+                if q.but == But::Objet {
+                    self.dire(format!("Dans une niche, sous un linge gris : {}.", q.objet));
+                }
+                let h = &self.monde.habitants[q.donneur];
+                let texte = format!("Quête accomplie : {}. Il reste à prévenir {} ({}).", q.titre, h.nom, self.monde.lieux[h.lieu].nom);
+                self.informer(texte);
+            }
+        }
+    }
+}
+
+/// Aucun habitant ne porte le nom d'un personnage du groupe.
+fn sans_homonymes(theme: &Theme, groupe: &[Personnage]) -> Theme {
+    let mut t = theme.clone();
+    t.prenoms.retain(|n| !groupe.iter().any(|p| p.nom.to_lowercase() == n.to_lowercase()));
+    if t.prenoms.is_empty() { theme.clone() } else { t }
+}
+
+fn direction((ax, ay): (u8, u8), (bx, by): (u8, u8)) -> String {
+    // La grille est environ deux fois plus large que haute à l'œil.
+    direction_carte(i32::from(ax), i32::from(ay), i32::from(bx), i32::from(by))
+}
+
+/// Points cardinaux ; y augmente vers le sud.
+pub fn direction_carte(ax: i32, ay: i32, bx: i32, by: i32) -> String {
+    let (dx, dy) = (bx - ax, by - ay);
+    let ns = if dy < 0 { "nord" } else { "sud" };
+    let eo = if dx < 0 { "ouest" } else { "est" };
+    if dy.abs() > 2 * dx.abs() {
+        ns.into()
+    } else if dx.abs() > 2 * dy.abs() {
+        eo.into()
+    } else {
+        format!("{ns}-{eo}")
+    }
+}

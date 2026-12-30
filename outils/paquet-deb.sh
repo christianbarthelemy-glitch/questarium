@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Fabrique un paquet .deb (Ubuntu, Debian, Mint) à partir de « flutter build linux --release ».
+# Usage : outils/paquet-deb.sh <version>
+set -euo pipefail
+VERSION="${1:?version}"
+RACINE="$(cd "$(dirname "$0")/.." && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+PAQ="$TMP/questarium_${VERSION}_amd64"
+
+mkdir -p "$PAQ/DEBIAN" "$PAQ/opt/questarium" "$PAQ/usr/bin" \
+  "$PAQ/usr/share/applications" "$PAQ/usr/share/icons/hicolor/512x512/apps"
+cp -r "$RACINE/build/linux/x64/release/bundle"/. "$PAQ/opt/questarium/"
+ln -s /opt/questarium/questarium "$PAQ/usr/bin/questarium"
+cp "$RACINE/assets/icone.png" "$PAQ/usr/share/icons/hicolor/512x512/apps/questarium.png"
+
+cat > "$PAQ/usr/share/applications/questarium.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Questarium
+Comment=Jeu de rôle solo
+Exec=/opt/questarium/questarium
+Icon=questarium
+Categories=Game;RolePlaying;
+StartupWMClass=com.questarium.app
+DESKTOP
+
+cat > "$PAQ/DEBIAN/control" <<CONTROL
+Package: questarium
+Version: ${VERSION}
+Section: games
+Priority: optional
+Architecture: amd64
+Depends: libgtk-3-0 | libgtk-3-0t64
+Maintainer: Questarium
+Description: Jeu de rôle solo
+ Un monde à explorer, des donjons tirés au hasard, des combats au tour par tour
+ et un groupe d'un à quatre personnages.
+CONTROL
+
+dpkg-deb --build --root-owner-group "$PAQ" >/dev/null
+mv "$PAQ.deb" "$RACINE/build/"
+echo "$RACINE/build/questarium_${VERSION}_amd64.deb"

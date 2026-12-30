@@ -1,0 +1,123 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../jeu.dart';
+
+/// Une barre lisible aussi sans la couleur : les nombres sont toujours écrits.
+class Barre extends StatelessWidget {
+  const Barre({super.key, required this.nom, required this.valeur, required this.max, this.couleur});
+  final String nom;
+  final int valeur, max;
+  final Color? couleur;
+  @override
+  Widget build(BuildContext context) {
+    final s = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(children: [
+        SizedBox(width: 56, child: Text(nom, style: Theme.of(context).textTheme.bodySmall)),
+        Expanded(
+          child: LinearProgressIndicator(
+            value: max == 0 ? 0 : valeur / max,
+            minHeight: 8,
+            borderRadius: BorderRadius.circular(4),
+            color: couleur ?? (valeur * 3 <= max ? s.error : s.primary),
+            backgroundColor: s.surfaceContainerHighest,
+          ),
+        ),
+        SizedBox(width: 52, child: Text('$valeur/$max', textAlign: TextAlign.end, style: Theme.of(context).textTheme.bodySmall)),
+      ]),
+    );
+  }
+}
+
+class PanneauGroupe extends StatelessWidget {
+  const PanneauGroupe({super.key, required this.vue});
+  final Json vue;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final quetes = listeDe(vue['quetes']);
+    return ListView(padding: const EdgeInsets.all(12), children: [
+      for (final h in listeDe(vue['groupe']))
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => showDialog<void>(context: context, builder: (_) => FicheHeros(h)),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(h['nom'] as String, style: t.textTheme.titleMedium),
+                Text(
+                  switch (h['etat']) { 'mort' => 'Mort au combat', 'hors_de_combat' => 'À terre', _ => h['archetype'] as String },
+                  style: t.textTheme.bodySmall?.copyWith(color: h['etat'] == 'debout' ? null : t.colorScheme.error),
+                ),
+                if (h['etat'] != 'mort') ...[
+                  Barre(nom: 'Vie', valeur: h['pv'] as int, max: h['pv_max'] as int),
+                  if ((h['energie_max'] as int) > 0) Barre(nom: 'Énergie', valeur: h['energie'] as int, max: h['energie_max'] as int, couleur: t.colorScheme.tertiary),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
+        child: Text('${vue['or']} ${vue['monnaie']}\n${vue['nom_remede']} : ${vue['remedes']}'),
+      ),
+      if (quetes.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 16, 4, 4), child: Text('Quêtes', style: t.textTheme.titleMedium)),
+      for (final q in quetes)
+        ListTile(
+          dense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          title: Text(q['titre'] as String),
+          subtitle: Text(switch (q['etat']) {
+            'proposee' => 'Proposée par ${q['donneur']} (${q['lieu']})',
+            'acceptee' => 'En cours, pour ${q['donneur']} (${q['lieu']})',
+            'accomplie' => 'Accomplie : prévenir ${q['donneur']} (${q['lieu']})',
+            _ => 'Terminée',
+          }),
+        ),
+    ]);
+  }
+}
+
+class FicheHeros extends StatelessWidget {
+  const FicheHeros(this.h, {super.key});
+  final Json h;
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return AlertDialog(
+      title: Text('${h['nom']}, ${(h['archetype'] as String).toLowerCase()}'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Arme : ${h['arme']}\nArmure : ${h['armure']}'),
+            const SizedBox(height: 12),
+            Wrap(spacing: 20, runSpacing: 4, children: [for (final c in listeDe(h['caracs'])) Text('${c['nom']} ${c['valeur']}')]),
+            const SizedBox(height: 16),
+            Text('Compétences', style: t.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text('Une réussite exceptionnelle ou un échec critique donne une marque. Assez de marques et une nuit de repos font monter d\'un niveau.', style: t.textTheme.bodySmall),
+            const SizedBox(height: 8),
+            Table(
+              columnWidths: const {0: FlexColumnWidth(3), 1: FlexColumnWidth(2), 2: FlexColumnWidth(), 3: FlexColumnWidth(1.4)},
+              children: [
+                TableRow(children: [for (final s in const ['', 'Niveau', 'Chance', 'Marques']) Text(s, style: t.textTheme.bodySmall)]),
+                for (final c in listeDe(h['competences']))
+                  TableRow(children: [
+                    Text(c['nom'] as String),
+                    Text('${c['rang']}'),
+                    Text('${c['chance']} %'),
+                    Text(c['niveau'] == 5 ? '' : '${c['marques']}/${c['besoin']}'),
+                  ]),
+              ],
+            ),
+          ]),
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer'))],
+    );
+  }
+}
