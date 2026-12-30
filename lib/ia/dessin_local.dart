@@ -281,9 +281,9 @@ class DessinLocal extends ChangeNotifier {
       final (code, _, _) = await (p.exitCode, ecouter(p.stdout), ecouter(p.stderr)).wait;
       if (_arrete) throw const IaException('Dessin interrompu.');
       if (code != 0 || !await image.exists()) {
-        final erreurs = dit.toString().split(RegExp('[\r\n]')).where((l) => l.toLowerCase().contains('error') || l.contains('failed')).toList();
+        final erreurs = dit.toString().split(RegExp('[\r\n]')).where((l) => l.contains('[E]') || l.toLowerCase().contains('error')).toList();
         throw IaException("L'ordinateur n'a pas pu dessiner (mémoire insuffisante pour ce modèle ?)"
-            '${erreurs.isEmpty ? ' : code $code' : ' : ${erreurs.last.trim()}'}');
+            '${erreurs.isEmpty ? ' : code $code' : ' : ${erreurs.last.split(' --- ').first.trim()}'}');
       }
       return await image.readAsBytes();
     } on ProcessException catch (e) {
