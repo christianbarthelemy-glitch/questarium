@@ -1,22 +1,40 @@
 name: Fichier iPad
 
-# Fabrique le fichier .ipa non signé sur un Mac de GitHub. Ne se lance pas seul :
-# appelé par ipad.yml (essais) et par construction.yml (publication d'une version).
+# Fabrique le fichier .ipa non signé sur un Mac de GitHub, puis l'ajoute à une version
+# déjà publiée. Appelé par construction.yml ; peut aussi être lancé à la main.
+# Mac Intel par défaut : les Mac Arm gratuits de GitHub manquent parfois.
 on:
   workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      mac:
+        type: string
+        default: macos-26-intel
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version déjà publiée, par exemple v0.2.0"
+        required: true
+      mac:
+        type: choice
+        options: [macos-26-intel, macos-26, macos-15]
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   FLUTTER_VERSION: "3.50.3" # la même que dans construction.yml
 
 jobs:
   ipa:
-    runs-on: macos-26
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -38,3 +56,8 @@ jobs:
         with:
           name: ipad-non-signe
           path: build/questarium-ipad-non-signe.ipa
+      - name: Ajouter à la version publiée
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release upload "$TAG" build/questarium-ipad-non-signe.ipa --clobber

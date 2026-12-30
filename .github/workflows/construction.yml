@@ -1,7 +1,7 @@
 name: Construction
 
 # Tests, puis paquet Ubuntu (dans les artefacts du lancement). Quand la version de
-# pubspec.yaml est nouvelle sur main, le fichier iPad est aussi construit et le tout est publié.
+# pubspec.yaml est nouvelle sur main, le paquet est publié, puis le fichier iPad y est ajouté.
 on:
   push:
     branches: [main]
@@ -73,13 +73,8 @@ jobs:
           name: linux
           path: build/*.deb
 
-  ipad:
-    needs: version
-    if: needs.version.outputs.publier == 'oui'
-    uses: ./.github/workflows/ipad-fichier.yml
-
   publication:
-    needs: [version, noyau, linux, ipad]
+    needs: [version, noyau, linux]
     if: needs.version.outputs.publier == 'oui'
     runs-on: ubuntu-latest
     permissions:
@@ -99,5 +94,13 @@ jobs:
           body: |
             Version de test de Questarium.
 
-            - **iPad** : `questarium-ipad-non-signe.ipa` (à signer avec iloader, comme Graphiarium ; voir le README)
+            - **iPad** : `questarium-ipad-non-signe.ipa` (à signer avec iloader, comme Graphiarium ; voir le README). Ajouté un peu après le paquet Ubuntu.
             - **Ubuntu, Debian, Mint** : `questarium_…_amd64.deb`
+
+  ipad:
+    needs: [version, publication]
+    permissions:
+      contents: write
+    uses: ./.github/workflows/ipad-fichier.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
