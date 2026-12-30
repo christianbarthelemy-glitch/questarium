@@ -7,6 +7,10 @@ on:
     paths-ignore: ["**.md"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      mac:
+        type: choice
+        options: [macos-26-intel, macos-26]
 
 permissions:
   contents: read
@@ -20,8 +24,9 @@ env:
 
 jobs:
   simulateur:
-    runs-on: macos-26
-    timeout-minutes: 90
+    # Mac Intel : les Mac Arm gratuits de GitHub manquent souvent.
+    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
@@ -31,7 +36,7 @@ jobs:
           cache: true
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios-sim
+          targets: aarch64-apple-ios-sim,x86_64-apple-ios
       - name: Démarrer un iPad mini simulé
         run: |
           xcrun simctl list devices available | grep -i ipad
