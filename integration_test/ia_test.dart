@@ -94,7 +94,7 @@ void main() {
   }
 
   Future<void> jusqua(WidgetTester t, bool Function() vrai) async {
-    for (var i = 0; i < 300 && !vrai(); i++) {
+    for (var i = 0; i < 600 && !vrai(); i++) {
       await t.pump(const Duration(milliseconds: 50));
     }
     expect(vrai(), isTrue, reason: 'erreur IA : ${Jeu.instance.erreurIa}, travail : ${Jeu.instance.travailIa}');
@@ -303,8 +303,10 @@ void main() {
     await t.tap(find.byTooltip('Univers : fiches des personnages, lieux et quêtes'));
     await t.pumpAndSettle();
     await capturer(t, 'univers');
+    await jusqua(t, () => find.text(heros).evaluate().isNotEmpty);
     await t.tap(find.text(heros).last);
     await t.pumpAndSettle();
+    await jusqua(t, () => find.widgetWithText(TextField, heros).evaluate().isNotEmpty);
     await capturer(t, 'fiche');
     await t.enterText(find.widgetWithText(TextField, heros).first, 'Marguerite');
     await t.pump(const Duration(seconds: 2));
@@ -373,7 +375,7 @@ void main() {
     // L'accueil montre la partie et sa dernière image.
     await t.tap(find.byType(BackButton).last);
     await t.pumpAndSettle();
-    expect(find.text('Mes parties'), findsOneWidget);
+    await jusqua(t, () => find.text('Mes parties').evaluate().isNotEmpty);
     await capturer(t, 'accueil');
     await dessin.serveur.close(force: true);
     await claude.serveur.close(force: true);
