@@ -210,7 +210,7 @@ impl Partie {
             }
             "partir" => self.partir(i, &d.cible),
             "accompagner" => {
-                if h.attitude >= 1 && !h.suit && self.monde.habitants.iter().filter(|x| x.suit).count() < COMPAGNONS_MAX {
+                if h.attitude >= 0 && !h.suit && self.monde.habitants.iter().filter(|x| x.suit).count() < COMPAGNONS_MAX {
                     self.monde.habitants[i].suit = true;
                     self.informer(format!("{nom} vous accompagne désormais."));
                 }

@@ -10,12 +10,9 @@ import '../ia/assistant.dart';
 import '../ia/en_ligne.dart';
 import '../ia/modeles.dart';
 import '../ia/telechargement_ia.dart';
-import '../jeu.dart';
 import '../reglages.dart';
 import '../src/rust/api/ia.dart';
-
-Future<void> ouvrirReglagesIa(BuildContext context) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ReglagesIa())).then((_) => Jeu.instance.verifierIa());
+import 'liste_centree.dart';
 
 class ReglagesIa extends StatefulWidget {
   const ReglagesIa({super.key});
@@ -92,13 +89,7 @@ class _ReglagesIaState extends State<ReglagesIa> {
     final choisi = AssistantIa.instance.choisi;
     final dl = TelechargementsIa.instance;
     final autresInstalles = _installes.where((m) => !modelesConseilles.any((c) => c.cle == m.cle)).toList();
-    return Scaffold(
-      appBar: AppBar(title: const Text('Intelligence artificielle')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(padding: const EdgeInsets.all(20), children: [
+    return ListeCentree(largeurMax: 760, padding: const EdgeInsets.all(20), children: [
           Text(
             "L'IA comprend ce que vous écrivez, raconte l'aventure et fait parler les personnages. "
             "Les dés, les blessures et les récompenses restent décidés par le programme.",
@@ -198,11 +189,8 @@ class _ReglagesIaState extends State<ReglagesIa> {
               _LigneVerdict(_verdict(choisi)!),
             ],
           ],
-        ]),
-          ),
-        ),
-      ),
-    );
+        
+    ]);
   }
 }
 

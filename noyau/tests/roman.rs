@@ -58,9 +58,16 @@ fn la_partie_est_un_roman() {
     let mut doc = atelier_noyau::lire_document(&d, &fiche).unwrap();
     doc.meta.insert("apparence".into(), "Un œil de verre.".into());
     atelier_noyau::ecrire_document(&d, &fiche, &doc).unwrap();
+    let heros = d.join("fiches/personnages");
+    let heros = std::fs::read_dir(&heros).unwrap().map(|e| e.unwrap().path()).find(|f| std::fs::read_to_string(f).unwrap().contains("role: Protagoniste")).unwrap();
+    let heros = heros.strip_prefix(&d).unwrap().to_str().unwrap().to_string();
+    let mut doc = atelier_noyau::lire_document(&d, &heros).unwrap();
+    doc.meta.insert("nom".into(), "Marguerite".into());
+    atelier_noyau::ecrire_document(&d, &heros, &doc).unwrap();
     questarium_noyau::roman::renommer(&d, "Autre titre").unwrap();
     let mut s = Session::ouvrir(&d).unwrap();
     assert_eq!(s.partie.titre, "Autre titre");
+    assert_eq!(s.partie.groupe.iter().filter(|h| h.nom == "Marguerite").count(), 1);
     assert!(s.partie.monde.habitants.iter().any(|h| h.apparence == "Un œil de verre."));
     dire(&mut s, "Je danse.");
     let t = manuscrit(&d);

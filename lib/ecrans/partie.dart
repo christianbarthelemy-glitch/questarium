@@ -1,11 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
+import '../reglages.dart';
+import '../stockage.dart';
 import '../widgets/cartes.dart';
 import '../widgets/choix.dart';
 import '../widgets/groupe.dart';
 import '../widgets/recit.dart';
-import 'reglages_ia.dart';
+import '../widgets/image_partie.dart';
+import '../widgets/micro.dart';
+import 'reglages.dart';
+import 'univers_partie.dart';
+
+/// Les réglages, avec les modèles de fiches de la partie ouverte.
+Future<void> ouvrirReglages(BuildContext context, {OngletReglages onglet = OngletReglages.apparence}) async {
+  final dossier = Jeu.instance.vue!['dossier'] as String;
+  final projet = await ouvrirRoman(dossier);
+  if (!context.mounted) return;
+  await EcranReglages.ouvrir(context, projet: projet, onglet: onglet);
+  await Jeu.instance.verifierIa();
+}
 
 class EcranPartie extends StatelessWidget {
   const EcranPartie({super.key});
@@ -57,7 +71,7 @@ class EcranPartie extends StatelessWidget {
       );
 
   Widget _ecran() => ListenableBuilder(
-        listenable: Jeu.instance,
+        listenable: Listenable.merge([Jeu.instance, Reglages.instance]),
         builder: (context, _) {
           final vue = Jeu.instance.vue!;
           final recit = _Centre(
@@ -74,8 +88,10 @@ class EcranPartie extends StatelessWidget {
               Text('Jour ${vue['jour']}, ${vue['heure']}, ${vue['meteo']}', style: Theme.of(context).textTheme.bodySmall),
             ]),
             actions: [
-              IconButton(tooltip: "Réglages de l'IA", onPressed: () => ouvrirReglagesIa(context), icon: const Icon(Icons.auto_stories_outlined)),
+              const BoutonDessiner(sujet: {'type': 'scene'}, texte: 'Illustrer cette scène', discret: true),
+              IconButton(tooltip: 'Univers : fiches des personnages, lieux et quêtes', onPressed: () => ouvrirUnivers(context), icon: const Icon(Icons.public)),
               IconButton(tooltip: 'Revenir à une sauvegarde', onPressed: () => _revenir(context), icon: const Icon(Icons.history)),
+              IconButton(tooltip: 'Réglages', onPressed: () => ouvrirReglages(context), icon: const Icon(Icons.settings_outlined)),
             ],
           );
           return LayoutBuilder(builder: (context, c) {
@@ -151,7 +167,16 @@ class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin {
     final clavier = View.of(context).viewInsets.bottom > 0;
     return Column(children: [
       if (combat != null && !clavier) _Combat(combat),
-      Expanded(flex: 5, child: PanneauRecit(journal: listeDe(vue['journal']), pied: _Pied(vue: vue))),
+      Expanded(
+        flex: 5,
+        child: Theme(
+          data: themePage(context),
+          child: ColoredBox(
+            color: Reglages.instance.couleurPage == null ? Colors.transparent : Color(Reglages.instance.couleurPage!),
+            child: PanneauRecit(journal: listeDe(vue['journal']), pied: _Pied(vue: vue)),
+          ),
+        ),
+      ),
       const Divider(height: 1),
       if (perdue)
         Padding(
@@ -181,6 +206,7 @@ class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin {
                 ),
               ),
             ),
+            BoutonMicro(controleur: _texte),
             if (jeu.iaPrete)
               IconButton(tooltip: 'Régler cette action moi-même, sans l\'IA', onPressed: jeu.occupe ? null : () => _envoyer(sansIa: true), icon: const Icon(Icons.tune)),
             IconButton(
@@ -205,7 +231,8 @@ class _Pied extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context), jeu = Jeu.instance;
     final journal = listeDe(vue['journal']);
-    final dernier = journal.isEmpty ? null : journal.last;
+    // Les décisions des personnages et les images suivent le récit : on remonte jusqu'à lui.
+    final dernier = journal.reversed.where((e) => e['genre'] != 'info' && e['genre'] != 'image').firstOrNull;
     if (jeu.travailIa != null) {
       return Padding(
         padding: const EdgeInsets.only(top: 6),
@@ -221,14 +248,14 @@ class _Pied extends StatelessWidget {
       );
     }
     if (jeu.occupe) return const SizedBox.shrink();
-    final erreur = jeu.erreurIa;
+    final erreur = jeu.erreurIa, dessin = jeu.dessin, erreurImage = jeu.erreurImage;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (erreur != null) ...[
         Text(erreur, style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.error)),
         TextButton.icon(onPressed: jeu.raconter, icon: const Icon(Icons.refresh, size: 18), label: const Text('Redemander le récit')),
       ] else if (!jeu.iaPrete)
         TextButton.icon(
-          onPressed: () => ouvrirReglagesIa(context),
+          onPressed: () => ouvrirReglages(context, onglet: OngletReglages.assistant),
           icon: const Icon(Icons.auto_stories_outlined, size: 18),
           label: const Text("Configurer l'IA pour qu'elle raconte l'aventure"),
         )
@@ -238,6 +265,14 @@ class _Pied extends StatelessWidget {
           icon: const Icon(Icons.refresh, size: 18),
           label: const Text('Raconter autrement'),
         ),
+      if (dessin != null)
+        Row(children: [
+          const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+          const SizedBox(width: 10),
+          Expanded(child: Text("L'IA dessine… Vous pouvez continuer à jouer.", style: t.textTheme.bodySmall)),
+        ])
+      else if (erreurImage != null)
+        Text('Image : $erreurImage', style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.error)),
     ]);
   }
 }
@@ -275,6 +310,8 @@ class _PanneauLieu extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context), lieu = vue['lieu'] as Json, d = vue['donjon'] as Json?;
     final habitants = listeDe(vue['habitants']);
+    final image = lieu['image'] as String;
+    final numero = lieu['numero'] as int;
     return ListView(padding: const EdgeInsets.all(16), children: [
       Text(lieu['nom'] as String, style: t.textTheme.titleLarge),
       Text('${lieu['sorte']}, ${lieu['contree']}', style: t.textTheme.bodySmall),
@@ -284,14 +321,30 @@ class _PanneauLieu extends StatelessWidget {
         const SizedBox(height: 8),
         Text('Salle ${d['salle']}. ${listeDe(d['salles']).length} salles visitées sur ${d['total']}.${d['cle'] == true ? ' Vous avez la clé.' : ''}'),
         const SizedBox(height: 24),
+      ] else if (image.isNotEmpty) ...[
+        GestureDetector(
+          onTap: () => montrerImage(context, image, lieu['nom'] as String),
+          child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(fichierImage(image), errorBuilder: (_, _, _) => const SizedBox.shrink())),
+        ),
+        const SizedBox(height: 12),
       ],
       CarteContree(carte: vue['carte'] as Json),
-      const SizedBox(height: 8),
-      Text('Carré : ville ou village. Rond : lieu sauvage. Triangle : donjon. Losange : passage vers une autre contrée. Vide : pas encore visité.', style: t.textTheme.bodySmall),
-      if (d == null && habitants.isNotEmpty) ...[
-        const SizedBox(height: 16),
-        Text('Sur place', style: t.textTheme.titleMedium),
-        for (final h in habitants) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${h['nom']}, ${h['metier']}, ${h['temperament']}, ${h['attitude']}')),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: BoutonDessiner(sujet: {'type': 'lieu', 'numero': numero}, texte: image.isEmpty ? 'Dessiner ce lieu' : 'Redessiner ce lieu'),
+      ),
+      if (habitants.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Text(d == null ? 'Sur place' : 'Avec vous', style: t.textTheme.titleMedium),
+        for (final h in habitants)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Portrait(nom: h['nom'] as String, chemin: h['portrait'] as String),
+            title: Text(h['nom'] as String),
+            subtitle: Text([h['metier'], h['temperament'], h['attitude'], if (h['suit'] == true) 'vous accompagne'].join(', ')),
+            trailing: BoutonDessiner(sujet: {'type': 'habitant', 'numero': h['numero']}, texte: 'Dessiner son portrait', discret: true),
+            onTap: () => ouvrirFiche(context, 'habitant:${h['numero']}'),
+          ),
       ],
     ]);
   }

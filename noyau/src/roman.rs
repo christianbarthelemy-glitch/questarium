@@ -358,6 +358,15 @@ impl Suivi {
             let Ok(doc) = graphiarium::lire_document(dossier, &suivie.chemin) else { continue };
             let (genre, i) = cle.split_once(':').unwrap_or_default();
             let i: usize = i.parse().unwrap_or(usize::MAX);
+            // Un héros peut changer de nom, tant que deux héros ne portent pas le même.
+            if genre == "heros" && i < p.groupe.len() && p.combat.is_none() {
+                let nom: String = doc.meta.get("nom").and_then(Value::as_str).unwrap_or_default().trim().chars().take(40).collect();
+                if !nom.is_empty() && p.groupe.iter().all(|h| h.nom != nom) {
+                    suivie.champs.insert("nom".into(), nom.clone().into());
+                    p.groupe[i].nom = nom;
+                    change = true;
+                }
+            }
             let champs: Vec<(&str, &mut String)> = match genre {
                 "lieu" => match p.monde.lieux.get_mut(i) {
                     Some(l) => vec![("description", &mut l.description), ("image", &mut l.image)],

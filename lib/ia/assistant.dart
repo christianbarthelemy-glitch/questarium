@@ -6,6 +6,7 @@ import 'dart:io';
 
 import '../reglages.dart';
 import '../src/rust/api/ia.dart';
+import 'dessin_local.dart';
 import 'en_ligne.dart';
 import 'modeles.dart';
 
@@ -75,6 +76,17 @@ class AssistantIa {
     }
   }
 
+  Future<void> _file = Future.value();
+
+  /// Une seule IA travaille à la fois : un modèle de texte et un modèle d'images ne
+  /// tiennent pas ensemble dans la mémoire d'un iPad. Rend de quoi laisser la place.
+  Future<void Function()> prendreSonTour() async {
+    final avant = _file, fini = Completer<void>();
+    _file = fini.future;
+    await avant;
+    return () => fini.isCompleted ? null : fini.complete();
+  }
+
   /// Libère la mémoire occupée par le modèle local.
   void liberer() {
     if (_cheminCharge == null) return;
@@ -84,6 +96,15 @@ class AssistantIa {
 
   /// Envoie une conversation ; le texte arrive par morceaux.
   Stream<String> generer(List<MessageIa> messages, {int maxJetons = 700, double temperature = 0.8}) async* {
+    final finir = await prendreSonTour();
+    try {
+      yield* _generer(messages, maxJetons, temperature);
+    } finally {
+      finir();
+    }
+  }
+
+  Stream<String> _generer(List<MessageIa> messages, int maxJetons, double temperature) async* {
     if (doublure != null) {
       yield* doublure!(messages);
       return;
@@ -96,6 +117,7 @@ class AssistantIa {
       yield* IaEnLigne.instance.generer(messages, maxJetons: maxJetons, temperature: temperature);
       return;
     }
+    await DessinLocal.instance.liberer();
     await _preparerLocal();
     await _poserTraceIa(_cheminCharge!, 'rédigeait une réponse');
     try {

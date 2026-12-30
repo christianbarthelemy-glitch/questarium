@@ -67,7 +67,11 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Questarium peut utiliser une IA installée sur un ordinateur de votre réseau local.</string>
+	<string>Questarium peut utiliser une IA ou un Nextcloud installés sur un ordinateur de votre réseau local.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Le micro sert à dicter ce que font vos personnages.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>La reconnaissance vocale transforme votre voix en texte.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

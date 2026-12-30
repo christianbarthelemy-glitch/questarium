@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
+import 'image_partie.dart';
 
 /// Une barre lisible aussi sans la couleur : les nombres sont toujours écrits.
 class Barre extends StatelessWidget {
@@ -44,15 +45,23 @@ class PanneauGroupe extends StatelessWidget {
         Card(
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () => showDialog<void>(context: context, builder: (_) => FicheHeros(h)),
+            onTap: () => showDialog<void>(context: context, builder: (_) => FicheHeros(h['numero'] as int)),
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(h['nom'] as String, style: t.textTheme.titleMedium),
+                Row(children: [
+                  Portrait(nom: h['nom'] as String, chemin: h['portrait'] as String),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(h['nom'] as String, style: t.textTheme.titleMedium),
                 Text(
                   switch (h['etat']) { 'mort' => 'Mort au combat', 'hors_de_combat' => 'À terre', _ => h['archetype'] as String },
                   style: t.textTheme.bodySmall?.copyWith(color: h['etat'] == 'debout' ? null : t.colorScheme.error),
                 ),
+                    ]),
+                  ),
+                ]),
                 if (h['etat'] != 'mort') ...[
                   Barre(nom: 'Vie', valeur: h['pv'] as int, max: h['pv_max'] as int),
                   if ((h['energie_max'] as int) > 0) Barre(nom: 'Énergie', valeur: h['energie'] as int, max: h['energie_max'] as int, couleur: t.colorScheme.tertiary),
@@ -93,17 +102,31 @@ class PanneauGroupe extends StatelessWidget {
 }
 
 class FicheHeros extends StatelessWidget {
-  const FicheHeros(this.h, {super.key});
-  final Json h;
+  const FicheHeros(this.numero, {super.key});
+  final int numero;
   @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context);
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Jeu.instance, builder: (context, _) => _fiche(context, listeDe(Jeu.instance.vue!['groupe'])[numero]));
+
+  Widget _fiche(BuildContext context, Json h) {
+    final t = Theme.of(context), portrait = h['portrait'] as String;
     return AlertDialog(
       title: Text('${h['nom']}, ${(h['archetype'] as String).toLowerCase()}'),
       content: SizedBox(
         width: 520,
         child: SingleChildScrollView(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (portrait.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Center(
+                  child: GestureDetector(
+                    onTap: () => montrerImage(context, portrait, h['nom'] as String),
+                    child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(fichierImage(portrait), height: 260, errorBuilder: (_, _, _) => const SizedBox.shrink())),
+                  ),
+                ),
+              ),
+            BoutonDessiner(sujet: {'type': 'heros', 'numero': numero}, texte: portrait.isEmpty ? 'Dessiner son portrait' : 'Refaire son portrait'),
+            if ((h['description'] as String).isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(h['description'] as String)),
             Text('Arme : ${h['arme']}\nArmure : ${h['armure']}'),
             const SizedBox(height: 12),
             Wrap(spacing: 20, runSpacing: 4, children: [for (final c in listeDe(h['caracs'])) Text('${c['nom']} ${c['valeur']}')]),

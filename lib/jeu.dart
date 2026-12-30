@@ -1,14 +1,16 @@
 // L'état affiché : ce que le noyau renvoie, sans rien calculer ici.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 
 import 'ia/assistant.dart';
+import 'ia/images.dart';
 import 'reglages.dart';
 import 'src/rust/api/jeu.dart' as noyau;
+import 'stockage.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -44,6 +46,9 @@ class Jeu extends ChangeNotifier {
   /// L'IA est configurée et prête à servir.
   bool iaPrete = false;
 
+  /// Un service ou un modèle d'images est prêt.
+  bool imagesPretes = false;
+
   /// « comprendre » ou « raconter » pendant que l'IA travaille.
   String? travailIa;
 
@@ -55,21 +60,24 @@ class Jeu extends ChangeNotifier {
 
   bool _passer = false;
 
-  /// Dossier des parties. QUESTARIUM_DOSSIER permet d'en choisir un autre (essais).
-  static Future<String> racine() async {
-    final e = Platform.environment['QUESTARIUM_DOSSIER'];
-    if (e != null && e.isNotEmpty) return e;
-    final d = await getApplicationDocumentsDirectory();
-    return '${d.path}${Platform.pathSeparator}Questarium';
-  }
-
   static List<Json> themes() => listeDe(jsonDecode(noyau.themes()));
 
-  static Future<List<Json>> parties() async => listeDe(jsonDecode(await noyau.parties(racine: await racine())));
+  /// Les parties du dossier, puis celles rangées ailleurs.
+  static Future<List<Json>> parties() async {
+    Future<List<Json>> dans(String d) async => listeDe(jsonDecode(await noyau.parties(racine: d)));
+    final l = await dans((await dossierRomans()).path);
+    for (final d in Reglages.instance.romansAilleurs) {
+      try {
+        l.addAll((await dans(Directory(d).parent.path)).where((p) => p['dossier'] == d && !l.any((q) => q['dossier'] == d)));
+      } catch (_) {}
+    }
+    return l;
+  }
 
   /// Lance un appel au noyau ; renvoie le message d'erreur, ou null si tout va bien.
   Future<String?> _appeler(Future<String> Function() appel, {bool raconter = false}) => _seul(() async {
         vue = jsonDecode(await appel()) as Json;
+        _ouverte = true;
         if (raconter) await _raconter(null);
       });
 
@@ -90,6 +98,7 @@ class Jeu extends ChangeNotifier {
       travailIa = null;
       brouillon = '';
       notifyListeners();
+      unawaited(_dessinerSeul());
     }
   }
 
@@ -97,12 +106,14 @@ class Jeu extends ChangeNotifier {
 
   Future<void> verifierIa() async {
     iaPrete = await AssistantIa.instance.pret();
+    imagesPretes = await ImagesIa.instance.pret();
     notifyListeners();
   }
 
   Future<String?> creer(Json options) async {
     final graine = BigInt.from(Random.secure().nextInt(1 << 32)) << 20 | BigInt.from(Random.secure().nextInt(1 << 20));
-    final dossier = await racine();
+    final dossier = (await dossierRomans()).path;
+    await dossierModelesAppli();
     await _liberer();
     return _appeler(() => noyau.nouvellePartie(racine: dossier, options: jsonEncode(options), graine: graine));
   }
@@ -150,19 +161,20 @@ class Jeu extends ChangeNotifier {
       travailIa = 'raconter';
       notifyListeners();
       final texte = StringBuffer();
-      await for (final t in ia.generer(lireMessages(demande['messages']))) {
+      await for (final t in ia.generer(lireMessages(demande['messages']), maxJetons: 900)) {
         texte.write(t);
-        brouillon = texte.toString();
+        // Les décisions des personnages suivent le récit : elles ne sont pas pour le joueur.
+        brouillon = noyau.recitSeul(reponse: texte.toString());
         notifyListeners();
       }
       var recit = texte.toString().trim();
       // Récit interrompu : on garde les phrases finies, et rien si l'on reprenait un récit déjà complet.
-      if (_passer) recit = reprise != null ? '' : recit.substring(0, recit.lastIndexOf(RegExp(r'[.!?…»]')) + 1);
+      if (_passer) recit = reprise != null ? '' : (recit = noyau.recitSeul(reponse: recit)).substring(0, recit.lastIndexOf(RegExp(r'[.!?…»]')) + 1);
       if (recit.isEmpty) {
         if (!_passer) erreurIa = "L'IA n'a rien répondu.";
         return;
       }
-      vue = jsonDecode(await noyau.raconter(recit: recit, depuis: BigInt.from(demande['depuis'] as int))) as Json;
+      vue = jsonDecode(await noyau.raconter(reponse: recit, depuis: BigInt.from(demande['depuis'] as int), nouveau: reprise == null)) as Json;
     } catch (e) {
       if (!_passer) erreurIa = _message(e);
     }
@@ -174,6 +186,100 @@ class Jeu extends ChangeNotifier {
     _passer = true;
     AssistantIa.instance.arreter();
   }
+
+  /// Quitte la partie : ses fichiers peuvent alors être synchronisés ou modifiés.
+  Future<void> fermer() async {
+    await _liberer();
+    noyau.fermerPartie();
+    _ouverte = false;
+  }
+
+  bool _ouverte = false;
+
+  /// Relit la partie ouverte : ses fichiers viennent de changer (synchronisation).
+  Future<void> rouvrir() async {
+    if (_ouverte && !occupe) await _ouvrir(vue!['dossier'] as String);
+  }
+
+  /// Fait entrer dans la partie ce qui a été corrigé dans les fiches de l'univers.
+  Future<String?> relireFiches() => _appeler(noyau.relireFiches);
+
+  static Future<String?> ficheDe(String cle) => noyau.ficheDe(cle: cle);
+
+  // ------------------------------------------------------------------ images
+
+  /// Ce qui est en train d'être dessiné (voir [cleSujet]), ou null.
+  String? dessin;
+  String? erreurImage;
+  bool _autoEnPanne = false;
+
+  static String cleSujet(Json sujet) => '${sujet['type']}:${sujet['numero'] ?? ''}';
+
+  /// Demande une image à l'IA et la range dans la partie, sans arrêter le jeu.
+  Future<String?> dessiner(Json sujet) async {
+    if (dessin != null) return 'Un dessin est déjà en cours.';
+    final dossier = vue!['dossier'] as String;
+    dessin = cleSujet(sujet);
+    erreurImage = null;
+    notifyListeners();
+    try {
+      final d = await noyau.demandeImage(sujet: jsonEncode(sujet));
+      if (d == null) return erreurImage = "Il n'y a encore rien à dessiner ici.";
+      final demande = jsonDecode(d) as Json;
+      // Les modèles d'images comprennent mieux l'anglais : l'IA de texte prépare la description.
+      var description = demande['repli'] as String;
+      final ia = AssistantIa.instance;
+      if (await ia.pret()) {
+        try {
+          final r = await ia.completer(lireMessages(demande['messages']), maxJetons: 250, temperature: 0.4);
+          description = noyau.nettoyerDescription(reponse: r) ?? description;
+        } catch (_) {}
+      }
+      final references = [for (final c in demande['references'] as List) File('$dossier/$c')];
+      final finir = await ia.prendreSonTour();
+      final ImageFaite image;
+      try {
+        if (Reglages.instance.imageSource == 'local') ia.liberer();
+        image = await ImagesIa.instance.dessiner(description, format: demande['format'] as String, references: references.where((f) => f.existsSync()).toList());
+      } finally {
+        finir();
+      }
+      vue = jsonDecode(await noyau.illustrer(
+          dossier: dossier, sujet: jsonEncode(sujet), legende: demande['legende'] as String, octets: image.octets, extension_: image.extension)) as Json;
+      return null;
+    } catch (e) {
+      return erreurImage = _message(e);
+    } finally {
+      dessin = null;
+      notifyListeners();
+    }
+  }
+
+  /// Au choix du joueur : dessiner de soi-même le lieu et les personnages qui n'ont pas encore d'image.
+  Future<void> _dessinerSeul() async {
+    final v = vue;
+    if (!_ouverte || !Reglages.instance.imageAuto || !imagesPretes || _autoEnPanne || dessin != null || occupe || v == null) return;
+    final dernier = listeDe(v['journal']).lastWhere((e) => e['genre'] == 'conte', orElse: () => const {})['texte'] as String? ?? '';
+    final heros = listeDe(v['groupe']).where((h) => h['portrait'] == '').firstOrNull;
+    final habitant = listeDe(v['habitants']).where((h) => h['portrait'] == '' && dernier.contains(h['nom'] as String)).firstOrNull;
+    final lieu = v['lieu'] as Json;
+    final sujet = heros != null
+        ? {'type': 'heros', 'numero': heros['numero']}
+        : lieu['image'] == ''
+            ? {'type': 'lieu', 'numero': lieu['numero']}
+            : habitant != null
+                ? {'type': 'habitant', 'numero': habitant['numero']}
+                : null;
+    if (sujet == null) return;
+    // Un échec (quota, réseau) arrête ces dessins jusqu'au prochain lancement ou réglage.
+    if (await dessiner(sujet) != null) {
+      _autoEnPanne = true;
+    } else {
+      unawaited(_dessinerSeul());
+    }
+  }
+
+  void reprendreDessins() => _autoEnPanne = false;
 
   /// Trois débuts d'aventure pour ce groupe.
   static Future<List<String>> debuts(Json options, String idee) async {

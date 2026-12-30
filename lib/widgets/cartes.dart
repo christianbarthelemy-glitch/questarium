@@ -1,92 +1,236 @@
 // La carte de la contrée et le plan du donjon, dessinés d'après le noyau.
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
+import '../src/rust/api/jeu.dart' as noyau;
+import 'dessins.dart';
 
-void _ecrire(Canvas c, String s, Offset centre, TextStyle style, {double max = 110, Color? fond}) {
-  final p = TextPainter(text: TextSpan(text: s, style: style), textAlign: TextAlign.center, textDirection: TextDirection.ltr, maxLines: 2, ellipsis: '…')
-    ..layout(maxWidth: max);
-  final o = centre - Offset(p.width / 2, p.height / 2);
-  if (fond != null) c.drawRRect(RRect.fromRectAndRadius((o & p.size).inflate(2), const Radius.circular(3)), Paint()..color = fond);
-  p.paint(c, o);
+void _ecrire(Canvas c, String s, Offset centre, TextStyle style, {double max = 110, Color? fond, Color? halo}) {
+  TextPainter p(TextStyle st) =>
+      TextPainter(text: TextSpan(text: s, style: st), textAlign: TextAlign.center, textDirection: TextDirection.ltr, maxLines: 2, ellipsis: '…')..layout(maxWidth: max);
+  final t = p(style);
+  final o = centre - Offset(t.width / 2, t.height / 2);
+  if (fond != null) c.drawRRect(RRect.fromRectAndRadius((o & t.size).inflate(2), const Radius.circular(3)), Paint()..color = fond);
+  if (halo != null) {
+    p(TextStyle(
+            fontSize: style.fontSize,
+            fontWeight: style.fontWeight,
+            fontFamily: style.fontFamily,
+            foreground: Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 3
+              ..strokeJoin = StrokeJoin.round
+              ..color = halo))
+        .paint(c, o);
+  }
+  t.paint(c, o);
+}
+
+/// Le terrain d'une contrée : son image peinte, et ce qui se dessine par-dessus.
+class _Fond {
+  _Fond(this.image, Json d)
+      : bord = (d['bord'] as num).toDouble(),
+        signes = [for (final s in listeDe(d['signes'])) (s['dessin'] as String, Offset((s['x'] as num).toDouble(), (s['y'] as num).toDouble()), (s['taille'] as num).toDouble())],
+        rivieres = [
+          for (final r in d['rivieres'] as List) [for (final p in r as List) Offset(((p as List)[0] as num).toDouble(), (p[1] as num).toDouble())],
+        ];
+  final ui.Image image;
+  final double bord;
+  final List<(String, Offset, double)> signes;
+  final List<List<Offset>> rivieres;
+
+  /// Le terrain ne change jamais : une contrée déjà peinte est gardée.
+  static final Map<String, Future<_Fond>> _peints = {};
+
+  static Future<_Fond> de(String cle) => _peints.putIfAbsent(cle, () async {
+        try {
+          final t = await noyau.terrain();
+          final fini = Completer<ui.Image>();
+          ui.decodeImageFromPixels(t.pixels, t.cote, t.cote, ui.PixelFormat.rgba8888, fini.complete);
+          return _Fond(await fini.future, jsonDecode(t.details) as Json);
+        } catch (_) {
+          unawaited(_peints.remove(cle));
+          rethrow;
+        }
+      });
 }
 
 class CarteContree extends StatelessWidget {
-  const CarteContree({super.key, required this.carte});
+  const CarteContree({super.key, required this.carte, this.agrandir = true});
   final Json carte;
+  final bool agrandir;
+
   @override
-  Widget build(BuildContext context) => AspectRatio(
-        aspectRatio: 1,
-        child: Semantics(
-          label: 'Carte de la contrée ${carte['contree']}',
-          child: CustomPaint(painter: _PeintreContree(carte, Theme.of(context).colorScheme)),
+  Widget build(BuildContext context) {
+    final dessin = AspectRatio(
+      aspectRatio: 1,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: FutureBuilder<_Fond>(
+          future: _Fond.de(carte['cle'] as String),
+          builder: (context, s) => Semantics(
+            label: 'Carte de la contrée ${carte['contree']}',
+            child: RepaintBoundary(child: CustomPaint(painter: _PeintreContree(carte, s.data), child: const SizedBox.expand())),
+          ),
         ),
-      );
+      ),
+    );
+    if (!agrandir) return dessin;
+    return Stack(children: [
+      GestureDetector(onTap: () => _ouvrir(context), child: dessin),
+      Positioned(
+        right: 6,
+        top: 6,
+        child: IconButton.filledTonal(tooltip: 'Agrandir la carte', onPressed: () => _ouvrir(context), icon: const Icon(Icons.open_in_full, size: 18)),
+      ),
+    ]);
+  }
+
+  void _ouvrir(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(carte['contree'] as String)),
+          body: SafeArea(
+            child: InteractiveViewer(
+              maxScale: 5,
+              child: Center(child: Padding(padding: const EdgeInsets.all(12), child: CarteContree(carte: carte, agrandir: false))),
+            ),
+          ),
+        ),
+      ));
 }
 
 class _PeintreContree extends CustomPainter {
-  _PeintreContree(this.carte, this.s);
+  _PeintreContree(this.carte, this.fond);
   final Json carte;
-  final ColorScheme s;
+  final _Fond? fond;
+
+  static const _parchemin = Color(0xFFE2D3AF);
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(8)), Paint()..color = s.surfaceContainerHighest);
-    const marge = 40.0;
-    Offset pos(num x, num y) => Offset(marge + x / 100 * (size.width - 2 * marge), 24 + y / 100 * (size.height - 64));
-    final route = Paint()
-      ..color = s.outline
-      ..strokeWidth = 2;
-    for (final r in listeDe(carte['routes'])) {
-      final a = pos(r['ax'] as num, r['ay'] as num), b = pos(r['bx'] as num, r['by'] as num);
-      if (r['sure'] == true) {
-        canvas.drawLine(a, b, route);
-      } else {
-        // Piste : on ne sait pas encore où elle mène.
-        final d = (b - a).distance;
-        for (var i = 0.0; i < d; i += 9) {
-          canvas.drawLine(Offset.lerp(a, b, i / d)!, Offset.lerp(a, b, min(1, (i + 4) / d))!, route);
+    final cadre = Offset.zero & size;
+    canvas.drawRect(cadre, Paint()..color = _parchemin);
+    final f = fond, bord = f?.bord ?? 8.0;
+    final u = size.width / (100 + 2 * bord);
+    Offset pos(num x, num y) => Offset((x + bord) * u, (y + bord) * u);
+    if (f != null) {
+      canvas.drawImageRect(f.image, Offset.zero & Size(f.image.width.toDouble(), f.image.height.toDouble()), cadre, Paint()..filterQuality = FilterQuality.medium);
+      for (final r in f.rivieres) {
+        for (var i = 1; i < r.length; i++) {
+          // La rivière s'élargit vers la mer.
+          final p = Paint()
+            ..strokeCap = StrokeCap.round
+            ..color = const Color(0xFF7FA3AE)
+            ..strokeWidth = u * (0.35 + 0.9 * i / r.length);
+          canvas.drawLine(pos(r[i - 1].dx, r[i - 1].dy), pos(r[i].dx, r[i].dy), p);
         }
-        _ecrire(canvas, '?', b, TextStyle(color: s.onSurfaceVariant, fontWeight: FontWeight.bold, fontSize: 14));
       }
     }
-    final lieux = listeDe(carte['lieux']);
+    final lieux = listeDe(carte['lieux']), routes = listeDe(carte['routes']);
+    for (final r in routes) {
+      _route(canvas, pos(r['ax'] as num, r['ay'] as num), pos(r['bx'] as num, r['by'] as num), u, sure: r['sure'] == true);
+    }
+    if (f != null) {
+      for (final (dessin, o, t) in f.signes) {
+        dessinerSigne(canvas, dessin, pos(o.dx, o.dy), t, u);
+      }
+      _brume(canvas, cadre, u, pos, lieux, routes);
+    }
+    for (final r in routes) {
+      if (r['sure'] != true) {
+        _ecrire(canvas, '?', pos(r['bx'] as num, r['by'] as num), TextStyle(color: encre, fontWeight: FontWeight.bold, fontSize: max(13, u * 3.4), fontFamily: 'serif'), halo: _parchemin);
+      }
+    }
+    // Les signes des lieux gardent une taille lisible sur une petite carte.
+    final r = max(9.0, u * 2.9);
     for (final l in lieux) {
-      final p = pos(l['x'] as num, l['y'] as num);
-      final ici = l['ici'] == true;
-      final plein = Paint()..color = l['visite'] == true || ici ? s.primary : s.surface;
-      final bord = Paint()
-        ..color = s.primary
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2;
-      if (ici) canvas.drawCircle(p, 14, Paint()..color = s.tertiary.withValues(alpha: 0.35));
-      final forme = switch (l['genre']) {
-        'ville' => Path()..addRect(Rect.fromCenter(center: p, width: 16, height: 16)),
-        'village' => Path()..addRect(Rect.fromCenter(center: p, width: 10, height: 10)),
-        'donjon' => Path()..addPolygon([p + const Offset(0, -9), p + const Offset(9, 7), p + const Offset(-9, 7)], true),
-        'frontiere' => Path()..addPolygon([p + const Offset(0, -8), p + const Offset(8, 0), p + const Offset(0, 8), p + const Offset(-8, 0)], true),
-        _ => Path()..addOval(Rect.fromCircle(center: p, radius: 6)),
-      };
-      canvas.drawPath(forme, plein);
-      canvas.drawPath(forme, bord);
+      final p = pos(l['x'] as num, l['y'] as num), ici = l['ici'] == true;
+      if (ici) {
+        canvas.drawCircle(p, r * 1.75, Paint()..color = const Color(0x66F2C14E));
+        canvas.drawCircle(
+            p,
+            r * 1.75,
+            Paint()
+              ..color = const Color(0xFFB3261E)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2);
+      }
+      dessinerLieu(canvas, l['genre'] as String, l['sorte'] as String, p, r, visite: l['visite'] == true || ici);
     }
     for (final l in lieux) {
-      final p = pos(l['x'] as num, l['y'] as num);
+      final ici = l['ici'] == true;
       _ecrire(
         canvas,
         l['nom'] as String,
-        p + const Offset(0, 23),
-        TextStyle(color: s.onSurface, fontSize: 11, fontWeight: l['ici'] == true ? FontWeight.bold : FontWeight.normal),
-        max: 92,
-        fond: s.surfaceContainerHighest.withValues(alpha: 0.8),
+        pos(l['x'] as num, l['y'] as num) + Offset(0, r * 1.75 + 8),
+        TextStyle(color: encre, fontFamily: 'serif', fontSize: max(11, u * 2.2), fontWeight: ici || l['genre'] == 'ville' ? FontWeight.bold : FontWeight.w500),
+        max: max(92, u * 20),
+        halo: const Color(0xFFF3E9D0),
       );
+    }
+    dessinerRose(canvas, Offset(size.width - u * 9, size.height - u * 9), u * 5);
+    canvas.drawRect(
+        cadre.deflate(u * 0.9),
+        Paint()
+          ..color = encre
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = max(1, u * 0.3));
+  }
+
+  void _route(Canvas c, Offset a, Offset b, double u, {required bool sure}) {
+    // Une route serpente un peu ; elle passe toujours aux mêmes endroits.
+    final d = b - a, normale = Offset(-d.dy, d.dx) * (0.07 * sin(a.dx / u * 1.7 + b.dy / u));
+    final m = Path()
+      ..moveTo(a.dx, a.dy)
+      ..cubicTo(a.dx + d.dx / 3 + normale.dx, a.dy + d.dy / 3 + normale.dy, a.dx + d.dx * 2 / 3 - normale.dx, a.dy + d.dy * 2 / 3 - normale.dy, b.dx, b.dy);
+    Paint p(double l, Color x) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = l
+      ..color = x;
+    if (sure) {
+      c.drawPath(m, p(max(3.2, u * 0.95), const Color(0xFF6B4A33)));
+      c.drawPath(m, p(max(1.8, u * 0.55), const Color(0xFFEAD9B0)));
+      return;
+    }
+    for (final t in m.computeMetrics()) {
+      for (var i = 0.0; i < t.length; i += u * 1.8) {
+        c.drawPath(t.extractPath(i, i + u * 0.9), p(max(1.6, u * 0.4), const Color(0xFF6B4A33)));
+      }
     }
   }
 
+  /// Ce que le groupe n'a pas vu reste sous le parchemin.
+  void _brume(Canvas c, Rect cadre, double u, Offset Function(num, num) pos, List<Json> lieux, List<Json> routes) {
+    c.saveLayer(cadre, Paint());
+    c.drawRect(cadre, Paint()..color = _parchemin.withValues(alpha: 0.96));
+    final gomme = Paint()
+      ..blendMode = BlendMode.dstOut
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 2.6);
+    for (final l in lieux) {
+      final vu = l['visite'] == true || l['ici'] == true;
+      c.drawCircle(pos(l['x'] as num, l['y'] as num), u * (vu ? 17 : 8), gomme);
+    }
+    for (final r in routes) {
+      c.drawLine(
+          pos(r['ax'] as num, r['ay'] as num),
+          pos(r['bx'] as num, r['by'] as num),
+          Paint()
+            ..blendMode = BlendMode.dstOut
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 2)
+            ..strokeWidth = u * (r['sure'] == true ? 13 : 7)
+            ..strokeCap = StrokeCap.round);
+    }
+    c.restore();
+  }
+
   @override
-  bool shouldRepaint(_PeintreContree o) => o.carte != carte || o.s != s;
+  bool shouldRepaint(_PeintreContree o) => o.carte != carte || o.fond != fond;
 }
 
 class PlanDonjon extends StatelessWidget {
@@ -95,72 +239,141 @@ class PlanDonjon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AspectRatio(
         aspectRatio: (donjon['largeur'] as num) / (donjon['hauteur'] as num),
-        child: Semantics(
-          label: 'Plan du donjon ${donjon['nom']}, salle ${donjon['salle']}',
-          child: CustomPaint(painter: _PeintreDonjon(donjon, Theme.of(context).colorScheme)),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Semantics(
+            label: 'Plan du donjon ${donjon['nom']}, salle ${donjon['salle']}',
+            child: RepaintBoundary(child: CustomPaint(painter: _PeintreDonjon(donjon))),
+          ),
         ),
       );
 }
 
 class _PeintreDonjon extends CustomPainter {
-  _PeintreDonjon(this.d, this.s);
+  _PeintreDonjon(this.d);
   final Json d;
-  final ColorScheme s;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(8)), Paint()..color = s.inverseSurface);
-    final u = size.width / (d['largeur'] as num);
-    Rect carre(List<dynamic> c) => Rect.fromLTWH((c[0] as num) * u, (c[1] as num) * u, u + 0.4, u + 0.4);
-    Offset milieu(List<dynamic> c) => Offset(((c[0] as num) + 0.5) * u, ((c[1] as num) + 0.5) * u);
-    final passages = listeDe(d['passages']);
-    final couloir = Paint()..color = Color.lerp(s.inverseSurface, s.surface, 0.55)!;
-    for (final p in passages) {
-      // Un couloir non emprunté ne montre que ses premières cases.
-      final cases = p['cases'] as List, vers = p['vers'] as Json?;
-      if (vers == null) {
-        for (final c in cases) {
-          canvas.drawRect(carre(c as List), couloir);
-        }
-      } else {
-        final debut = identical(cases.first, vers['case']) || '${cases.first}' == '${vers['case']}' ? cases.reversed.toList() : cases;
-        for (final c in debut.take(4)) {
-          canvas.drawRect(carre(c as List), couloir);
-        }
-      }
-    }
-    for (final salle in listeDe(d['salles'])) {
-      final ici = salle['ici'] == true;
-      final sol = Paint()..color = ici ? s.primaryContainer : s.surface;
-      for (final c in salle['cases'] as List) {
-        canvas.drawRect(carre(c as List), sol);
-      }
-    }
-    final chiffre = max(10.0, u * 1.7);
-    for (final salle in listeDe(d['salles'])) {
-      final ici = salle['ici'] == true, signe = salle['signe'];
-      final o = milieu(salle['centre'] as List);
-      final couleur = signe == 'danger' ? s.error : (ici ? s.onPrimaryContainer : s.onSurface);
-      _ecrire(canvas, '${salle['numero']}${signe == 'danger' ? ' !' : ''}', o, TextStyle(color: couleur, fontSize: chiffre, fontWeight: ici ? FontWeight.bold : FontWeight.normal));
-      if (signe == 'entree') {
-        _ecrire(canvas, 'entrée', o + Offset(0, chiffre), TextStyle(color: couleur, fontSize: 9));
-      }
-    }
-    for (final p in passages) {
-      final vers = p['vers'] as Json?;
-      final cases = p['cases'] as List;
-      if (vers != null) {
-        final debut = '${cases.first}' == '${vers['case']}' ? cases.reversed.toList() : cases;
-        final o = milieu(debut[min(3, debut.length - 1)] as List);
-        _ecrire(canvas, '${vers['numero']} ?', o, TextStyle(color: s.onTertiaryContainer, fontSize: 10, fontWeight: FontWeight.bold), fond: s.tertiaryContainer);
-      }
-      if (p['verrouille'] == true) {
-        final c = (vers != null && '${cases.first}' == '${vers['case']}' ? cases.last : cases.first) as List;
-        canvas.drawRect(carre(c).inflate(1), Paint()..color = s.error);
-      }
-    }
+  /// Un nombre stable entre 0 et 1 pour chaque case : dalles et roche ne bougent pas d'une image à l'autre.
+  static double _grain(int x, int y, [int k = 0]) {
+    final v = sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453;
+    return v - v.floorToDouble();
   }
 
   @override
-  bool shouldRepaint(_PeintreDonjon o) => o.d != d || o.s != s;
+  void paint(Canvas canvas, Size size) {
+    final u = size.width / (d['largeur'] as num);
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF2A2521));
+    // La roche.
+    for (var y = 0; y < d['hauteur']; y++) {
+      for (var x = 0; x < d['largeur']; x++) {
+        final g = _grain(x, y);
+        if (g > 0.6) {
+          canvas.drawLine(Offset((x + g) * u, (y + 0.2) * u), Offset((x + g - 0.5) * u, (y + 0.8) * u),
+              Paint()
+                ..color = const Color(0xFF3A332D)
+                ..strokeWidth = max(1, u * 0.12));
+        }
+      }
+    }
+    Rect carre(int x, int y) => Rect.fromLTWH(x * u, y * u, u + 0.4, u + 0.4);
+    Offset milieu(List<dynamic> c) => Offset(((c[0] as num) + 0.5) * u, ((c[1] as num) + 0.5) * u);
+    (int, int) cle(Object? c) => (((c as List)[0] as num).toInt(), (c[1] as num).toInt());
+
+    // Ce qui est ouvert : 0 couloir, 1 salle, 2 salle où l'on se trouve.
+    final sol = <(int, int), int>{};
+    final portes = <((int, int), bool)>[];
+    final suites = <(Offset, int)>[];
+    for (final p in listeDe(d['passages'])) {
+      final cases = p['cases'] as List, vers = p['vers'] as Json?;
+      if (cases.isEmpty) continue;
+      // Un couloir non emprunté ne montre que ses premières cases.
+      final debut = vers != null && '${cases.first}' == '${vers['case']}' ? cases.reversed.toList() : cases;
+      for (final c in vers == null ? debut : debut.take(4)) {
+        sol[cle(c)] = 0;
+      }
+      portes.add((cle(debut.first), p['verrouille'] == true));
+      if (vers != null) suites.add((milieu(debut[min(3, debut.length - 1)] as List), vers['numero'] as int));
+    }
+    for (final salle in listeDe(d['salles'])) {
+      for (final c in salle['cases'] as List) {
+        sol[cle(c)] = salle['ici'] == true ? 2 : 1;
+      }
+    }
+    // Les dalles.
+    for (final MapEntry(key: (x, y), value: v) in sol.entries) {
+      final base = switch (v) { 0 => const Color(0xFF9B8D78), 1 => const Color(0xFFC4B596), _ => const Color(0xFFE7D3A0) };
+      canvas.drawRect(carre(x, y), Paint()..color = Color.lerp(base, const Color(0xFF6B5D4A), _grain(x, y) * 0.22)!);
+      final joint = Paint()
+        ..color = const Color(0x40301E10)
+        ..strokeWidth = max(0.5, u * 0.06);
+      canvas.drawLine(Offset(x * u, y * u), Offset((x + 1) * u, y * u), joint);
+      final dx = (y.isEven ? 0.0 : 0.5) + x;
+      canvas.drawLine(Offset(dx * u, y * u), Offset(dx * u, (y + 1) * u), joint);
+      if (_grain(x, y, 1) > 0.93) {
+        canvas.drawLine(Offset((x + 0.2) * u, (y + 0.3) * u), Offset((x + 0.7) * u, (y + 0.7) * u), joint);
+      }
+    }
+    // Les murs, avec leur ombre portée au nord et à l'ouest.
+    final mur = Paint()
+      ..color = const Color(0xFF15110E)
+      ..strokeWidth = max(1.6, u * 0.28)
+      ..strokeCap = StrokeCap.round;
+    final ombre = Paint()..color = const Color(0x38000000);
+    for (final (x, y) in sol.keys) {
+      if (!sol.containsKey((x, y - 1))) {
+        canvas.drawRect(Rect.fromLTWH(x * u, y * u, u, u * 0.4), ombre);
+        canvas.drawLine(Offset(x * u, y * u), Offset((x + 1) * u, y * u), mur);
+      }
+      if (!sol.containsKey((x - 1, y))) {
+        canvas.drawRect(Rect.fromLTWH(x * u, y * u, u * 0.4, u), ombre);
+        canvas.drawLine(Offset(x * u, y * u), Offset(x * u, (y + 1) * u), mur);
+      }
+      if (!sol.containsKey((x, y + 1))) canvas.drawLine(Offset(x * u, (y + 1) * u), Offset((x + 1) * u, (y + 1) * u), mur);
+      if (!sol.containsKey((x + 1, y))) canvas.drawLine(Offset((x + 1) * u, y * u), Offset((x + 1) * u, (y + 1) * u), mur);
+    }
+    for (final ((x, y), fermee) in portes) {
+      final r = carre(x, y).deflate(u * 0.12);
+      canvas.drawRect(r, Paint()..color = fermee ? const Color(0xFF8E2B20) : const Color(0xFF7A5230));
+      canvas.drawRect(
+          r,
+          Paint()
+            ..color = const Color(0xFF15110E)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = max(1, u * 0.12));
+      if (fermee) {
+        canvas.drawCircle(r.center, u * 0.16, Paint()..color = const Color(0xFFF2C14E));
+      }
+    }
+    final chiffre = max(10.0, u * 1.6);
+    for (final salle in listeDe(d['salles'])) {
+      final ici = salle['ici'] == true, signe = salle['signe'];
+      final o = milieu(salle['centre'] as List);
+      if (signe == 'entree') _escalier(canvas, o + Offset(0, chiffre * 1.15), u);
+      if (signe == 'danger' || signe == 'gardien_vaincu') _crane(canvas, o + Offset(0, chiffre * 1.05), max(5, u * 0.75), vaincu: signe != 'danger');
+      if (ici) canvas.drawCircle(o, chiffre * 0.85, Paint()..color = const Color(0xFFB3261E));
+      _ecrire(canvas, '${salle['numero']}', o, TextStyle(color: ici ? Colors.white : encre, fontSize: chiffre, fontFamily: 'serif', fontWeight: FontWeight.bold));
+    }
+    for (final (o, n) in suites) {
+      _ecrire(canvas, '$n ?', o, const TextStyle(color: encre, fontSize: 10, fontWeight: FontWeight.bold), fond: const Color(0xFFF2C14E));
+    }
+  }
+
+  void _escalier(Canvas c, Offset o, double u) {
+    for (var i = 0; i < 4; i++) {
+      final l = (2 - i * 0.35) * u;
+      c.drawRect(Rect.fromCenter(center: o + Offset(0, i * u * 0.32), width: l, height: u * 0.3), Paint()..color = Color.lerp(const Color(0xFFEDE3CC), const Color(0xFF5B4E3E), i / 4)!);
+    }
+  }
+
+  void _crane(Canvas c, Offset o, double r, {required bool vaincu}) {
+    final os = Paint()..color = vaincu ? const Color(0x99D8CCB4) : const Color(0xFFB3261E);
+    final trou = Paint()..color = vaincu ? const Color(0x99301E10) : Colors.white;
+    c.drawCircle(o, r * 0.8, os);
+    c.drawRect(Rect.fromCenter(center: o + Offset(0, r * 0.75), width: r * 0.85, height: r * 0.5), os);
+    c.drawCircle(o + Offset(-r * 0.3, 0), r * 0.2, trou);
+    c.drawCircle(o + Offset(r * 0.3, 0), r * 0.2, trou);
+  }
+
+  @override
+  bool shouldRepaint(_PeintreDonjon o) => o.d != d;
 }

@@ -11,6 +11,8 @@ PAQ="$TMP/questarium_${VERSION}_amd64"
 mkdir -p "$PAQ/DEBIAN" "$PAQ/opt/questarium" "$PAQ/usr/bin" \
   "$PAQ/usr/share/applications" "$PAQ/usr/share/icons/hicolor/512x512/apps"
 cp -r "$RACINE/build/linux/x64/release/bundle"/. "$PAQ/opt/questarium/"
+# Programme de dessin fabriqué par outils/dessinateur-linux.sh, s'il est là.
+if [ -x "$RACINE/build/dessin/sd-cli" ]; then cp -r "$RACINE/build/dessin" "$PAQ/opt/questarium/dessin"; fi
 ln -s /opt/questarium/questarium "$PAQ/usr/bin/questarium"
 cp "$RACINE/assets/icone.png" "$PAQ/usr/share/icons/hicolor/512x512/apps/questarium.png"
 
@@ -31,7 +33,8 @@ Version: ${VERSION}
 Section: games
 Priority: optional
 Architecture: amd64
-Depends: libgtk-3-0 | libgtk-3-0t64
+Depends: libgtk-3-0 | libgtk-3-0t64, pulseaudio-utils, libgomp1
+Recommends: libvulkan1, mesa-vulkan-drivers
 Maintainer: Questarium
 Description: Jeu de rôle solo
  Un monde à explorer, des donjons tirés au hasard, des combats au tour par tour

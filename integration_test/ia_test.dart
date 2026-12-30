@@ -5,10 +5,14 @@ import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:questarium/ecrans/reglages.dart';
+import 'package:questarium/ia/dessin_local.dart';
 import 'package:questarium/ia/en_ligne.dart';
+import 'package:questarium/ia/images.dart';
 import 'package:questarium/jeu.dart';
 import 'package:questarium/main.dart' as app;
 import 'package:questarium/reglages.dart';
@@ -41,6 +45,40 @@ class FauxClaude {
         evt({'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}});
         evt({'type': 'message_stop'});
       }
+      await r.response.close();
+    });
+  }
+}
+
+/// Faux services d'images : chacun répond dans sa propre forme.
+class FauxDessinateur {
+  late HttpServer serveur;
+  final demandes = <(String, Map<String, dynamic>)>[];
+  int panne = 0;
+
+  Future<void> ouvrir() async {
+    final image = base64Encode((await rootBundle.load('assets/icone.png')).buffer.asUint8List());
+    serveur = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    serveur.listen((r) async {
+      final texte = await utf8.decodeStream(r), chemin = r.uri.path;
+      if (texte.isNotEmpty) demandes.add((chemin, jsonDecode(texte) as Map<String, dynamic>));
+      final cle = r.headers.value('x-goog-api-key') ?? r.headers.value('authorization');
+      final Object reponse;
+      if (panne > 0) {
+        panne--;
+        r.response.statusCode = 429;
+        reponse = {'error': {'message': 'plus de crédit'}};
+      } else if (chemin.endsWith(':generateContent')) {
+        reponse = cle == 'cle-images'
+            ? {'candidates': [{'content': {'parts': [{'text': 'Voici.'}, {'inlineData': {'mimeType': 'image/png', 'data': image}}]}}]}
+            : {'candidates': []};
+      } else if (chemin.endsWith('/models')) {
+        reponse = {'models': [{'name': 'models/gemini-3.1-flash-image'}, {'name': 'models/gemini-3.1-pro'}]};
+      } else {
+        reponse = {'data': [{'b64_json': image}]};
+      }
+      r.response.headers.contentType = ContentType.json;
+      r.response.write(jsonEncode(reponse));
       await r.response.close();
     });
   }
@@ -82,6 +120,58 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
   }
 
+  /// Sur ordinateur : télécharger un modèle, puis dessiner avec un faux programme à la place de sd-cli.
+  Future<void> dessinerSurPlace(WidgetTester t) async {
+    final hf = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    const depots = {
+      'leejet/FLUX.2-klein-4B-GGUF': ['README.md', 'flux-2-klein-4b-Q2_K.gguf', 'flux-2-klein-4b-Q4_0.gguf'],
+      'unsloth/Qwen3-4B-GGUF': ['Qwen3-4B-Q4_K_M.gguf', 'Qwen3-4B-Q8_0.gguf'],
+      'Comfy-Org/flux2-dev': ['split_files/text_encoders/autre.safetensors', 'split_files/vae/flux2-vae.safetensors'],
+    };
+    hf.listen((r) async {
+      if (r.uri.path.startsWith('/api/models/')) {
+        final d = depots.entries.firstWhere((d) => r.uri.path.contains(d.key));
+        r.response.write(jsonEncode([for (final f in d.value) {'type': 'file', 'path': f, 'size': 1000}]));
+      } else {
+        r.response.contentLength = 1000;
+        r.response.add(List.filled(1000, 65));
+      }
+      await r.response.close();
+    });
+    final d = await Directory.systemTemp.createTemp('faux-dessinateur');
+    await File('${d.path}/icone.png').writeAsBytes((await rootBundle.load('assets/icone.png')).buffer.asUint8List());
+    await File('${d.path}/sd-cli').writeAsString('#!/bin/sh\necho "\$@" > "${d.path}/demande"\nwhile [ \$# -gt 0 ]; do [ "\$1" = -o ] && cp "${d.path}/icone.png" "\$2"; shift; done\n');
+    await Process.run('chmod', ['+x', '${d.path}/sd-cli']);
+    DessinLocal.programme = '${d.path}/sd-cli';
+    DessinLocal.depots = 'http://127.0.0.1:${hf.port}';
+    final local = DessinLocal.instance;
+    final klein = modelesDessin.firstWhere((m) => m.id == 'klein4');
+    await Reglages.instance.modifier((r) => r.imageSource = 'local');
+    expect(await ImagesIa.instance.pret(), isFalse);
+    await t.runAsync(() => local.telecharger(klein));
+    expect(local.erreur, isNull);
+    expect(await ImagesIa.instance.pret(), isTrue);
+    expect(await Jeu.instance.dessiner({'type': 'scene'}), isNull);
+    final demande = await File('${d.path}/demande').readAsString();
+    expect(demande, allOf(contains('klein-4b-Q4_0.gguf'), contains('--llm'), contains('Q4_K_M.gguf'), contains('flux2-vae'), contains('--steps 4')));
+    if (Platform.environment['QUESTARIUM_CAPTURES'] != null) {
+      await t.tap(find.byIcon(Icons.settings_outlined).first);
+      await t.pumpAndSettle();
+      DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(OngletReglages.images.index);
+      await t.pumpAndSettle();
+      await capturer(t, 'images-locales');
+      await t.tap(find.byType(BackButton));
+      await t.pumpAndSettle();
+    }
+    // Un programme qui échoue : le jeu le dit et continue.
+    await File('${d.path}/sd-cli').writeAsString('#!/bin/sh\necho "[ERROR] out of memory" >&2\nexit 1\n');
+    expect(await Jeu.instance.dessiner({'type': 'scene'}), contains('out of memory'));
+    await local.supprimer(klein);
+    await hf.close(force: true);
+    await d.delete(recursive: true);
+    await Reglages.instance.modifier((r) => r.imageSource = 'serveur');
+  }
+
   testWidgets('écrire librement et lire le récit de l\'IA', (t) async {
     expect(Platform.isIOS || Platform.environment['QUESTARIUM_DOSSIER'] != null, isTrue, reason: 'le test ne doit pas toucher aux vraies parties');
     final claude = FauxClaude();
@@ -108,6 +198,12 @@ void main() {
     expect(claude.demandes.last['model'], 'claude-sonnet-5-6');
     expect(claude.demandes.last.containsKey('temperature'), isFalse);
     await capturer(t, 'reglages');
+    for (final o in OngletReglages.values) {
+      DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(o.index);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull, reason: o.name);
+      if (o != OngletReglages.assistant) await capturer(t, 'reglages-${o.name}');
+    }
     await t.tap(find.byType(BackButton));
     await t.pumpAndSettle();
     expect(jeu.iaPrete, isTrue);
@@ -144,11 +240,86 @@ void main() {
 
     await capturer(t, 'recit');
 
+    // Un personnage du jeu se présente, retient ce qui s'est passé et se joint au groupe.
+    final pnj = listeDe(jeu.vue!['habitants']).first['nom'] as String;
+    claude.repondre = (s, texte) => s.contains('arbitre')
+        ? '{"choix":0,"personnage":"$heros","competence":"persuasion","epreuve":"sans","duree":10,"reussite":[],"echec":[],"souvenir_reussite":"","souvenir_echec":""}'
+        : '$pnj ferme sa boutique et vous emboîte le pas.\n===PNJ===\n[{"nom":"$pnj","decision":"accompagner","cible":"","souvenir":"Ils ont demandé mon aide.",'
+            '"apparence":"Une cicatrice au menton, un tablier de cuir.","voix":"Lente et grave.","but":"Retrouver son frère.","secret":"A volé la cloche."}]';
+    await ecrire(t, 'Je demande à $pnj de venir avec nous');
+    await t.tap(find.byKey(const Key('envoyer')));
+    await jusqua(t, () => find.textContaining('vous emboîte le pas').evaluate().isNotEmpty && !jeu.occupe);
+    expect(find.textContaining('===PNJ'), findsNothing);
+    final compagnon = listeDe(jeu.vue!['habitants']).firstWhere((h) => h['nom'] == pnj);
+    expect(compagnon['suit'], isTrue);
+    expect(compagnon['apparence'], contains('cicatrice'));
+    expect(jsonEncode(jeu.vue), isNot(contains('volé la cloche'))); // son secret reste au conteur
+
+    // Images : Gemini, avec la description écrite par l'IA de texte, puis un ordinateur de la maison.
+    final dessin = FauxDessinateur();
+    await dessin.ouvrir();
+    final adresse = 'http://127.0.0.1:${dessin.serveur.port}';
+    ImagesIa.instance.adresses = {'gemini': adresse, 'openrouter': adresse, 'openai': adresse};
+    await IaEnLigne.instance.enregistrerCle('gemini', 'cle-images');
+    await Reglages.instance.modifier((r) => r.imageSource = 'en_ligne');
+    await jusqua(t, () => jeu.imagesPretes);
+    expect(await ImagesIa.instance.listerModeles(), ['gemini-3.1-flash-image']);
+    claude.repondre = (s, _) => s.contains('image generator') ? 'A tall woman in a leather apron, scar on the chin, warm forge light.' : 'ERREUR';
+    expect(await jeu.dessiner({'type': 'heros', 'numero': 0}), isNull);
+    expect(dessin.demandes.last.$1, '/models/gemini-3.1-flash-image:generateContent');
+    expect(jsonEncode(dessin.demandes.last.$2), contains('leather apron'));
+    expect(jsonEncode(dessin.demandes.last.$2), contains('oil painting'));
+    expect(await jeu.dessiner({'type': 'habitant', 'numero': compagnon['numero']}), isNull);
+    expect(await jeu.dessiner({'type': 'scene'}), isNull);
+    expect(jsonEncode(dessin.demandes.last.$2), contains('inline_data')); // les portraits servent de modèles
+    expect(listeDe(jeu.vue!['journal']).last['genre'], 'image');
+    for (final (source, service) in [('en_ligne', 'openai'), ('en_ligne', 'openrouter'), ('serveur', 'gemini')]) {
+      await IaEnLigne.instance.enregistrerCle('openai', 'cle-images');
+      await IaEnLigne.instance.enregistrerCle('openrouter', 'cle-images');
+      await Reglages.instance.modifier((r) {
+        r.imageSource = source;
+        r.imageFournisseur = service;
+        r.imageServeur = adresse.substring(7);
+        r.imageModeles = {'openrouter': 'un/modele'};
+      });
+      expect(await ImagesIa.instance.pret(), isTrue);
+      expect(await jeu.dessiner({'type': 'lieu', 'numero': (jeu.vue!['lieu'] as Json)['numero']}), isNull, reason: '$source $service');
+    }
+    expect(dessin.demandes.map((d) => d.$1), containsAllInOrder(['/images/generations', '/images', '/v1/images/generations']));
+    dessin.panne = 1;
+    expect(await jeu.dessiner({'type': 'scene'}), contains('plus de crédit')); // le jeu continue
+    if (Platform.isLinux) await dessinerSurPlace(t);
+    // De lui-même : les portraits qui manquent, et rien de plus.
+    await Reglages.instance.modifier((r) => r.imageAuto = true);
+    claude.repondre = (_, _) => 'La soirée passe.';
+    expect(await jeu.agir({'type': 'attendre'}), anything);
+    await jeu.raconter();
+    await jusqua(t, () => jeu.dessin == null && listeDe(jeu.vue!['groupe']).every((h) => h['portrait'] != ''));
+    await Reglages.instance.modifier((r) => r.imageAuto = false);
+    await jusqua(t, () => jeu.dessin == null);
+    await capturer(t, 'images');
+
+    // La fiche corrigée par le joueur entre dans la partie.
+    await t.tap(find.byTooltip('Univers : fiches des personnages, lieux et quêtes'));
+    await t.pumpAndSettle();
+    await capturer(t, 'univers');
+    await t.tap(find.text(heros).last);
+    await t.pumpAndSettle();
+    await capturer(t, 'fiche');
+    await t.enterText(find.widgetWithText(TextField, heros).first, 'Marguerite');
+    await t.pump(const Duration(seconds: 2));
+    await t.tap(find.byType(BackButton).last);
+    await t.pumpAndSettle();
+    await t.tap(find.byType(BackButton).last);
+    await t.pumpAndSettle();
+    await jusqua(t, () => listeDe(jeu.vue!['groupe']).first['nom'] == 'Marguerite');
+    expect(find.byType(TextField), findsOneWidget);
+
     // Raconter autrement : le nouveau récit remplace l'ancien.
-    claude.repondre = (_, texte) => texte.contains('Votre chanson monte') ? 'Autre version de la chanson.' : 'ERREUR';
+    claude.repondre = (_, texte) => texte.contains('emboîte le pas') ? 'Autre version de la rencontre.' : 'ERREUR';
     await t.tap(find.text('Raconter autrement'));
-    await jusqua(t, () => find.textContaining('Autre version de la chanson.').evaluate().isNotEmpty && !jeu.occupe);
-    expect(find.textContaining('Votre chanson monte'), findsNothing);
+    await jusqua(t, () => find.textContaining('Autre version de la rencontre.').evaluate().isNotEmpty && !jeu.occupe);
+    expect(find.textContaining('vous emboîte le pas'), findsNothing);
 
     // Réponse illisible : redemandée une fois, puis l'action est tentée quand même.
     var essais = 0;
@@ -157,7 +328,7 @@ void main() {
       essais++;
       return 'Je préfère ne pas répondre.';
     };
-    await ecrire(t, '$heros saute par-dessus le puits');
+    await ecrire(t, 'Marguerite saute par-dessus le puits');
     await t.tap(find.byKey(const Key('envoyer')));
     await jusqua(t, () => find.textContaining('Le saut est raconté.').evaluate().isNotEmpty && !jeu.occupe);
     expect(essais, 2);
@@ -198,6 +369,13 @@ void main() {
     final journal = listeDe(jeu.vue!['journal']);
     expect(journal.any((e) => e['genre'] == 'action' && (e['texte'] as String).contains('sable')), isTrue);
     await capturer(t, 'combat');
+
+    // L'accueil montre la partie et sa dernière image.
+    await t.tap(find.byType(BackButton).last);
+    await t.pumpAndSettle();
+    expect(find.text('Mes parties'), findsOneWidget);
+    await capturer(t, 'accueil');
+    await dessin.serveur.close(force: true);
     await claude.serveur.close(force: true);
   });
 }

@@ -4,15 +4,19 @@ Jeu de rôle pour une seule personne, qui dirige un groupe d'un à quatre person
 
 ## Où en est le projet
 
-Version 0.2 : l'IA comprend ce que vous écrivez, raconte l'aventure et fait parler les personnages. Pour Linux et iPad.
+Version 0.3 : l'IA joue aussi les personnages rencontrés et dessine l'aventure ; chaque partie est un roman que [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman) sait ouvrir. Pour Linux et iPad (iPadOS 17 ou plus récent).
 
 - **Écrivez ce que vous voulez**, à tout moment, combat compris. Aucune action n'est refusée : les plus folles sont seulement plus difficiles. Les choix proposés restent là pour aller plus vite.
 - Un thème : médiéval fantastique. Sept tonalités et cinq difficultés (Tranquille, Facile, Normal, Difficile, Surhumain).
 - Six caractéristiques et des compétences à cinq niveaux. Chaque action risquée se joue au dé de pourcentage, avec quatre issues : réussite exceptionnelle, réussite, échec, échec critique.
 - Des contrées, des habitants, des quêtes, des donjons dont le plan se dévoile, des combats au tour par tour.
+- **Des personnages qui décident** : ceux que vous rencontrez ont un caractère, un but, un secret et une mémoire. Ils peuvent vous aider, se fâcher, partir, vous accompagner ou vous attaquer.
+- Une carte du monde dessinée (montagnes, forêts, marais, rivières, routes) qui sort du brouillard à mesure que vous voyagez, et un plan pour chaque donjon.
+- Des **images** : portraits, lieux et scènes, par un service en ligne ou sur l'appareil.
+- La **dictée** : touchez le micro et parlez.
 - Une mort définitive réglable par partie, une sauvegarde continue et des retours en arrière.
 
-Pas encore faits : les images dessinées par l'IA, d'autres thèmes, les versions Android et Windows. Le groupe reste ensemble : un personnage peut agir seul, mais pas partir jouer ailleurs.
+Pas encore faits : d'autres thèmes, les versions Android et Windows. Le groupe reste ensemble : un personnage peut agir seul, mais pas partir jouer ailleurs.
 
 ## Principe
 
@@ -20,11 +24,26 @@ Le programme lance les dés, applique les règles et garde l'état du monde. L'I
 
 ## Régler l'IA
 
-Bouton **Configurer l'IA** sur l'écran d'accueil. La partie IA est reprise de [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman).
+Roue dentée, onglet **Assistance IA** (ou bouton **Configurer l'IA** sur l'écran d'accueil). La partie IA est reprise de [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman).
 
 - **En ligne** : Claude est proposé d'office ; Mistral, OpenAI, Gemini, OpenRouter, Ollama et les services compatibles OpenAI aussi. Collez votre clé d'accès, puis **Tester**. Ce que vous écrivez et la scène en cours sont envoyés à ce service, qui se paie à l'usage. La clé reste sur l'appareil, hors du dossier des parties.
 - **Sur cet appareil** : un modèle à télécharger une fois (Gemma 4), sans Internet ensuite. Plus lent et moins fin qu'un service en ligne.
 - **Raconter chaque scène** : coupé, l'IA sert seulement à comprendre ce que vous écrivez.
+
+## Régler les images
+
+Roue dentée, onglet **Images**. Touchez ensuite le pinceau, dans le jeu, pour dessiner un personnage, un lieu ou la scène en cours ; ou laissez l'IA dessiner d'elle-même.
+
+- **En ligne** : Google Gemini, OpenAI ou OpenRouter, avec votre clé. C'est le plus beau, et Gemini garde le visage des personnages d'une image à l'autre. Chaque image se paie. Claude ne dessine pas.
+- **Sur cet iPad** : Stable Diffusion, environ 1 Go à télécharger une fois. Sans Internet, mais nettement moins fin, surtout pour les visages et les mains.
+- **Sur cet ordinateur** (Linux) : quatre modèles au choix selon la carte graphique, de DreamShaper 8 (2 Go) à Z-Image Turbo en haute précision (12 Go), ou un fichier que vous avez déjà. Sans carte graphique, comptez plusieurs minutes par image.
+- **Un autre ordinateur** : un serveur d'images de la maison, comme LocalAI ou celui de stable-diffusion.cpp.
+
+## Ouvrir une partie dans Graphiarium
+
+Une partie est un dossier de roman : un chapitre par jour, une scène par lieu, les fiches des personnages, des lieux et des quêtes, et les images. Dans Graphiarium, **Ouvrir un dossier…** puis le dossier de la partie. Sur iPad, il est dans l'app **Fichiers**, dossier Questarium ; copiez-le dans le dossier Graphiarium, ou utilisez le même cloud des deux côtés (roue dentée, **Sauvegarde**).
+
+Vous pouvez retoucher le texte : Questarium ne réécrit jamais une scène que vous avez corrigée.
 
 ## Installer sur l'iPad
 
@@ -51,8 +70,10 @@ sudo apt install ./questarium_*_amd64.deb
 - `noyau/` : les règles, le monde, les combats et les sauvegardes (Rust). Les thèmes sont dans `noyau/themes/`.
 - `rust/` et `rust_builder/` : le lien entre le noyau et l'écran (flutter_rust_bridge), et l'IA locale (llama.cpp).
 - `noyau/src/ia.rs` : les consignes données à l'IA et la lecture de ses réponses ; `lib/ia/` : les services en ligne et les modèles.
+- `graphiarium/` : le noyau de Graphiarium, copié tel quel : romans, fiches, synchronisation.
+- `ios/Runner/Dessinateur.swift` : le dessin sur l'iPad ; `lib/ia/images.dart` et `lib/ia/dessin_local.dart` : toutes les images.
 - `lib/` : les écrans (Flutter).
-- `outils/paquet-deb.sh` : fabrique le paquet Ubuntu.
+- `outils/paquet-deb.sh` : fabrique le paquet Ubuntu ; `outils/dessinateur-linux.sh` : fabrique le programme de dessin local ([stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)).
 
 ## Construire
 
@@ -62,12 +83,13 @@ Il faut Flutter 3.50.3, Rust, et sous Ubuntu : `clang cmake ninja-build pkg-conf
 cargo test --release --manifest-path noyau/Cargo.toml   # les règles et l'équilibrage
 QUESTARIUM_DOSSIER=/tmp/essai flutter test integration_test/jeu_test.dart -d linux   # une partie entière
 QUESTARIUM_DOSSIER=/tmp/essai2 flutter test integration_test/ia_test.dart -d linux   # l'IA, avec un faux service
+outils/dessinateur-linux.sh   # facultatif, long : le dessin sur cet ordinateur
 flutter build linux --release
-outils/paquet-deb.sh 0.2.0
+outils/paquet-deb.sh 0.3.0
 ```
 
 Les parties sont enregistrées dans `~/Documents/Questarium`. La variable `QUESTARIUM_DOSSIER` permet d'en choisir un autre.
 
 ## Licence
 
-GPL v3, voir [LICENSE](LICENSE).
+GPL v3, voir [LICENSE](LICENSE). Le dessin local utilise stable-diffusion.cpp (MIT) et ml-stable-diffusion d'Apple (MIT). Les modèles d'images ont chacun leur licence, à lire sur leur page Hugging Face.

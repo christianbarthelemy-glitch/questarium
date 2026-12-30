@@ -1,4 +1,4 @@
-// Réglages de cet appareil : seulement l'IA pour le moment.
+// Réglages de cet appareil.
 // Les parties sont ailleurs (voir jeu.dart) ; les clés d'accès aussi (cles-ia.json).
 import 'dart:convert';
 import 'dart:io';
@@ -12,6 +12,29 @@ Future<String> dossierApplication() async {
   if (e != null && e.isNotEmpty) return '$e${Platform.pathSeparator}.reglages';
   return (await getApplicationSupportDirectory()).path;
 }
+
+/// Polices proposées pour le récit. Les noms génériques (serif, sans-serif, monospace)
+/// existent partout ; les autres sont utilisées si elles sont installées.
+const policesProposees = <String, String>{
+  'serif': 'Avec empattements (classique)',
+  'sans-serif': 'Sans empattements',
+  'monospace': 'Machine à écrire',
+  'Ubuntu': 'Ubuntu',
+  'Noto Serif': 'Noto Serif',
+  'Liberation Serif': 'Liberation Serif',
+  'DejaVu Serif': 'DejaVu Serif',
+  'Georgia': 'Georgia',
+};
+
+/// Styles des images : ce que voit le joueur, et ce qu'on dit au modèle (en anglais).
+const stylesImages = <String, (String, String)>{
+  'peinture': ('Peinture', 'fantasy oil painting, rich colors, dramatic light, detailed'),
+  'aquarelle': ('Aquarelle', 'watercolor illustration, soft washes, visible paper texture'),
+  'encre': ('Encre et plume', 'black ink drawing with cross-hatching, old book engraving'),
+  'bd': ('Bande dessinée', 'european comic book art, clean lines, flat colors'),
+  'enluminure': ('Enluminure', 'medieval illuminated manuscript miniature, gold leaf, ornate'),
+  'realiste': ('Réaliste', 'cinematic realistic photograph, natural light, shallow depth of field'),
+};
 
 class Reglages extends ChangeNotifier {
   Reglages._();
@@ -34,6 +57,55 @@ class Reglages extends ChangeNotifier {
   List<Map<String, dynamic>> iaInstalles = [];
   int iaContexte = 6144;
 
+  // ----- Images
+
+  /// « en_ligne », « serveur » (un ordinateur chez soi), « local » (cet iPad) ou « aucune ».
+  String imageSource = 'aucune';
+
+  /// Service en ligne d'images, et modèle choisi par service.
+  String imageFournisseur = 'gemini';
+  Map<String, String> imageModeles = {};
+  String imageServeur = '';
+  String imageStyle = 'peinture';
+
+  /// Dessiner sans qu'on le demande les portraits et les lieux nouveaux.
+  bool imageAuto = false;
+
+  // ----- Apparence
+
+  ThemeMode theme = ThemeMode.system;
+  String policeTexte = 'serif';
+  double tailleTexte = 17;
+  double interligne = 1.45;
+
+  /// Couleur de la page du récit (null = couleur du thème).
+  int? couleurPage;
+  double tailleInterface = 1;
+
+  // ----- Dictée : « systeme » (iPad, Android) ou « whisper » (hors ligne).
+  String moteurDictee = 'systeme';
+  String modeleWhisper = 'small';
+
+  // ----- Cartes de l'univers
+  bool carteNom = true;
+  bool carteType = true;
+  bool carteImage = true;
+  bool carteRole = true;
+  bool carteRelations = true;
+  bool carteScenes = true;
+  double tailleCartes = 200;
+
+  // ----- Sauvegarde
+
+  /// Dossier des parties choisi (null = Documents/Questarium).
+  String? dossierRomans;
+
+  /// Parties rangées hors de ce dossier.
+  List<String> romansAilleurs = [];
+
+  /// Synchroniser aussi en revenant à l'accueil.
+  bool synchroAuto = true;
+
   bool get iaEnLigne => iaSource == 'en_ligne';
   bool get iaCoupee => iaSource == 'aucune';
 
@@ -54,6 +126,30 @@ class Reglages extends ChangeNotifier {
       iaModele = (j['iaModele'] as Map?)?.cast<String, dynamic>();
       iaInstalles = [for (final m in (j['iaInstalles'] as List? ?? const [])) (m as Map).cast<String, dynamic>()];
       iaContexte = (j['iaContexte'] as int?) ?? iaContexte;
+      imageSource = (j['imageSource'] as String?) ?? imageSource;
+      imageFournisseur = (j['imageFournisseur'] as String?) ?? imageFournisseur;
+      imageServeur = (j['imageServeur'] as String?) ?? imageServeur;
+      imageStyle = (j['imageStyle'] as String?) ?? imageStyle;
+      imageAuto = (j['imageAuto'] as bool?) ?? imageAuto;
+      policeTexte = (j['policeTexte'] as String?) ?? policeTexte;
+      tailleTexte = (j['tailleTexte'] as num?)?.toDouble() ?? tailleTexte;
+      interligne = (j['interligne'] as num?)?.toDouble() ?? interligne;
+      couleurPage = (j['couleurPage'] as int?) ?? couleurPage;
+      tailleInterface = (j['tailleInterface'] as num?)?.toDouble() ?? tailleInterface;
+      moteurDictee = (j['moteurDictee'] as String?) ?? moteurDictee;
+      modeleWhisper = (j['modeleWhisper'] as String?) ?? modeleWhisper;
+      carteNom = (j['carteNom'] as bool?) ?? carteNom;
+      carteType = (j['carteType'] as bool?) ?? carteType;
+      carteImage = (j['carteImage'] as bool?) ?? carteImage;
+      carteRole = (j['carteRole'] as bool?) ?? carteRole;
+      carteRelations = (j['carteRelations'] as bool?) ?? carteRelations;
+      carteScenes = (j['carteScenes'] as bool?) ?? carteScenes;
+      tailleCartes = (j['tailleCartes'] as num?)?.toDouble() ?? tailleCartes;
+      dossierRomans = (j['dossierRomans'] as String?) ?? dossierRomans;
+      synchroAuto = (j['synchroAuto'] as bool?) ?? synchroAuto;
+      imageModeles = textes(j['imageModeles']);
+      theme = ThemeMode.values.asNameMap()[j['theme']] ?? theme;
+      romansAilleurs = [for (final r in (j['romansAilleurs'] as List? ?? const [])) '$r'];
     } catch (_) {
       // Fichier abîmé : on repart des valeurs par défaut.
     }
@@ -77,6 +173,30 @@ class Reglages extends ChangeNotifier {
             'iaModele': iaModele,
             'iaInstalles': iaInstalles,
             'iaContexte': iaContexte,
+            'imageModeles': imageModeles,
+            'theme': theme.name,
+            'romansAilleurs': romansAilleurs,
+            'imageSource': imageSource,
+            'imageFournisseur': imageFournisseur,
+            'imageServeur': imageServeur,
+            'imageStyle': imageStyle,
+            'imageAuto': imageAuto,
+            'policeTexte': policeTexte,
+            'tailleTexte': tailleTexte,
+            'interligne': interligne,
+            'couleurPage': couleurPage,
+            'tailleInterface': tailleInterface,
+            'moteurDictee': moteurDictee,
+            'modeleWhisper': modeleWhisper,
+            'carteNom': carteNom,
+            'carteType': carteType,
+            'carteImage': carteImage,
+            'carteRole': carteRole,
+            'carteRelations': carteRelations,
+            'carteScenes': carteScenes,
+            'tailleCartes': tailleCartes,
+            'dossierRomans': dossierRomans,
+            'synchroAuto': synchroAuto,
           }),
           flush: true);
       await tmp.rename(f.path);

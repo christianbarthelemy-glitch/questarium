@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
+import '../reglages.dart';
+import 'image_partie.dart';
 
 const _issues = <String, String>{
   'exceptionnelle': 'réussite exceptionnelle',
@@ -56,6 +58,26 @@ class PanneauRecit extends StatelessWidget {
             _ => styleRecit(context),
           };
           final texte = e['texte'] as String;
+          if (genre == 'image') {
+            final chemin = e['image'] as String;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Column(children: [
+                GestureDetector(
+                  onTap: () => montrerImage(context, chemin, texte),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 420),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.file(fichierImage(chemin), errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(texte, style: t.textTheme.bodySmall),
+              ]),
+            );
+          }
           if (genre == 'combat' && RegExp(r'^Tour \d+$').hasMatch(texte)) {
             return Padding(padding: const EdgeInsets.only(top: 12, bottom: 2), child: Text(texte, style: t.textTheme.labelLarge?.copyWith(color: s.onSurfaceVariant)));
           }
@@ -78,4 +100,17 @@ class PanneauRecit extends StatelessWidget {
   }
 }
 
-TextStyle? styleRecit(BuildContext context) => Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.45);
+/// La police et la taille choisies dans les réglages, lisibles sur la page choisie.
+TextStyle? styleRecit(BuildContext context) {
+  final r = Reglages.instance;
+  return Theme.of(context).textTheme.bodyLarge?.copyWith(fontFamily: r.policeTexte, fontSize: r.tailleTexte, height: r.interligne);
+}
+
+/// Pour la page du récit, un thème clair ou sombre selon la couleur choisie.
+ThemeData themePage(BuildContext context) {
+  final t = Theme.of(context), c = Reglages.instance.couleurPage;
+  if (c == null) return t;
+  final clarte = Color(c).computeLuminance() > 0.5 ? Brightness.light : Brightness.dark;
+  final s = clarte == t.brightness ? t.colorScheme : ColorScheme.fromSeed(seedColor: t.colorScheme.primary, brightness: clarte);
+  return ThemeData(colorScheme: s, useMaterial3: true);
+}

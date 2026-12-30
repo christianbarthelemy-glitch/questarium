@@ -42,7 +42,7 @@ A new Flutter FFI plugin project.
   s.source           = { :path => '.' }
   s.source_files = 'Classes/**/*'
   s.dependency 'Flutter'
-  s.platform = :ios, '15.0'
+  s.platform = :ios, '17.0'
 
   # Demandés par llama.cpp (IA locale) : Xcode ne les déduit pas de la bibliothèque Rust.
   s.frameworks = 'Accelerate', 'Foundation', 'Metal', 'MetalKit'
