@@ -59,6 +59,8 @@ class _EcranCreationState extends State<EcranCreation> {
   bool _mort = true;
   final _groupe = <_Heros>[];
   bool _envoi = false;
+  bool _cherche = false;
+  List<String> _debuts = const [];
 
   List<Json> get _archetypes => listeDe(_theme['archetypes']);
 
@@ -86,17 +88,32 @@ class _EcranCreationState extends State<EcranCreation> {
     _groupe.add(_Heros(a ?? _archetypes[_groupe.length % _archetypes.length], libres[Random().nextInt(libres.length)]));
   }
 
+  Json _options() => {
+        'titre': _titre.text,
+        'theme': _theme['id'],
+        'tonalite': _tonalite,
+        'difficulte': _difficulte,
+        'mort_definitive': _mort && _tonalite != 'cosy',
+        'debut': _debut.text,
+        'groupe': [for (final h in _groupe) h.versJson()],
+      };
+
+  Future<void> _proposer() async {
+    setState(() => _cherche = true);
+    try {
+      // Un début déjà choisi dans la liste n'est pas une idée à suivre.
+      final l = await Jeu.debuts(_options(), _debuts.contains(_debut.text) ? '' : _debut.text);
+      if (mounted) setState(() => _debuts = l);
+    } catch (e) {
+      if (mounted) montrerErreur(context, '$e');
+    } finally {
+      if (mounted) setState(() => _cherche = false);
+    }
+  }
+
   Future<void> _commencer() async {
     setState(() => _envoi = true);
-    final erreur = await Jeu.instance.creer({
-      'titre': _titre.text,
-      'theme': _theme['id'],
-      'tonalite': _tonalite,
-      'difficulte': _difficulte,
-      'mort_definitive': _mort && _tonalite != 'cosy',
-      'debut': _debut.text,
-      'groupe': [for (final h in _groupe) h.versJson()],
-    });
+    final erreur = await Jeu.instance.creer(_options());
     if (!mounted) return;
     setState(() => _envoi = false);
     if (erreur != null) return montrerErreur(context, erreur);
@@ -165,6 +182,23 @@ class _EcranCreationState extends State<EcranCreation> {
                   maxLines: 6,
                   decoration: const InputDecoration(hintText: 'Qui êtes-vous, et pourquoi êtes-vous sur la route ?', border: OutlineInputBorder()),
                 ),
+                if (Jeu.instance.iaPrete) ...[
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    TextButton.icon(
+                      onPressed: _cherche ? null : _proposer,
+                      icon: const Icon(Icons.auto_stories_outlined),
+                      label: Text(_debuts.isEmpty ? "Demander trois débuts à l'IA" : "Trois autres débuts"),
+                    ),
+                    if (_cherche) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                  ]),
+                  for (final d in _debuts)
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      color: _debut.text == d ? t.colorScheme.primaryContainer : null,
+                      child: InkWell(onTap: () => setState(() => _debut.text = d), child: Padding(padding: const EdgeInsets.all(14), child: Text(d))),
+                    ),
+                ],
                 titre('Votre groupe'),
                 for (final (i, h) in _groupe.indexed)
                   _CarteHeros(

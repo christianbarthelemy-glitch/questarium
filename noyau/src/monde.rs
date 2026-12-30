@@ -45,6 +45,11 @@ pub struct Habitant {
     /// Jour de la dernière discussion : une par jour.
     #[serde(default)]
     pub discute: Option<i64>,
+    /// Jour où le groupe l'a laissé sans connaissance.
+    #[serde(default)]
+    pub a_terre: Option<i64>,
+    #[serde(default)]
+    pub mort: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +69,8 @@ pub enum EtatQuete {
     Acceptee,
     Accomplie,
     Rendue,
+    /// Celui qui la proposait n'est plus là.
+    Perdue,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -102,7 +109,7 @@ impl Monde {
     }
 
     pub fn habitants_de(&self, lieu: usize) -> impl Iterator<Item = (usize, &Habitant)> {
-        self.habitants.iter().enumerate().filter(move |(_, h)| h.lieu == lieu)
+        self.habitants.iter().enumerate().filter(move |(_, h)| h.lieu == lieu && !h.mort)
     }
 
     /// Le passage de frontière d'une contrée mène-t-il déjà quelque part ?
@@ -262,7 +269,7 @@ impl Monde {
                     lieu: i,
                     attitude: alea.entre(-1, 1),
                     rencontre: false,
-                    discute: None,
+                    discute: None, a_terre: None, mort: false,
                 });
             }
         }

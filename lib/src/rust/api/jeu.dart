@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `avec`, `rendre`, `texte`, `verrou`
+// These functions are ignored because they are not marked as `pub`: `avec`, `lire`, `rendre`, `texte`, `verrou`
 
 /// Thèmes disponibles, avec leurs archétypes (JSON).
 String themes() => RustLib.instance.api.crateApiJeuThemes();
@@ -30,6 +30,49 @@ Future<String> ouvrirPartie({required String dossier}) =>
 
 Future<String> agir({required String action}) =>
     RustLib.instance.api.crateApiJeuAgir(action: action);
+
+/// Messages à envoyer à l'IA pour comprendre ce qu'écrit le joueur (JSON). `taille` : place disponible, en caractères.
+Future<String> demandeAction({
+  required String intention,
+  required int taille,
+}) => RustLib.instance.api.crateApiJeuDemandeAction(
+  intention: intention,
+  taille: taille,
+);
+
+/// Joue la réponse de l'interprète. `None` : réponse illisible, rien n'a changé.
+Future<String?> agirSelonIa({
+  required String reponse,
+  required String intention,
+}) => RustLib.instance.api.crateApiJeuAgirSelonIa(
+  reponse: reponse,
+  intention: intention,
+);
+
+/// Tente l'intention sans l'IA : une épreuve normale, sans effet chiffré.
+Future<String> agirSansIa({required String intention}) =>
+    RustLib.instance.api.crateApiJeuAgirSansIa(intention: intention);
+
+/// Le récit à demander à l'IA (JSON : depuis, messages), ou `None` s'il n'y a rien à raconter.
+/// `reprise` : raconter autrement ce qui commence à cette entrée.
+Future<String?> demandeRecit({BigInt? reprise, required int taille}) => RustLib
+    .instance
+    .api
+    .crateApiJeuDemandeRecit(reprise: reprise, taille: taille);
+
+Future<String> raconter({required String recit, required BigInt depuis}) =>
+    RustLib.instance.api.crateApiJeuRaconter(recit: recit, depuis: depuis);
+
+/// Trois débuts d'aventure (messages JSON pour l'IA). `options` : comme pour une nouvelle partie.
+Future<String> demandeDebuts({required String options, required String idee}) =>
+    RustLib.instance.api.crateApiJeuDemandeDebuts(options: options, idee: idee);
+
+List<String> lireDebuts({required String reponse}) =>
+    RustLib.instance.api.crateApiJeuLireDebuts(reponse: reponse);
+
+/// Effets possibles d'une action libre, avec leur description (JSON).
+String effetsPossibles({required bool combat}) =>
+    RustLib.instance.api.crateApiJeuEffetsPossibles(combat: combat);
 
 /// Sauvegardes précédentes, de la plus récente à la plus ancienne (JSON).
 Future<String> sauvegardes() => RustLib.instance.api.crateApiJeuSauvegardes();

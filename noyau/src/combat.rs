@@ -85,6 +85,25 @@ impl Combattant {
         }
     }
 
+    /// Un habitant qui se défend.
+    pub fn habitant(nom: &str, pv: i32, attaque: i32) -> Combattant {
+        let t = TypeAdversaire {
+            id: String::new(),
+            nom: nom.into(),
+            pv,
+            attaque,
+            defense: 5,
+            de: 6,
+            bonus: 1,
+            armure: 0,
+            initiative: 5,
+            parle: true,
+            chef: false,
+            milieux: vec![],
+        };
+        Combattant::adversaire(&t, nom.into(), 1.0)
+    }
+
     pub fn adversaire(t: &TypeAdversaire, nom: String, facteur_pv: f64) -> Combattant {
         let pv = ((f64::from(t.pv) * facteur_pv).round() as i32).max(1);
         Combattant {
@@ -139,8 +158,24 @@ pub enum Geste {
     Fuir,
 }
 
+/// Effets d'une action libre réussie (ou ratée) pendant un combat.
+#[derive(Clone, Debug, PartialEq)]
+pub enum EffetCombat {
+    Blesser { cible: usize, force: i32 },
+    Etourdir { cible: usize },
+    Affaiblir { cible: usize },
+    Chasser { cible: usize },
+    Proteger { cible: usize },
+    Avantage { cible: usize },
+    Soigner { cible: usize, force: i32 },
+    Fuite,
+    Accord,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Evenement {
+    /// Effet d'une action libre, déjà mis en mots.
+    Effet(String),
     Tour(u32),
     Attaque { par: usize, cible: usize, pouvoir: bool, tirage: Tirage, degats: i32, abattu: bool },
     Soin { par: usize, cible: usize, tirage: Tirage, points: i32 },
@@ -310,6 +345,70 @@ impl Combat {
         self.verifier_fin();
         self.suivant(&mut ev);
         Ok(ev)
+    }
+
+    /// Applique une action libre du combattant actif, puis passe au suivant.
+    pub fn agir_librement(&mut self, effets: &[EffetCombat], critique: bool, alea: &mut Alea) -> Vec<Evenement> {
+        let moi = self.actif();
+        self.combattants[moi].protege = false;
+        let noms: Vec<String> = self.combattants.iter().map(|c| c.nom.clone()).collect();
+        let nom = |i: usize| noms[i].clone();
+        let mut ev = vec![];
+        for e in effets {
+            let texte = match *e {
+                EffetCombat::Blesser { cible, force } => {
+                    let n = nom(cible);
+                    let d = [alea.d(6), alea.d(8) + 2, alea.d(10) + 6][force.clamp(0, 2) as usize];
+                    let c = &mut self.combattants[cible];
+                    c.pv = (c.pv - d).max(0);
+                    format!("{n} perd {d} PV.{}", if c.pv == 0 { format!(" {n} s'écroule.") } else { String::new() })
+                }
+                EffetCombat::Etourdir { cible } => {
+                    self.combattants[cible].perd_tour = true;
+                    format!("{} va perdre son prochain tour.", nom(cible))
+                }
+                EffetCombat::Affaiblir { cible } => {
+                    let n = nom(cible);
+                    let c = &mut self.combattants[cible];
+                    c.attaque -= 12;
+                    c.defense = (c.defense - 5).max(0);
+                    format!("{n} se bat moins bien.")
+                }
+                EffetCombat::Chasser { cible } => {
+                    self.combattants[cible].parti = true;
+                    format!("{} quitte le combat.", nom(cible))
+                }
+                EffetCombat::Proteger { cible } => {
+                    self.combattants[cible].protege = true;
+                    format!("{} est à couvert.", nom(cible))
+                }
+                EffetCombat::Avantage { cible } => {
+                    self.combattants[cible].aide = true;
+                    format!("{} a l'avantage pour sa prochaine attaque.", nom(cible))
+                }
+                EffetCombat::Soigner { cible, force } => {
+                    let points = alea.d(6) + 3 * force;
+                    let n = nom(cible);
+                    let r = self.rendre(cible, points);
+                    format!("{n} récupère {r} PV.")
+                }
+                EffetCombat::Fuite => {
+                    self.fin = self.fin.or(Some(Fin::Fuite));
+                    continue;
+                }
+                EffetCombat::Accord => {
+                    self.fin = self.fin.or(Some(Fin::Accord));
+                    continue;
+                }
+            };
+            ev.push(Evenement::Effet(texte));
+        }
+        if critique {
+            self.combattants[moi].perd_tour = true;
+        }
+        self.verifier_fin();
+        self.suivant(&mut ev);
+        ev
     }
 
     fn rendre(&mut self, cible: usize, points: i32) -> i32 {

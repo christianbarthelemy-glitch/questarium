@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
 import 'creation.dart';
 import 'partie.dart';
+import 'reglages_ia.dart';
 
 class EcranAccueil extends StatefulWidget {
   const EcranAccueil({super.key});
@@ -14,6 +17,8 @@ class _EcranAccueilState extends State<EcranAccueil> {
   late Future<List<Json>> _parties = Jeu.parties();
 
   Future<void> _jouer() async {
+    // Le début, ou ce qui restait à raconter à la dernière fermeture.
+    unawaited(Jeu.instance.raconter());
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const EcranPartie()));
     if (!mounted) return;
     setState(() {
@@ -52,11 +57,14 @@ class _EcranAccueilState extends State<EcranAccueil> {
                   const SizedBox(height: 32),
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: FilledButton.icon(
-                      onPressed: _creer,
-                      icon: const Icon(Icons.add),
-                      label: const Text('Nouvelle partie'),
-                    ),
+                    child: Wrap(spacing: 12, runSpacing: 12, children: [
+                      FilledButton.icon(
+                        onPressed: _creer,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Nouvelle partie'),
+                      ),
+                      const BoutonIa(),
+                    ]),
                   ),
                   const SizedBox(height: 32),
                   if (s.hasError) Text('La liste des parties est illisible : ${s.error}'),
@@ -82,4 +90,18 @@ class _EcranAccueilState extends State<EcranAccueil> {
       ),
     );
   }
+}
+
+/// Ouvre les réglages de l'IA, et dit si elle est prête.
+class BoutonIa extends StatelessWidget {
+  const BoutonIa({super.key});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Jeu.instance,
+        builder: (context, _) => OutlinedButton.icon(
+          onPressed: () => ouvrirReglagesIa(context),
+          icon: Icon(Jeu.instance.iaPrete ? Icons.auto_stories_outlined : Icons.settings_outlined),
+          label: Text(Jeu.instance.iaPrete ? "Réglages de l'IA" : "Configurer l'IA"),
+        ),
+      );
 }

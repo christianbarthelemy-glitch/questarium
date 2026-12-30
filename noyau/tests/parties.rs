@@ -1,5 +1,5 @@
 //! Des parties entières jouées par un joueur automatique.
-use questarium_noyau::{combat::Geste, hasard::Alea, partie::*, personnage::Fiche, regles::*, sauvegarde::*, vue::vue};
+use questarium_noyau::{combat::Geste, hasard::Alea, ia, libre::*, partie::*, personnage::Fiche, regles::*, sauvegarde::*, vue::vue};
 
 fn options(d: Difficulte, n: usize, mort: bool, graine: u64) -> Options {
     let f = ["guerrier", "mage", "voleur", "soigneur"];
@@ -13,6 +13,22 @@ fn options(d: Difficulte, n: usize, mort: bool, graine: u64) -> Options {
         groupe: f[..n].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), description: String::new(), caracs: None, competences: None }).collect(),
         graine: Some(graine),
     }
+}
+
+fn plan(personnage: usize, competence: Competence, epreuve: Option<Epreuve>, reussite: &[(GenreEffet, &str)]) -> Plan {
+    let effets = |l: &[(GenreEffet, &str)]| l.iter().map(|(g, c)| Effet { genre: *g, cible: c.to_string(), force: Force::Moyenne }).collect();
+    Plan { personnage, competence, epreuve, duree: 5, reussite: effets(reussite), echec: vec![], souvenir_reussite: "Fait.".into(), souvenir_echec: String::new() }
+}
+
+fn invariants(p: &Partie) {
+    assert!(p.or >= 0 && p.remedes >= 0);
+    for h in &p.groupe {
+        assert!(h.pv >= 0 && h.pv <= h.pv_max() && h.energie >= 0);
+        assert_eq!(h.pv > 0, h.debout());
+    }
+    assert!(p.perdue || p.groupe.iter().any(|h| h.debout()));
+    assert!(p.objets.len() <= 40 && p.souvenirs.len() <= 300);
+    assert_eq!(vue(p)["choix"].as_array().unwrap().is_empty(), p.perdue);
 }
 
 /// Un joueur prudent, mais pas malin.
@@ -42,15 +58,7 @@ fn jouer(p: &mut Partie, coups: usize, a: &mut Alea) {
         };
         let c = choix.iter().max_by_key(|c| note(c) + a.entre(0, 30)).unwrap().clone();
         p.agir(c.action).unwrap();
-        // Rien d'impossible, à aucun moment.
-        assert!(p.or >= 0 && p.remedes >= 0);
-        for h in &p.groupe {
-            assert!(h.pv >= 0 && h.pv <= h.pv_max() && h.energie >= 0);
-            assert_eq!(h.pv > 0, h.debout());
-        }
-        assert!(p.perdue || p.groupe.iter().any(|h| h.debout()));
-        let v = vue(p);
-        assert_eq!(v["choix"].as_array().unwrap().is_empty(), p.perdue);
+        invariants(p);
         p.nouvelles.clear();
     }
 }
@@ -207,7 +215,8 @@ fn action_interdite_sans_effet() {
         Action::Voyager { route: 9999 },
         Action::Discuter { habitant: 0, competence: Competence::Persuasion, personnage: 42 },
         Action::RendreQuete { quete: 0 },
-        Action::Tenter { personnage: 7, competence: Competence::Savoir, epreuve: Epreuve::Normale, intention: "x".into() },
+        Action::Libre { plan: plan(7, Competence::Savoir, None, &[]), intention: "x".into() },
+        Action::Libre { plan: plan(0, Competence::Savoir, None, &[]), intention: "  ".into() },
     ] {
         assert!(p.agir(a).is_err());
         assert_eq!(p, avant);
@@ -251,4 +260,154 @@ fn enregistrer_reprendre_revenir() {
     let l = lister(tmp.path()).unwrap();
     assert_eq!(l.len(), 2);
     assert_eq!(l.iter().filter(|x| x.erreur.is_some()).count(), 1);
+}
+
+/// N'importe quel plan, n'importe quand, sur n'importe quelle cible : la partie tient debout.
+#[test]
+fn actions_libres_au_hasard() {
+    use GenreEffet::*;
+    let tous = [
+        Blesser, Etourdir, Affaiblir, Chasser, Proteger, Avantage, Soigner, Fuir, Apaiser, Facher, Information, GagnerOr, PerdreOr, GagnerObjet, PerdreObjet, GagnerRemede, OuvrirPassage, DecouvrirLieu, Aller, Sortir, Dormir, Combattre, Tuer, EviterDanger,
+    ];
+    std::thread::scope(|s| {
+        for g in 0..12u64 {
+            let tous = &tous;
+            s.spawn(move || {
+                let mut p = Partie::nouvelle(options(Difficulte::TOUTES[(g % 5) as usize], 1 + (g % 4) as usize, g % 2 == 0, g), 0).unwrap();
+                let mut a = Alea::new(g);
+                for _ in 0..500 {
+                    if p.perdue {
+                        break;
+                    }
+                    if a.pourcent(35) {
+                        let c = p.choix();
+                        p.agir(a.choisir(&c).action.clone()).unwrap();
+                    } else {
+                        let mut cibles: Vec<String> = vec![String::new(), "la lune".into(), "une corde".into(), "é".into()];
+                        cibles.extend(p.groupe.iter().map(|h| h.nom.clone()));
+                        cibles.extend(p.monde.habitants_de(p.lieu).map(|(_, h)| h.nom.clone()));
+                        cibles.extend(p.monde.lieux.iter().map(|l| l.nom.clone()));
+                        if let Some(c) = &p.combat {
+                            cibles.extend(c.combattants.iter().map(|x| x.nom.clone()));
+                        }
+                        let mut effets = || (0..a.entre(0, 4)).map(|_| Effet { genre: *a.choisir(tous), cible: a.choisir(&cibles).clone(), force: *a.choisir(&[Force::Petite, Force::Moyenne, Force::Grande]) }).collect::<Vec<_>>();
+                        let (reussite, echec) = (effets(), effets());
+                        let debout: Vec<usize> = (0..p.groupe.len()).filter(|i| p.groupe[*i].debout()).collect();
+                        let plan = Plan {
+                            personnage: *a.choisir(&debout),
+                            competence: *a.choisir(&Competence::TOUTES),
+                            epreuve: *a.choisir(&[None, Some(Epreuve::TresFacile), Some(Epreuve::Normale), Some(Epreuve::Extreme)]),
+                            duree: i64::from(a.entre(-5, 100_000)),
+                            reussite,
+                            echec,
+                            souvenir_reussite: "Un geste dont on parlera.".into(),
+                            souvenir_echec: "Un échec cuisant.".into(),
+                        };
+                        p.agir(Action::Libre { plan, intention: "Tout peut arriver".into() }).unwrap();
+                    }
+                    invariants(&p);
+                    p.nouvelles.clear();
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn liberte_envers_les_habitants() {
+    let nouvelle = || Partie::nouvelle(options(Difficulte::Tranquille, 4, false, 3), 0).unwrap();
+    let nom = |p: &Partie| p.monde.habitants[p.monde.quetes[0].donneur].nom.clone();
+
+    // Donner, parler : pas de dé, pas de refus, et le monde s'en souvient.
+    let mut p = nouvelle();
+    let n = nom(&p);
+    let attitude = p.monde.habitants[p.monde.quetes[0].donneur].attitude;
+    p.agir(Action::Libre { plan: plan(1, Competence::Persuasion, None, &[(GenreEffet::PerdreOr, ""), (GenreEffet::Facher, &n)]), intention: "Je jette une pièce par terre".into() }).unwrap();
+    assert!(p.or < 120 && p.monde.habitants[p.monde.quetes[0].donneur].attitude < attitude && p.souvenirs.len() == 1);
+
+    // S'en prendre au donneur de quête : un combat, puis il est à terre, puis il peut mourir et sa quête est perdue.
+    let mut fini = false;
+    for g in 0..20 {
+        let mut p = Partie::nouvelle(options(Difficulte::Tranquille, 4, false, g), 0).unwrap();
+        let n = nom(&p);
+        p.agir(Action::Libre { plan: plan(0, Competence::CombatRapproche, None, &[(GenreEffet::Combattre, &n)]), intention: format!("Je frappe {n}") }).unwrap();
+        assert!(p.combat.is_some());
+        p.agir(Action::CombatAutomatique).unwrap();
+        let h = p.monde.quetes[0].donneur;
+        if p.monde.habitants[h].a_terre.is_none() {
+            continue;
+        }
+        while !p.monde.habitants[h].mort && p.combat.is_none() {
+            p.agir(Action::Libre { plan: plan(0, Competence::CombatRapproche, None, &[(GenreEffet::Tuer, &n)]), intention: "Je l'achève".into() }).unwrap();
+        }
+        if p.monde.habitants[h].mort {
+            assert_eq!(p.monde.quetes[0].etat, questarium_noyau::monde::EtatQuete::Perdue);
+            assert!(p.monde.habitants_de(p.lieu).all(|(_, x)| x.nom != n));
+            fini = true;
+            break;
+        }
+    }
+    assert!(fini);
+}
+
+#[test]
+fn lire_les_reponses_de_l_ia() {
+    let p = Partie::nouvelle(options(Difficulte::Normal, 3, true, 5), 0).unwrap();
+    let texte = "Je grimpe sur le toit";
+    let r = "Voici :\n```json\n{\"choix\":0,\"personnage\":\"heros VOLEUR\",\"competence\":\"Athlétisme\",\"epreuve\":\"très facile\",\"duree\":5,\"reussite\":[{\"type\":\"avantage\"},{\"type\":\"voler_dans_les_airs\"}],\"echec\":[{\"type\":\"blesser\",\"cible\":\"\",\"force\":\"petite\"}]}\n```";
+    let Some(Action::Libre { plan, intention }) = ia::lire_action(&p, r, texte) else { panic!() };
+    assert_eq!((plan.personnage, plan.competence, plan.epreuve, intention.as_str()), (2, Competence::Athletisme, Some(Epreuve::TresFacile), texte));
+    assert_eq!((plan.reussite.len(), plan.echec.len()), (1, 1));
+
+    // Un numéro de la liste donne l'action ordinaire, par le personnage nommé.
+    let c = p.choix();
+    let i = c.iter().position(|c| c.acteurs.len() == 3).unwrap();
+    let a = c[i].acteurs[2].clone();
+    let lu = ia::lire_action(&p, &format!("{{\"choix\":{},\"personnage\":\"{}\"}}", i + 1, a.nom), texte).unwrap();
+    assert!(p.clone().agir(lu.clone()).is_ok() && lu != Action::Libre { plan: plan.clone(), intention: texte.into() });
+
+    for illisible in ["", "Je ne peux pas.", "{", "{}", "[1]", "{\"choix\":999}"] {
+        assert!(ia::lire_action(&p, illisible, texte).is_none(), "{illisible}");
+    }
+    p.clone().agir(ia::action_de_repli(&p, "Héros mage danse sous la pluie")).unwrap();
+    assert_eq!(ia::lire_debuts(&format!("{0}\n---\n**{0}**\n\n---\n# Titre\n{0}", "Vous marchez depuis trois jours sous la pluie.")).len(), 3);
+}
+
+/// Le conteur ne reçoit que ce qui n'a pas été raconté, et rien que le groupe ignore.
+#[test]
+fn recits_demandes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut s = Session::creer(tmp.path(), Partie::nouvelle(options(Difficulte::Normal, 3, true, 5), 0).unwrap()).unwrap();
+    let d = ia::demande_recit(&s.partie, &s.journal, None, 9000).unwrap();
+    assert_eq!(d.depuis, 1);
+    s.raconter("Il était une fois le premier récit.", d.depuis).unwrap();
+    assert!(ia::demande_recit(&s.partie, &s.journal, None, 9000).is_none());
+    s.agir(ia::action_de_repli(&s.partie, "Je chante à tue-tête")).unwrap();
+    let d = ia::demande_recit(&s.partie, &s.journal, None, 9000).unwrap();
+    let texte = &d.messages[1].contenu;
+    let (avant, faits) = texte.split_once("Faits à raconter").unwrap();
+    assert!(faits.contains("tue-tête") && !faits.contains("premier récit") && avant.contains("premier récit") && !avant.contains("> Je chante"));
+    for l in s.partie.monde.lieux.iter().filter(|l| !l.connu) {
+        assert!(!texte.contains(&l.nom), "lieu secret : {}", l.nom);
+    }
+    s.raconter("Une chanson horrible.", d.depuis).unwrap();
+    // Raconter autrement : mêmes faits, version précédente fournie.
+    let r = ia::demande_recit(&s.partie, &s.journal, Some(d.depuis), 9000).unwrap();
+    assert_eq!(r.depuis, d.depuis);
+    assert!(r.messages[1].contenu.contains("tue-tête") && r.messages[1].contenu.contains("Une chanson horrible."));
+    assert_eq!(Session::ouvrir(&s.dossier).unwrap().partie, s.partie);
+
+    // Même après une longue partie, la demande tient dans la mémoire d'un petit modèle.
+    let mut a = Alea::new(8);
+    for _ in 0..150 {
+        let c = s.partie.choix();
+        if c.is_empty() {
+            break;
+        }
+        s.agir(a.choisir(&c).action.clone()).unwrap();
+        for m in [ia::demande_action(&s.partie, &s.journal, "Je regarde autour de moi", 9000), ia::demande_recit(&s.partie, &s.journal, Some(1), 9000).unwrap().messages] {
+            let n: usize = m.iter().map(|m| m.contenu.chars().count()).sum();
+            assert!(n < 12_500, "{n}");
+        }
+    }
 }

@@ -38,6 +38,7 @@ class PanneauGroupe extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final quetes = listeDe(vue['quetes']);
+    final souvenirs = (vue['souvenirs'] as List).cast<String>();
     return ListView(padding: const EdgeInsets.all(12), children: [
       for (final h in listeDe(vue['groupe']))
         Card(
@@ -62,7 +63,7 @@ class PanneauGroupe extends StatelessWidget {
         ),
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
-        child: Text('${vue['or']} ${vue['monnaie']}\n${vue['nom_remede']} : ${vue['remedes']}'),
+        child: Text('${vue['or']} ${vue['monnaie']}\n${vue['nom_remede']} : ${vue['remedes']}${[for (final o in vue['objets'] as List) '\n$o'].join()}'),
       ),
       if (quetes.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 16, 4, 4), child: Text('Quêtes', style: t.textTheme.titleMedium)),
       for (final q in quetes)
@@ -74,8 +75,18 @@ class PanneauGroupe extends StatelessWidget {
             'proposee' => 'Proposée par ${q['donneur']} (${q['lieu']})',
             'acceptee' => 'En cours, pour ${q['donneur']} (${q['lieu']})',
             'accomplie' => 'Accomplie : prévenir ${q['donneur']} (${q['lieu']})',
+            'perdue' => 'Perdue',
             _ => 'Terminée',
           }),
+        ),
+      if (souvenirs.isNotEmpty)
+        ExpansionTile(
+          tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+          shape: const Border(),
+          title: const Text('Ce que le monde retient'),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+          children: [for (final s in souvenirs.reversed.take(30)) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(s))],
         ),
     ]);
   }

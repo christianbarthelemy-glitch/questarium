@@ -1,7 +1,9 @@
-//! Cœur de Questarium. Le programme décide, l'IA (plus tard) raconte.
+//! Cœur de Questarium. Le programme décide, l'IA raconte.
 pub mod combat;
 pub mod donjon;
 pub mod hasard;
+pub mod ia;
+pub mod libre;
 pub mod monde;
 pub mod partie;
 pub mod personnage;

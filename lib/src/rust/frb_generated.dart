@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/ia.dart';
 import 'api/jeu.dart';
 
 import 'dart:async';
@@ -69,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -115862039;
+  int get rustContentHash => -1163238382;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -83,6 +84,55 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 abstract class RustLibApi extends BaseApi {
   Future<String> crateApiJeuAgir({required String action});
 
+  Future<String> crateApiJeuAgirSansIa({required String intention});
+
+  Future<String?> crateApiJeuAgirSelonIa({
+    required String reponse,
+    required String intention,
+  });
+
+  Future<void> crateApiIaAnnulerIa();
+
+  Future<void> crateApiIaAnnulerTelechargementIa();
+
+  Future<List<String>> crateApiIaArchitecturesPrisesEnCharge();
+
+  Future<InfosModele> crateApiIaChargerModeleIa({
+    required String modele,
+    required int contexte,
+  });
+
+  Future<void> crateApiIaDechargerModeleIa();
+
+  Future<String> crateApiJeuDemandeAction({
+    required String intention,
+    required int taille,
+  });
+
+  Future<String> crateApiJeuDemandeDebuts({
+    required String options,
+    required String idee,
+  });
+
+  Future<String?> crateApiJeuDemandeRecit({
+    BigInt? reprise,
+    required int taille,
+  });
+
+  String crateApiJeuEffetsPossibles({required bool combat});
+
+  Stream<FragmentIa> crateApiIaGenererIa({
+    required List<MessageIa> messages,
+    required int maxJetons,
+    required double temperature,
+  });
+
+  Future<InfosGguf> crateApiIaInfosGguf({required String chemin});
+
+  Future<InfosMateriel> crateApiIaInfosMateriel();
+
+  List<String> crateApiJeuLireDebuts({required String reponse});
+
   Future<String> crateApiJeuNouvellePartie({
     required String racine,
     required String options,
@@ -95,9 +145,19 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiJeuPreparer();
 
+  Future<String> crateApiJeuRaconter({
+    required String recit,
+    required BigInt depuis,
+  });
+
   Future<String> crateApiJeuRestaurer({required int numero});
 
   Future<String> crateApiJeuSauvegardes();
+
+  Stream<AvancementModele> crateApiIaTelechargerModeleIa({
+    required String url,
+    required String destination,
+  });
 
   String crateApiJeuThemes();
 }
@@ -139,6 +199,457 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "agir", argNames: ["action"]);
 
   @override
+  Future<String> crateApiJeuAgirSansIa({required String intention}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(intention, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 2,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiJeuAgirSansIaConstMeta,
+        argValues: [intention],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiJeuAgirSansIaConstMeta =>
+      const TaskConstMeta(debugName: "agir_sans_ia", argNames: ["intention"]);
+
+  @override
+  Future<String?> crateApiJeuAgirSelonIa({
+    required String reponse,
+    required String intention,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(reponse, serializer);
+          sse_encode_String(intention, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 3,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiJeuAgirSelonIaConstMeta,
+        argValues: [reponse, intention],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiJeuAgirSelonIaConstMeta => const TaskConstMeta(
+    debugName: "agir_selon_ia",
+    argNames: ["reponse", "intention"],
+  );
+
+  @override
+  Future<void> crateApiIaAnnulerIa() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiIaAnnulerIaConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIaAnnulerIaConstMeta =>
+      const TaskConstMeta(debugName: "annuler_ia", argNames: []);
+
+  @override
+  Future<void> crateApiIaAnnulerTelechargementIa() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiIaAnnulerTelechargementIaConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIaAnnulerTelechargementIaConstMeta =>
+      const TaskConstMeta(debugName: "annuler_telechargement_ia", argNames: []);
+
+  @override
+  Future<List<String>> crateApiIaArchitecturesPrisesEnCharge() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 6,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiIaArchitecturesPrisesEnChargeConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIaArchitecturesPrisesEnChargeConstMeta =>
+      const TaskConstMeta(
+        debugName: "architectures_prises_en_charge",
+        argNames: [],
+      );
+
+  @override
+  Future<InfosModele> crateApiIaChargerModeleIa({
+    required String modele,
+    required int contexte,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(modele, serializer);
+          sse_encode_u_32(contexte, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_infos_modele,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiIaChargerModeleIaConstMeta,
+        argValues: [modele, contexte],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIaChargerModeleIaConstMeta => const TaskConstMeta(
+    debugName: "charger_modele_ia",
+    argNames: ["modele", "contexte"],
+  );
+
+  @override
+  Future<void> crateApiIaDechargerModeleIa() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiIaDechargerModeleIaConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIaDechargerModeleIaConstMeta =>
+      const TaskConstMeta(debugName: "decharger_modele_ia", argNames: []);
+
+  @override
+  Future<String> crateApiJeuDemandeAction({
+    required String intention,
+    required int taille,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(intention, serializer);
+          sse_encode_u_32(taille, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiJeuDemandeActionConstMeta,
+        argValues: [intention, taille],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiJeuDemandeActionConstMeta => const TaskConstMeta(
+    debugName: "demande_action",
+    argNames: ["intention", "taille"],
+  );
+
+  @override
+  Future<String> crateApiJeuDemandeDebuts({
+    required String options,
+    required String idee,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(options, serializer);
+          sse_encode_String(idee, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiJeuDemandeDebutsConstMeta,
+        argValues: [options, idee],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiJeuDemandeDebutsConstMeta => const TaskConstMeta(
+    debugName: "demande_debuts",
+    argNames: ["options", "idee"],
+  );
+
+  @override
+  Future<String?> crateApiJeuDemandeRecit({
+    BigInt? reprise,
+    required int taille,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_box_autoadd_u_64(reprise, serializer);
+          sse_encode_u_32(taille, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiJeuDemandeRecitConstMeta,
+        argValues: [reprise, taille],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiJeuDemandeRecitConstMeta => const TaskConstMeta(
+    debugName: "demande_recit",
+    argNames: ["reprise", "taille"],
+  );
+
+  @override
+  String crateApiJeuEffetsPossibles({required bool combat}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_bool(combat, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiJeuEffetsPossiblesConstMeta,
+        argValues: [combat],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiJeuEffetsPossiblesConstMeta =>
+      const TaskConstMeta(debugName: "effets_possibles", argNames: ["combat"]);
+
+  @override
+  Stream<FragmentIa> crateApiIaGenererIa({
+    required List<MessageIa> messages,
+    required int maxJetons,
+    required double temperature,
+  }) {
+    final sortie = RustStreamSink<FragmentIa>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_list_message_ia(messages, serializer);
+            sse_encode_u_32(maxJetons, serializer);
+            sse_encode_f_32(temperature, serializer);
+            sse_encode_StreamSink_fragment_ia_Sse(sortie, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 13,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_String,
+          ),
+          constMeta: kCrateApiIaGenererIaConstMeta,
+          argValues: [messages, maxJetons, temperature, sortie],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sortie.stream;
+  }
+
+  TaskConstMeta get kCrateApiIaGenererIaConstMeta => const TaskConstMeta(
+    debugName: "generer_ia",
+    argNames: ["messages", "maxJetons", "temperature", "sortie"],
+  );
+
+  @override
+  Future<InfosGguf> crateApiIaInfosGguf({required String chemin}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(chemin, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_infos_gguf,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiIaInfosGgufConstMeta,
+        argValues: [chemin],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIaInfosGgufConstMeta =>
+      const TaskConstMeta(debugName: "infos_gguf", argNames: ["chemin"]);
+
+  @override
+  Future<InfosMateriel> crateApiIaInfosMateriel() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 15,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_infos_materiel,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiIaInfosMaterielConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIaInfosMaterielConstMeta =>
+      const TaskConstMeta(debugName: "infos_materiel", argNames: []);
+
+  @override
+  List<String> crateApiJeuLireDebuts({required String reponse}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(reponse, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiJeuLireDebutsConstMeta,
+        argValues: [reponse],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiJeuLireDebutsConstMeta =>
+      const TaskConstMeta(debugName: "lire_debuts", argNames: ["reponse"]);
+
+  @override
   Future<String> crateApiJeuNouvellePartie({
     required String racine,
     required String options,
@@ -154,7 +665,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 17,
             port: port_,
           );
         },
@@ -184,7 +695,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 18,
             port: port_,
           );
         },
@@ -212,7 +723,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 19,
             port: port_,
           );
         },
@@ -239,7 +750,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 20,
             port: port_,
           );
         },
@@ -258,6 +769,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "preparer", argNames: []);
 
   @override
+  Future<String> crateApiJeuRaconter({
+    required String recit,
+    required BigInt depuis,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(recit, serializer);
+          sse_encode_u_64(depuis, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 21,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiJeuRaconterConstMeta,
+        argValues: [recit, depuis],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiJeuRaconterConstMeta =>
+      const TaskConstMeta(debugName: "raconter", argNames: ["recit", "depuis"]);
+
+  @override
   Future<String> crateApiJeuRestaurer({required int numero}) {
     return handler.executeNormal(
       NormalTask(
@@ -267,7 +810,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 22,
             port: port_,
           );
         },
@@ -294,7 +837,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 23,
             port: port_,
           );
         },
@@ -313,12 +856,52 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "sauvegardes", argNames: []);
 
   @override
+  Stream<AvancementModele> crateApiIaTelechargerModeleIa({
+    required String url,
+    required String destination,
+  }) {
+    final avancement = RustStreamSink<AvancementModele>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_String(url, serializer);
+            sse_encode_String(destination, serializer);
+            sse_encode_StreamSink_avancement_modele_Sse(avancement, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 24,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_String,
+          ),
+          constMeta: kCrateApiIaTelechargerModeleIaConstMeta,
+          argValues: [url, destination, avancement],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return avancement.stream;
+  }
+
+  TaskConstMeta get kCrateApiIaTelechargerModeleIaConstMeta =>
+      const TaskConstMeta(
+        debugName: "telecharger_modele_ia",
+        argNames: ["url", "destination", "avancement"],
+      );
+
+  @override
   String crateApiJeuThemes() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -335,15 +918,159 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "themes", argNames: []);
 
   @protected
+  AnyhowException dco_decode_AnyhowException(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AnyhowException(raw as String);
+  }
+
+  @protected
+  RustStreamSink<AvancementModele> dco_decode_StreamSink_avancement_modele_Sse(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
+  RustStreamSink<FragmentIa> dco_decode_StreamSink_fragment_ia_Sse(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
   }
 
   @protected
+  AvancementModele dco_decode_avancement_modele(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return AvancementModele(
+      recus: dco_decode_u_64(arr[0]),
+      total: dco_decode_u_64(arr[1]),
+      fini: dco_decode_bool(arr[2]),
+      erreur: dco_decode_opt_String(arr[3]),
+    );
+  }
+
+  @protected
+  bool dco_decode_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_u_64(raw);
+  }
+
+  @protected
+  double dco_decode_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
+  }
+
+  @protected
+  FragmentIa dco_decode_fragment_ia(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return FragmentIa(
+      texte: dco_decode_String(arr[0]),
+      fini: dco_decode_bool(arr[1]),
+      erreur: dco_decode_opt_String(arr[2]),
+      jetonsConsigne: dco_decode_u_32(arr[3]),
+    );
+  }
+
+  @protected
+  InfosGguf dco_decode_infos_gguf(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return InfosGguf(
+      architecture: dco_decode_String(arr[0]),
+      nom: dco_decode_String(arr[1]),
+      morceaux: dco_decode_u_32(arr[2]),
+    );
+  }
+
+  @protected
+  InfosMateriel dco_decode_infos_materiel(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return InfosMateriel(
+      ramTotale: dco_decode_u_64(arr[0]),
+      ramDisponible: dco_decode_u_64(arr[1]),
+      coeurs: dco_decode_u_32(arr[2]),
+    );
+  }
+
+  @protected
+  InfosModele dco_decode_infos_modele(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return InfosModele(
+      nom: dco_decode_String(arr[0]),
+      architecture: dco_decode_String(arr[1]),
+      contexteEntrainement: dco_decode_u_32(arr[2]),
+      contexte: dco_decode_u_32(arr[3]),
+    );
+  }
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_String).toList();
+  }
+
+  @protected
+  List<MessageIa> dco_decode_list_message_ia(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_message_ia).toList();
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  MessageIa dco_decode_message_ia(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return MessageIa(
+      role: dco_decode_String(arr[0]),
+      contenu: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
   }
 
   @protected
@@ -371,6 +1098,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_String(deserializer);
+    return AnyhowException(inner);
+  }
+
+  @protected
+  RustStreamSink<AvancementModele> sse_decode_StreamSink_avancement_modele_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
+  RustStreamSink<FragmentIa> sse_decode_StreamSink_fragment_ia_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
@@ -378,10 +1128,153 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AvancementModele sse_decode_avancement_modele(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_recus = sse_decode_u_64(deserializer);
+    var var_total = sse_decode_u_64(deserializer);
+    var var_fini = sse_decode_bool(deserializer);
+    var var_erreur = sse_decode_opt_String(deserializer);
+    return AvancementModele(
+      recus: var_recus,
+      total: var_total,
+      fini: var_fini,
+      erreur: var_erreur,
+    );
+  }
+
+  @protected
+  bool sse_decode_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_64(deserializer));
+  }
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getFloat32();
+  }
+
+  @protected
+  FragmentIa sse_decode_fragment_ia(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_texte = sse_decode_String(deserializer);
+    var var_fini = sse_decode_bool(deserializer);
+    var var_erreur = sse_decode_opt_String(deserializer);
+    var var_jetonsConsigne = sse_decode_u_32(deserializer);
+    return FragmentIa(
+      texte: var_texte,
+      fini: var_fini,
+      erreur: var_erreur,
+      jetonsConsigne: var_jetonsConsigne,
+    );
+  }
+
+  @protected
+  InfosGguf sse_decode_infos_gguf(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_architecture = sse_decode_String(deserializer);
+    var var_nom = sse_decode_String(deserializer);
+    var var_morceaux = sse_decode_u_32(deserializer);
+    return InfosGguf(
+      architecture: var_architecture,
+      nom: var_nom,
+      morceaux: var_morceaux,
+    );
+  }
+
+  @protected
+  InfosMateriel sse_decode_infos_materiel(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_ramTotale = sse_decode_u_64(deserializer);
+    var var_ramDisponible = sse_decode_u_64(deserializer);
+    var var_coeurs = sse_decode_u_32(deserializer);
+    return InfosMateriel(
+      ramTotale: var_ramTotale,
+      ramDisponible: var_ramDisponible,
+      coeurs: var_coeurs,
+    );
+  }
+
+  @protected
+  InfosModele sse_decode_infos_modele(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_nom = sse_decode_String(deserializer);
+    var var_architecture = sse_decode_String(deserializer);
+    var var_contexteEntrainement = sse_decode_u_32(deserializer);
+    var var_contexte = sse_decode_u_32(deserializer);
+    return InfosModele(
+      nom: var_nom,
+      architecture: var_architecture,
+      contexteEntrainement: var_contexteEntrainement,
+      contexte: var_contexte,
+    );
+  }
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <String>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<MessageIa> sse_decode_list_message_ia(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <MessageIa>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_message_ia(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  MessageIa sse_decode_message_ia(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_role = sse_decode_String(deserializer);
+    var var_contenu = sse_decode_String(deserializer);
+    return MessageIa(role: var_role, contenu: var_contenu);
+  }
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_64(deserializer));
+    } else {
+      return null;
+    }
   }
 
   @protected
@@ -414,15 +1307,137 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  bool sse_decode_bool(SseDeserializer deserializer) {
+  void sse_encode_AnyhowException(
+    AnyhowException self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint8() != 0;
+    sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void sse_encode_StreamSink_avancement_modele_Sse(
+    RustStreamSink<AvancementModele> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_avancement_modele,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
+  void sse_encode_StreamSink_fragment_ia_Sse(
+    RustStreamSink<FragmentIa> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_fragment_ia,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
   }
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
+  }
+
+  @protected
+  void sse_encode_avancement_modele(
+    AvancementModele self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.recus, serializer);
+    sse_encode_u_64(self.total, serializer);
+    sse_encode_bool(self.fini, serializer);
+    sse_encode_opt_String(self.erreur, serializer);
+  }
+
+  @protected
+  void sse_encode_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putFloat32(self);
+  }
+
+  @protected
+  void sse_encode_fragment_ia(FragmentIa self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.texte, serializer);
+    sse_encode_bool(self.fini, serializer);
+    sse_encode_opt_String(self.erreur, serializer);
+    sse_encode_u_32(self.jetonsConsigne, serializer);
+  }
+
+  @protected
+  void sse_encode_infos_gguf(InfosGguf self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.architecture, serializer);
+    sse_encode_String(self.nom, serializer);
+    sse_encode_u_32(self.morceaux, serializer);
+  }
+
+  @protected
+  void sse_encode_infos_materiel(InfosMateriel self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.ramTotale, serializer);
+    sse_encode_u_64(self.ramDisponible, serializer);
+    sse_encode_u_32(self.coeurs, serializer);
+  }
+
+  @protected
+  void sse_encode_infos_modele(InfosModele self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.nom, serializer);
+    sse_encode_String(self.architecture, serializer);
+    sse_encode_u_32(self.contexteEntrainement, serializer);
+    sse_encode_u_32(self.contexte, serializer);
+  }
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_message_ia(
+    List<MessageIa> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_message_ia(item, serializer);
+    }
   }
 
   @protected
@@ -433,6 +1448,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_message_ia(MessageIa self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.role, serializer);
+    sse_encode_String(self.contenu, serializer);
+  }
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_64(self, serializer);
+    }
   }
 
   @protected
@@ -462,11 +1504,5 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
-  }
-
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint8(self ? 1 : 0);
   }
 }

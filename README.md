@@ -4,24 +4,53 @@ Jeu de rôle pour une seule personne, qui dirige un groupe d'un à quatre person
 
 ## Où en est le projet
 
-Version 0.1 : le moteur, **sans IA**, avec un écran pour Linux.
+Version 0.2 : l'IA comprend ce que vous écrivez, raconte l'aventure et fait parler les personnages. Pour Linux et iPad.
 
+- **Écrivez ce que vous voulez**, à tout moment, combat compris. Aucune action n'est refusée : les plus folles sont seulement plus difficiles. Les choix proposés restent là pour aller plus vite.
 - Un thème : médiéval fantastique. Sept tonalités et cinq difficultés (Tranquille, Facile, Normal, Difficile, Surhumain).
-- Six caractéristiques et des compétences à cinq niveaux. Chaque action se joue au dé de pourcentage, avec quatre issues : réussite exceptionnelle, réussite, échec, échec critique.
+- Six caractéristiques et des compétences à cinq niveaux. Chaque action risquée se joue au dé de pourcentage, avec quatre issues : réussite exceptionnelle, réussite, échec, échec critique.
 - Des contrées, des habitants, des quêtes, des donjons dont le plan se dévoile, des combats au tour par tour.
-- Une mort définitive réglable par partie.
-- Une sauvegarde continue et des retours en arrière.
+- Une mort définitive réglable par partie, une sauvegarde continue et des retours en arrière.
 
-Pas encore faits : le récit et les dialogues par IA (locale ou en ligne), les images dessinées par l'IA, les versions iPad, Android et Windows. Les actions libres (« Tenter autre chose ») sont tirées au dé et racontées, mais n'ont pas encore d'effet sur le monde. La tonalité ne change pas encore le texte : pour l'instant, elle joue seulement sur la mort (personne ne meurt en cosy).
+Pas encore faits : les images dessinées par l'IA, d'autres thèmes, les versions Android et Windows. Le groupe reste ensemble : un personnage peut agir seul, mais pas partir jouer ailleurs.
 
 ## Principe
 
-Le programme lance les dés, applique les règles et garde l'état du monde. L'IA, quand elle sera ajoutée, racontera et fera parler les personnages, sans décider des résultats.
+Le programme lance les dés, applique les règles et garde l'état du monde. L'IA traduit votre texte en une action (qui, quelle compétence, quels effets), puis raconte le résultat. Elle ne décide ni des réussites, ni des blessures, ni des récompenses. Si elle tombe en panne, la partie continue avec les choix proposés ou avec l'action libre réglée à la main.
+
+## Régler l'IA
+
+Bouton **Configurer l'IA** sur l'écran d'accueil. La partie IA est reprise de [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman).
+
+- **En ligne** : Claude est proposé d'office ; Mistral, OpenAI, Gemini, OpenRouter, Ollama et les services compatibles OpenAI aussi. Collez votre clé d'accès, puis **Tester**. Ce que vous écrivez et la scène en cours sont envoyés à ce service, qui se paie à l'usage. La clé reste sur l'appareil, hors du dossier des parties.
+- **Sur cet appareil** : un modèle à télécharger une fois (Gemma 4), sans Internet ensuite. Plus lent et moins fin qu'un service en ligne.
+- **Raconter chaque scène** : coupé, l'IA sert seulement à comprendre ce que vous écrivez.
+
+## Installer sur l'iPad
+
+Comme pour Graphiarium, le fichier doit être signé avec votre compte Apple par [iloader](https://github.com/nab138/iloader), depuis un ordinateur. Le [README de Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman#4-installer-la-version-de-test-sur-ipad) détaille la première installation d'iloader.
+
+1. Dans la page [Releases](https://github.com/christianbarthelemy-glitch/questarium/releases), version la plus récente, section **Assets**, téléchargez **`questarium-ipad-non-signe.ipa`**.
+2. Déverrouillez l'iPad et branchez-le en USB.
+3. Lancez **iloader**, connectez-vous avec le même compte Apple que pour Graphiarium, sélectionnez l'iPad, cliquez sur **Importer IPA** et choisissez le fichier.
+4. Ouvrez **Questarium** sur l'iPad, touchez **Configurer l'IA**, collez votre clé et touchez **Tester**.
+
+Avec un compte Apple gratuit, la signature dure 7 jours : refaites les étapes 2 et 3 **sans supprimer l'application**, sinon ses parties sont effacées. Les parties sont aussi visibles dans l'app **Fichiers**, dossier Questarium : copiez-les pour les garder.
+
+## Installer sous Ubuntu
+
+Téléchargez le fichier `.deb` de la même page, puis :
+
+```sh
+cd ~/Téléchargements
+sudo apt install ./questarium_*_amd64.deb
+```
 
 ## Les dossiers
 
 - `noyau/` : les règles, le monde, les combats et les sauvegardes (Rust). Les thèmes sont dans `noyau/themes/`.
-- `rust/` et `rust_builder/` : le lien entre le noyau et l'écran (flutter_rust_bridge).
+- `rust/` et `rust_builder/` : le lien entre le noyau et l'écran (flutter_rust_bridge), et l'IA locale (llama.cpp).
+- `noyau/src/ia.rs` : les consignes données à l'IA et la lecture de ses réponses ; `lib/ia/` : les services en ligne et les modèles.
 - `lib/` : les écrans (Flutter).
 - `outils/paquet-deb.sh` : fabrique le paquet Ubuntu.
 
@@ -31,9 +60,10 @@ Il faut Flutter 3.50.3, Rust, et sous Ubuntu : `clang cmake ninja-build pkg-conf
 
 ```sh
 cargo test --release --manifest-path noyau/Cargo.toml   # les règles et l'équilibrage
-flutter test integration_test -d linux                  # une partie jouée de bout en bout
+QUESTARIUM_DOSSIER=/tmp/essai flutter test integration_test/jeu_test.dart -d linux   # une partie entière
+QUESTARIUM_DOSSIER=/tmp/essai2 flutter test integration_test/ia_test.dart -d linux   # l'IA, avec un faux service
 flutter build linux --release
-outils/paquet-deb.sh 0.1.0
+outils/paquet-deb.sh 0.2.0
 ```
 
 Les parties sont enregistrées dans `~/Documents/Questarium`. La variable `QUESTARIUM_DOSSIER` permet d'en choisir un autre.

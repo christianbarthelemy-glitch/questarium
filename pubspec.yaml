@@ -1,7 +1,7 @@
 name: questarium
 description: "Questarium : jeu de rôle assisté par IA."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.14.3
@@ -13,6 +13,8 @@ dependencies:
     sdk: flutter
   material_ui: ^1.1.0
   path_provider: ^2.1.6
+  file_selector: ^1.0.3
+  url_launcher: ^6.3.2
   flutter_rust_bridge: 2.13.0
   rust_lib_questarium:
     path: rust_builder

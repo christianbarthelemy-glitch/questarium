@@ -1,6 +1,7 @@
 name: Construction
 
-# Tests, puis paquet Ubuntu (dans les artefacts du lancement).
+# Tests, puis paquet Ubuntu (dans les artefacts du lancement). Quand la version de
+# pubspec.yaml est nouvelle sur main, le fichier iPad est aussi construit et le tout est publié.
 on:
   push:
     branches: [main]
@@ -12,12 +13,29 @@ permissions:
 
 concurrency:
   group: construction-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   FLUTTER_VERSION: "3.50.3"
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      publier: ${{ steps.v.outputs.publier }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="v$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([^+]*).*/\1/')"
+          PUBLIER=non
+          if [ "$GITHUB_REF" = "refs/heads/main" ] && ! gh release view "$V" >/dev/null 2>&1; then PUBLIER=oui; fi
+          echo "tag=$V" >> "$GITHUB_OUTPUT"
+          echo "publier=$PUBLIER" >> "$GITHUB_OUTPUT"
+
   noyau:
     runs-on: ubuntu-latest
     steps:
@@ -42,7 +60,10 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - name: Partie jouée de bout en bout
-        run: QUESTARIUM_DOSSIER="$RUNNER_TEMP/parties" xvfb-run -a -s "-screen 0 1500x950x24" flutter test integration_test -d linux
+        run: |
+          for t in jeu ia; do
+            QUESTARIUM_DOSSIER="$RUNNER_TEMP/parties-$t" xvfb-run -a -s "-screen 0 1500x950x24" flutter test "integration_test/${t}_test.dart" -d linux
+          done
       - run: flutter build linux --release
       - name: Paquet .deb
         run: |
@@ -51,3 +72,32 @@ jobs:
         with:
           name: linux
           path: build/*.deb
+
+  ipad:
+    needs: version
+    if: needs.version.outputs.publier == 'oui'
+    uses: ./.github/workflows/ipad-fichier.yml
+
+  publication:
+    needs: [version, noyau, linux, ipad]
+    if: needs.version.outputs.publier == 'oui'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: fichiers
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Questarium ${{ needs.version.outputs.tag }}
+          prerelease: true
+          files: fichiers/*
+          body: |
+            Version de test de Questarium.
+
+            - **iPad** : `questarium-ipad-non-signe.ipa` (à signer avec iloader, comme Graphiarium ; voir le README)
+            - **Ubuntu, Debian, Mint** : `questarium_…_amd64.deb`

@@ -7,13 +7,15 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:questarium/jeu.dart';
 import 'package:questarium/main.dart' as app;
+import 'package:questarium/reglages.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('créer, jouer, reprendre', (t) async {
-    expect(Platform.environment['QUESTARIUM_DOSSIER'], isNotNull, reason: 'le test ne doit pas toucher aux vraies parties');
+    expect(Platform.isIOS || Platform.environment['QUESTARIUM_DOSSIER'] != null, isTrue, reason: 'le test ne doit pas toucher aux vraies parties');
     await app.main();
+    await Reglages.instance.modifier((r) => r.iaSource = 'aucune');
     await t.pumpAndSettle();
     await t.tap(find.text('Nouvelle partie'));
     await t.pumpAndSettle();

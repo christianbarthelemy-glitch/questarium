@@ -6,3 +6,4 @@ analyzer:
     - linux/**
     - rust_builder/cargokit/**
     - lib/src/rust/**
+    - ios/**

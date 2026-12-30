@@ -9,36 +9,60 @@ const _issues = <String, String>{
   'echec_critique': 'échec critique',
 };
 
+/// Ce que l'IA a raconté remplace les phrases du programme ; les dés et le détail des
+/// combats restent visibles, en petit.
+List<Json> fusionner(List<Json> journal) {
+  final contes = <int, Json>{};
+  for (final e in journal) {
+    if (e['genre'] == 'conte') contes[e['depuis'] as int] = e; // le dernier remplace les précédents
+  }
+  return [
+    for (final e in journal)
+      if (e['genre'] == 'conte')
+        if (identical(contes[e['depuis']], e)) e else ...const <Json>[]
+      else if (e['genre'] == 'recit' &&
+          contes.values.any((c) => (e['n'] as int) >= (c['depuis'] as int) && (e['n'] as int) < (c['n'] as int)))
+        if (e['tirage'] != null) {...e, 'texte': ''} else ...const <Json>[]
+      else
+        e,
+  ];
+}
+
 /// Le récit, du plus ancien au plus récent ; reste calé en bas.
 class PanneauRecit extends StatelessWidget {
-  const PanneauRecit({super.key, required this.journal});
+  const PanneauRecit({super.key, required this.journal, this.pied});
   final List<Json> journal;
+
+  /// Affiché après la dernière entrée : récit en cours, actions sur le récit.
+  final Widget? pied;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), s = t.colorScheme;
+    final entrees = fusionner(journal);
     return SelectionArea(
       child: ListView.builder(
         reverse: true,
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-        itemCount: journal.length,
+        itemCount: entrees.length + 1,
         itemBuilder: (context, i) {
-          final e = journal[journal.length - 1 - i];
+          if (i == 0) return pied ?? const SizedBox.shrink();
+          final e = entrees[entrees.length - i];
           final genre = e['genre'], tirage = e['tirage'] as Json?;
           final style = switch (genre) {
             'info' => t.textTheme.bodyMedium?.copyWith(color: s.primary, fontWeight: FontWeight.w600),
             'action' => t.textTheme.bodyLarge?.copyWith(fontStyle: FontStyle.italic),
-            'combat' => t.textTheme.bodyMedium,
-            _ => t.textTheme.bodyLarge?.copyWith(height: 1.45),
+            'combat' => t.textTheme.bodySmall,
+            _ => styleRecit(context),
           };
           final texte = e['texte'] as String;
           if (genre == 'combat' && RegExp(r'^Tour \d+$').hasMatch(texte)) {
             return Padding(padding: const EdgeInsets.only(top: 12, bottom: 2), child: Text(texte, style: t.textTheme.labelLarge?.copyWith(color: s.onSurfaceVariant)));
           }
           return Padding(
-            padding: EdgeInsets.symmetric(vertical: genre == 'recit' ? 6 : 3),
+            padding: EdgeInsets.symmetric(vertical: switch (genre) { 'recit' || 'conte' => 6, 'combat' => 2, _ => 3 }),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(texte, style: style),
+              if (texte.isNotEmpty) Text(texte, style: style),
               if (tirage != null)
                 Text(
                   '${tirage['quoi']}, ${tirage['qui']} : dé ${tirage['de']} pour ${tirage['chance']} %, ${_issues[tirage['issue']]}',
@@ -53,3 +77,5 @@ class PanneauRecit extends StatelessWidget {
     );
   }
 }
+
+TextStyle? styleRecit(BuildContext context) => Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.45);

@@ -36,11 +36,15 @@ fn ecrire_atomique(chemin: &Path, contenu: &[u8]) -> Resultat<()> {
 }
 
 fn lire_partie(chemin: &Path) -> Resultat<Partie> {
-    let p: Partie = serde_json::from_slice(&fs::read(chemin)?)?;
+    let mut p: Partie = serde_json::from_slice(&fs::read(chemin)?)?;
     if p.version > VERSION {
         return Err(Erreur::Regle("Cette partie vient d'une version plus récente de Questarium.".into()));
     }
     Theme::trouver(&p.theme)?;
+    if p.version < 2 {
+        p.racontee = p.derniere; // l'IA ne raconte pas tout le passé
+    }
+    p.version = VERSION;
     Ok(p)
 }
 
@@ -108,9 +112,19 @@ impl Session {
         Ok(())
     }
 
+    /// Ajoute le récit de l'IA, sans toucher au jeu.
+    pub fn raconter(&mut self, texte: &str, depuis: u64) -> Resultat<()> {
+        self.partie.raconter(texte, depuis);
+        self.enregistrer()
+    }
+
     pub fn agir(&mut self, action: crate::partie::Action) -> Resultat<()> {
+        self.agir_en_disant(action, "")
+    }
+
+    pub fn agir_en_disant(&mut self, action: crate::partie::Action, paroles: &str) -> Resultat<()> {
         let avant = self.partie.clone();
-        self.partie.agir(action)?;
+        self.partie.agir_en_disant(action, paroles)?;
         if let Err(e) = self.enregistrer() {
             // Disque plein, dossier disparu : l'écran et le disque restent d'accord.
             self.partie = avant;

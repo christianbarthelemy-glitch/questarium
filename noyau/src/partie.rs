@@ -2,6 +2,7 @@
 use crate::combat::*;
 use crate::donjon::{Contenu, EtatPassage};
 use crate::hasard::Alea;
+use crate::libre::Plan;
 use crate::monde::{But, EtatQuete, Monde, Route};
 use crate::personnage::{Etat, Fiche, Personnage};
 use crate::recit;
@@ -10,7 +11,7 @@ use crate::theme::{GenreLieu, Theme};
 use crate::{Erreur, Resultat};
 use serde::{Deserialize, Serialize};
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 const JOUR: i64 = 24 * 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +49,8 @@ pub enum GenreEntree {
     Action,
     Combat,
     Info,
+    /// Texte de l'IA, qui raconte les entrées précédentes.
+    Conte,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -58,6 +61,9 @@ pub struct Entree {
     pub texte: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tirage: Option<Tirage>,
+    /// Pour un conte : première entrée racontée.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depuis: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -99,6 +105,24 @@ pub struct Partie {
     pub combat: Option<Combat>,
     /// Jour du dernier soin reçu, par personnage : un par jour.
     pub soignes: Vec<Option<i64>>,
+    /// Objets obtenus par des actions libres : une corde, une lettre, un masque…
+    #[serde(default)]
+    pub objets: Vec<String>,
+    /// Ce que le monde retient des actes du groupe.
+    #[serde(default)]
+    pub souvenirs: Vec<String>,
+    /// La prochaine action risquée est plus facile.
+    #[serde(default)]
+    pub avantage: bool,
+    /// Or gagné par des actions libres : jour, montant.
+    #[serde(default)]
+    pub or_libre: (i64, i32),
+    /// Habitant contre qui le groupe se bat.
+    #[serde(default)]
+    pub combat_habitant: Option<usize>,
+    /// Dernière entrée du journal racontée par l'IA.
+    #[serde(default)]
+    pub racontee: u64,
     pub perdue: bool,
     /// Numéro de la dernière entrée du journal.
     pub derniere: u64,
@@ -142,8 +166,8 @@ pub enum Action {
     Rebrousser,
     Combat { geste: Geste },
     CombatAutomatique,
-    /// Action libre : le joueur (plus tard l'IA) choisit la compétence et la difficulté.
-    Tenter { personnage: usize, competence: Competence, epreuve: Epreuve, intention: String },
+    /// Action libre, écrite par le joueur et traduite en plan (par l'IA ou à la main).
+    Libre { plan: Plan, intention: String },
 }
 
 impl Action {
@@ -161,6 +185,13 @@ impl Action {
             | Action::Contourner { personnage } => Some(personnage),
             _ => None,
         }
+    }
+    /// La même action, faite par un autre.
+    pub(crate) fn par(mut self, qui: usize) -> Action {
+        if let Some(p) = self.personnage() {
+            *p = qui;
+        }
+        self
     }
     /// Sépare l'action de celui qui la fait.
     fn separer(&self) -> (Action, Option<usize>) {
@@ -243,6 +274,12 @@ impl Partie {
             or: 30 * groupe.len() as i32,
             remedes: 2,
             soignes: vec![None; groupe.len()],
+            objets: vec![],
+            souvenirs: vec![],
+            avantage: false,
+            or_libre: (0, 0),
+            combat_habitant: None,
+            racontee: 0,
             groupe,
             monde,
             lieu,
@@ -275,19 +312,19 @@ impl Partie {
 
     // ------------------------------------------------------------- journal
 
-    fn noter(&mut self, genre: GenreEntree, texte: String, tirage: Option<Tirage>) {
+    pub(crate) fn noter(&mut self, genre: GenreEntree, texte: String, tirage: Option<Tirage>) {
         self.derniere += 1;
-        self.nouvelles.push(Entree { n: self.derniere, minutes: self.minutes, genre, texte, tirage });
+        self.nouvelles.push(Entree { n: self.derniere, minutes: self.minutes, genre, texte, tirage, depuis: None });
     }
-    fn dire(&mut self, t: impl Into<String>) {
+    pub(crate) fn dire(&mut self, t: impl Into<String>) {
         self.noter(GenreEntree::Recit, t.into(), None);
     }
-    fn informer(&mut self, t: impl Into<String>) {
+    pub(crate) fn informer(&mut self, t: impl Into<String>) {
         self.noter(GenreEntree::Info, t.into(), None);
     }
 
     /// Un personnage tente quelque chose : tirage, marque de progression, récit.
-    fn essayer(&mut self, qui: usize, c: Competence, modificateur: i32, recit: impl Fn(&str, Issue) -> String) -> Issue {
+    pub(crate) fn essayer(&mut self, qui: usize, c: Competence, modificateur: i32, recit: impl Fn(&str, Issue) -> String) -> Issue {
         let t = self.theme();
         let chance = self.groupe[qui].chance(c, modificateur + self.difficulte.modificateur());
         let nom = self.groupe[qui].nom.clone();
@@ -467,7 +504,7 @@ impl Partie {
 
         for (i, q) in self.monde.quetes.iter().enumerate() {
             let h = &self.monde.habitants[q.donneur];
-            if h.lieu != self.lieu {
+            if h.lieu != self.lieu || h.mort {
                 continue;
             }
             match q.etat {
@@ -492,7 +529,7 @@ impl Partie {
             v.push(self.offre(Categorie::Avancer, format!("Entrer : {}", l.nom), "", vec![], Action::EntrerDonjon));
         }
         for (i, h) in self.monde.habitants_de(self.lieu) {
-            if h.discute == Some(self.jour()) {
+            if h.discute == Some(self.jour()) || h.a_terre == Some(self.jour()) {
                 continue;
             }
             for c in [Competence::Persuasion, Competence::Intimidation, Competence::Tromperie] {
@@ -597,8 +634,8 @@ impl Partie {
     /// Exécute une action. En cas d'erreur, la partie ne change pas.
     pub fn agir(&mut self, action: Action) -> Resultat<()> {
         let mut suite = self.clone();
-        if let Action::Tenter { personnage, competence, epreuve, intention } = action {
-            suite.tenter(personnage, competence, epreuve, &intention)?;
+        if let Action::Libre { plan, intention } = action {
+            suite.libre(plan, &intention)?;
         } else {
             let (forme, qui) = action.separer();
             let permis = self.choix().iter().any(|c| {
@@ -613,16 +650,20 @@ impl Partie {
         Ok(())
     }
 
-    fn tenter(&mut self, qui: usize, c: Competence, e: Epreuve, intention: &str) -> Resultat<()> {
-        let intention = intention.trim();
-        if intention.is_empty() || !self.groupe.get(qui).is_some_and(|p| p.debout()) || self.combat.is_some() || self.menace.is_some() || self.perdue {
-            return Err(Erreur::Regle("Choisissez un personnage debout et décrivez ce qu'il tente, hors combat.".into()));
+    /// Ce que le joueur a écrit, quand cela revient à une action ordinaire.
+    pub fn agir_en_disant(&mut self, action: Action, paroles: &str) -> Resultat<()> {
+        let avant = self.clone();
+        if !paroles.trim().is_empty() && !matches!(action, Action::Libre { .. }) {
+            self.noter(GenreEntree::Action, paroles.trim().to_string(), None);
         }
-        let nom = self.groupe[qui].nom.clone();
-        self.noter(GenreEntree::Action, format!("{nom} : {intention}"), None);
-        self.passer(30);
-        self.essayer(qui, c, e.modificateur(), recit::action_libre);
-        Ok(())
+        self.agir(action).inspect_err(|_| *self = avant)
+    }
+
+    /// Ajoute le texte de l'IA au journal. Un même `depuis` remplace le récit précédent.
+    pub fn raconter(&mut self, texte: &str, depuis: u64) {
+        self.derniere += 1;
+        self.nouvelles.push(Entree { n: self.derniere, minutes: self.minutes, genre: GenreEntree::Conte, texte: texte.trim().into(), tirage: None, depuis: Some(depuis) });
+        self.racontee = self.derniere;
     }
 
     /// `action` fait partie des choix offerts : elle est permise.
@@ -774,11 +815,11 @@ impl Partie {
                 let ev = c.jouer_seul(&mut self.alea);
                 self.suite_combat(c, ev, false);
             }
-            Action::Tenter { .. } => unreachable!("traitée à part"),
+            Action::Libre { .. } => unreachable!("traitée à part"),
         }
     }
 
-    fn passer(&mut self, minutes: i64) {
+    pub(crate) fn passer(&mut self, minutes: i64) {
         let avant = self.jour();
         self.minutes += minutes;
         if self.jour() != avant {
@@ -787,7 +828,7 @@ impl Partie {
     }
 
     /// La nuit, jusqu'à huit heures : points de vie, énergie et progression.
-    fn dormir(&mut self, part: i32) {
+    pub(crate) fn dormir(&mut self, part: i32) {
         let depuis_minuit = self.minutes % JOUR;
         let reveil = if depuis_minuit < 4 * 60 { 8 * 60 } else { JOUR + 8 * 60 };
         self.passer(reveil - depuis_minuit);
@@ -804,7 +845,7 @@ impl Partie {
         infos.into_iter().for_each(|i| self.informer(i));
     }
 
-    fn voyager(&mut self, vers: usize, heures: i64) {
+    pub(crate) fn voyager(&mut self, vers: usize, heures: i64) {
         let origine = self.lieu;
         let t = self.theme();
         self.passer(heures * 60);
@@ -881,7 +922,7 @@ impl Partie {
         self.informer(format!("Vous trouvez {n} {}.", self.theme().monnaie));
     }
 
-    fn decouvrir_lieu(&mut self, contree: usize) -> bool {
+    pub(crate) fn decouvrir_lieu(&mut self, contree: usize) -> bool {
         let inconnus: Vec<usize> = (0..self.monde.lieux.len()).filter(|&i| self.monde.lieux[i].contree == contree && !self.monde.lieux[i].connu).collect();
         if inconnus.is_empty() {
             return false;
@@ -919,7 +960,7 @@ impl Partie {
     }
 
     /// Ce que l'habitant a de plus utile à dire : sa quête, sinon un lieu, sinon une rumeur.
-    fn confidence(&mut self, habitant: usize) {
+    pub(crate) fn confidence(&mut self, habitant: usize) {
         let h = self.monde.habitants[habitant].clone();
         if let Some(q) = self.monde.quetes.iter_mut().find(|q| q.donneur == habitant && q.etat == EtatQuete::Cachee) {
             q.etat = EtatQuete::Proposee;
@@ -1010,7 +1051,7 @@ impl Partie {
     }
 
     /// Hors combat, une blessure ne met jamais à terre.
-    fn blesser_hors_combat(&mut self, qui: usize, degats: i32) {
+    pub(crate) fn blesser_hors_combat(&mut self, qui: usize, degats: i32) {
         let d = degats.min(self.groupe[qui].pv - 1).max(0);
         if d > 0 {
             self.groupe[qui].blesser(d);
@@ -1072,7 +1113,7 @@ impl Partie {
 
     // ------------------------------------------------------------- combat
 
-    fn engager(&mut self, adversaires: Vec<Combattant>, surprise: bool) {
+    pub(crate) fn engager(&mut self, adversaires: Vec<Combattant>, surprise: bool) {
         let t = self.theme();
         let mut tous: Vec<Combattant> = self.debout().map(|(i, p)| Combattant::heros(&t, i, p, self.difficulte)).collect();
         let noms = recit::liste(&adversaires.iter().map(|a| a.nom.as_str()).collect::<Vec<_>>());
@@ -1083,7 +1124,7 @@ impl Partie {
         self.suite_combat(c, ev, true);
     }
 
-    fn suite_combat(&mut self, c: Combat, ev: Vec<Evenement>, detaille: bool) {
+    pub(crate) fn suite_combat(&mut self, c: Combat, ev: Vec<Evenement>, detaille: bool) {
         let t = self.theme();
         for e in &ev {
             let (qui, comp, issue) = match e {
@@ -1119,6 +1160,7 @@ impl Partie {
     fn finir_combat(&mut self, c: &Combat, fin: Fin) {
         self.passer(10);
         let t = self.theme();
+        self.suites_habitant(c, fin == Fin::Victoire);
         match fin {
             Fin::Victoire | Fin::Accord => {
                 self.relever(40, false);
@@ -1196,7 +1238,7 @@ impl Partie {
         self.dormir(50);
     }
 
-    fn regler_salle(&mut self) {
+    pub(crate) fn regler_salle(&mut self) {
         let Some(dd) = self.donjon.clone() else { return };
         let salle = &mut self.monde.donjons[dd.donjon].salles[dd.salle];
         if !matches!(salle.contenu, Contenu::Rencontre | Contenu::Gardien) {

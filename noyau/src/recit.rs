@@ -143,6 +143,7 @@ pub fn evenement(c: &Combat, e: &Evenement, t: &Theme, detaille: bool, alea: &mu
     let nom = |i: &usize| c.combattants[*i].nom.as_str();
     let sans = |s: String| Some((s, None));
     match e {
+        Evenement::Effet(s) => sans(s.clone()),
         Evenement::Tour(n) => detaille.then(|| (format!("Tour {n}"), None)),
         Evenement::Attaque { par, cible, pouvoir, tirage, degats, abattu } => {
             if !detaille && !abattu && !matches!(tirage.issue, Exceptionnelle | EchecCritique) {

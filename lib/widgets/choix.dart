@@ -14,11 +14,10 @@ const _categories = <String, String>{
 };
 
 class PanneauChoix extends StatelessWidget {
-  const PanneauChoix({super.key, required this.choix, required this.agir, required this.occupe, this.tenter});
+  const PanneauChoix({super.key, required this.choix, required this.agir, required this.occupe});
   final List<Json> choix;
   final void Function(Json action) agir;
   final bool occupe;
-  final VoidCallback? tenter;
 
   @override
   Widget build(BuildContext context) {
@@ -30,14 +29,6 @@ class PanneauChoix extends StatelessWidget {
           Padding(padding: const EdgeInsets.only(top: 8, bottom: 6), child: Text(_categories[e.key]!, style: t.textTheme.labelLarge)),
           Wrap(spacing: 8, runSpacing: 8, children: [for (final c in e.value) _Bouton(choix: c, agir: occupe ? null : agir)]),
         ],
-      if (tenter != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(onPressed: occupe ? null : tenter, icon: const Icon(Icons.edit_outlined), label: const Text('Tenter autre chose…')),
-          ),
-        ),
     ]);
   }
 }
@@ -96,85 +87,111 @@ class _Bouton extends StatelessWidget {
   }
 }
 
-/// Action libre : on décrit, on choisit qui, quelle compétence et quelle difficulté.
-class DialogueTenter extends StatefulWidget {
-  const DialogueTenter({super.key, required this.groupe});
-  final List<Json> groupe;
+/// Action libre sans l'IA : le joueur règle lui-même qui, comment, et ce qu'il en attend.
+class DialogueLibre extends StatefulWidget {
+  const DialogueLibre({super.key, required this.vue, required this.intention});
+  final Json vue;
+  final String intention;
   @override
-  State<DialogueTenter> createState() => _DialogueTenterState();
+  State<DialogueLibre> createState() => _DialogueLibreState();
 }
 
-class _DialogueTenterState extends State<DialogueTenter> {
-  static const _epreuves = <String, (String, int)>{
-    'tres_facile': ('Très facile', 30),
-    'facile': ('Facile', 20),
-    'normale': ('Normale', 0),
-    'difficile': ('Difficile', -20),
-    'extreme': ('Extrême', -40),
+class _DialogueLibreState extends State<DialogueLibre> {
+  static const _epreuves = <String?, String>{
+    null: 'Sans dé',
+    'tres_facile': 'Très facile (+30)',
+    'facile': 'Facile (+20)',
+    'normale': 'Normale',
+    'difficile': 'Difficile (−20)',
+    'extreme': 'Extrême (−40)',
   };
-  final _intention = TextEditingController();
-  late int _qui = widget.groupe.indexWhere((h) => h['etat'] == 'debout');
+  static const _sansCible = {'fuir', 'information', 'gagner_or', 'perdre_or', 'gagner_remede', 'ouvrir_passage', 'decouvrir_lieu', 'sortir', 'dormir', 'eviter_danger'};
+  late final List<Json> _groupe = listeDe(widget.vue['groupe']);
+  late final Json? _combat = widget.vue['combat'] as Json?;
+  late final _effets = Jeu.effetsPossibles(combat: _combat != null);
+  late final _intention = TextEditingController(text: widget.intention);
+  final _cible = TextEditingController();
+  late int _qui = _combat != null ? _groupe.indexWhere((h) => h['nom'] == _combat['actif']) : _groupe.indexWhere((h) => h['etat'] == 'debout');
   String _competence = 'athletisme';
-  String _epreuve = 'normale';
+  String? _epreuve = 'normale';
+  String? _effet;
 
   @override
   void dispose() {
     _intention.dispose();
+    _cible.dispose();
     super.dispose();
   }
 
+  Widget _liste<T>(String nom, T valeur, List<DropdownMenuItem<T>> items, void Function(T?) sur) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: DropdownButtonFormField<T>(
+          initialValue: valeur,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: nom, border: const OutlineInputBorder()),
+          items: items,
+          onChanged: (v) => setState(() => sur(v)),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    final competences = listeDe(widget.groupe[_qui]['competences']);
-    final pret = _intention.text.trim().isNotEmpty;
+    final competences = listeDe(_groupe[_qui]['competences']);
     return AlertDialog(
-      title: const Text('Tenter autre chose'),
+      title: const Text('Action libre, sans l\'IA'),
       content: SizedBox(
         width: 460,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          TextField(
-            controller: _intention,
-            autofocus: true,
-            minLines: 2,
-            maxLines: 4,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Que tentez-vous ?', border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 12),
-          Wrap(spacing: 16, runSpacing: 8, children: [
-            DropdownButton<int>(
-              value: _qui,
-              items: [
-                for (final (i, h) in widget.groupe.indexed)
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const SizedBox(height: 6),
+            TextField(
+              controller: _intention,
+              minLines: 2,
+              maxLines: 4,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: 'Que faites-vous ?', border: OutlineInputBorder()),
+            ),
+            if (_combat == null)
+              _liste<int>('Qui agit', _qui, [
+                for (final (i, h) in _groupe.indexed)
                   if (h['etat'] == 'debout') DropdownMenuItem(value: i, child: Text(h['nom'] as String)),
-              ],
-              onChanged: (v) => setState(() => _qui = v!),
-            ),
-            DropdownButton<String>(
-              value: _competence,
-              items: [for (final c in competences) DropdownMenuItem(value: c['id'] as String, child: Text('${c['nom']} (${c['chance']} %)'))],
-              onChanged: (v) => setState(() => _competence = v!),
-            ),
-            DropdownButton<String>(
-              value: _epreuve,
-              items: [
-                for (final e in _epreuves.entries)
-                  DropdownMenuItem(value: e.key, child: Text(e.value.$2 == 0 ? e.value.$1 : '${e.value.$1} (${e.value.$2 > 0 ? '+' : '−'}${e.value.$2.abs()})')),
-              ],
-              onChanged: (v) => setState(() => _epreuve = v!),
-            ),
+              ], (v) => _qui = v!),
+            _liste<String>('Compétence', _competence, [for (final c in competences) DropdownMenuItem(value: c['id'] as String, child: Text('${c['nom']} (${c['chance']} %)'))],
+                (v) => _competence = v!),
+            _liste<String?>('Difficulté', _epreuve, [for (final e in _epreuves.entries) DropdownMenuItem(value: e.key, child: Text(e.value))], (v) => _epreuve = v),
+            _liste<String?>('En cas de réussite', _effet, [
+              const DropdownMenuItem(value: null, child: Text('Rien de chiffré')),
+              for (final e in _effets) DropdownMenuItem(value: e['type'] as String, child: Text(e['description'] as String, overflow: TextOverflow.ellipsis)),
+            ], (v) => _effet = v),
+            if (_effet != null && !_sansCible.contains(_effet))
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: TextField(controller: _cible, decoration: const InputDecoration(labelText: 'Cible : nom d\'une personne, d\'un lieu ou d\'un objet', border: OutlineInputBorder())),
+              ),
+            const SizedBox(height: 12),
+            Text('Un effet puissant relève la difficulté.', style: Theme.of(context).textTheme.bodySmall),
           ]),
-          const SizedBox(height: 12),
-          Text('Pour l\'instant, le résultat est seulement raconté. L\'IA en tirera les conséquences dans une prochaine version.', style: Theme.of(context).textTheme.bodySmall),
-        ]),
+        ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
         FilledButton(
-          onPressed: pret
-              ? () => Navigator.pop<Json>(context, {'type': 'tenter', 'personnage': _qui, 'competence': _competence, 'epreuve': _epreuve, 'intention': _intention.text})
-              : null,
-          child: const Text('Lancer le dé'),
+          onPressed: _intention.text.trim().isEmpty
+              ? null
+              : () => Navigator.pop<Json>(context, {
+                    'type': 'libre',
+                    'intention': _intention.text,
+                    'plan': {
+                      'personnage': _qui,
+                      'competence': _competence,
+                      'epreuve': _epreuve,
+                      'duree': 10,
+                      'reussite': [
+                        if (_effet != null) {'type': _effet, 'cible': _cible.text, 'force': 'moyenne'},
+                      ],
+                    },
+                  }),
+          child: const Text('Agir'),
         ),
       ],
     );

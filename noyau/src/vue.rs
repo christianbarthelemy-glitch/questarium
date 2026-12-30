@@ -30,10 +30,13 @@ pub fn vue(p: &Partie) -> Value {
         "combat": combat(p),
         "quetes": quetes(p),
         "habitants": p.monde.habitants_de(p.lieu).map(|(_, h)| json!({
-            "nom": h.nom, "metier": h.metier, "temperament": h.temperament, "attitude": recit::attitude(h.attitude)
+            "nom": h.nom, "metier": h.metier, "temperament": h.temperament, "attitude": if h.a_terre == Some(p.jour()) { "sans connaissance" } else { recit::attitude(h.attitude) }
         })).collect::<Vec<_>>(),
         "choix": p.choix(),
-        "peut_tenter": !p.perdue && p.combat.is_none() && p.menace.is_none(),
+        "objets": p.objets,
+        "souvenirs": p.souvenirs,
+        "racontee": p.racontee,
+        "menace": p.menace.is_some(),
         "perdue": p.perdue,
     })
 }
