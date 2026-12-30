@@ -23,10 +23,27 @@ env:
   FLUTTER_VERSION: "3.50.3" # la même que dans construction.yml
 
 jobs:
+  appareil:
+    # Se compile-t-elle pour un vrai iPad ? Bien plus rapide que l'iPad simulé.
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - run: flutter build ios --release --no-codesign
+      - run: du -sh build/ios/iphoneos/Runner.app
+
   simulateur:
     # Mac Intel : les Mac Arm gratuits de GitHub manquent souvent.
     runs-on: ${{ inputs.mac || 'macos-26-intel' }}
-    timeout-minutes: 150
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
@@ -37,6 +54,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios-sim,x86_64-apple-ios
+      # Avant de démarrer l'iPad simulé, qui prend tout le processeur d'un Mac Intel.
+      - name: Construire pour le simulateur
+        run: flutter build ios --simulator --debug -t integration_test/jeu_test.dart
       - name: Démarrer un iPad mini simulé
         run: |
           xcrun simctl list devices available | grep -i ipad
