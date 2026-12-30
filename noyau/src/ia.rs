@@ -20,7 +20,7 @@ pub struct Message {
     pub contenu: String,
 }
 
-fn demande(systeme: String, texte: String) -> Vec<Message> {
+pub(crate) fn demande(systeme: String, texte: String) -> Vec<Message> {
     vec![Message { role: "system".into(), contenu: systeme }, Message { role: "user".into(), contenu: texte }]
 }
 
@@ -56,7 +56,7 @@ impl Tonalite {
     }
 }
 
-fn couper(s: &str, n: usize) -> String {
+pub(crate) fn couper(s: &str, n: usize) -> String {
     if s.chars().count() <= n { s.to_string() } else { s.chars().take(n).collect::<String>() + "…" }
 }
 
@@ -64,7 +64,7 @@ fn couper(s: &str, n: usize) -> String {
 
 /// Tout ce que l'IA doit savoir, en `taille` caractères environ. Les secrets que le
 /// groupe ignore (passages cachés, gardien, lieux inconnus) n'y figurent pas.
-fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize) -> String {
+pub(crate) fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize) -> String {
     let t = p.theme();
     let l = &p.monde.lieux[p.lieu];
     let mut v = vec![
@@ -120,11 +120,21 @@ fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize) -> Stri
     } else if let Some(m) = &p.menace {
         v.push(format!("DANGER repéré, qui n'a pas encore vu le groupe : {}.", recit::liste(&m.adversaires.iter().map(|a| a.nom.as_str()).collect::<Vec<_>>())));
     }
-    if p.donjon.is_none() {
-        for (_, h) in p.monde.habitants_de(p.lieu) {
-            let etat = if h.a_terre == Some(p.jour()) { "à terre, sans connaissance" } else { recit::attitude(h.attitude) };
-            v.push(format!("Habitant présent : {}, {}, caractère {}, {etat} envers le groupe.", h.nom, h.metier, h.temperament));
+    for (_, h) in p.presents() {
+        let etat = if h.a_terre == Some(p.jour()) { "à terre, sans connaissance" } else { recit::attitude(h.attitude) };
+        let mut s = format!("Habitant présent : {}, {}, caractère {}, {etat} envers le groupe.", h.nom, h.metier, h.temperament);
+        if h.suit {
+            s += " Voyage avec le groupe.";
         }
+        for (nom, x) in [("Apparence", &h.apparence), ("Voix", &h.voix), ("Veut", &h.but), ("Secret, que le groupe ignore", &h.secret)] {
+            if !x.is_empty() {
+                s += &format!(" {nom} : {}.", x.trim_end_matches('.'));
+            }
+        }
+        if !h.memoire.is_empty() {
+            s += &format!(" Se souvient : {}", h.memoire[h.memoire.len().saturating_sub(5)..].join(" "));
+        }
+        v.push(s);
     }
     for q in &p.monde.quetes {
         let etat = match q.etat {
@@ -182,6 +192,7 @@ fn passe(journal: &[Entree], jusque: u64) -> Vec<String> {
             }
             couvert = Some((e.depuis.unwrap_or(e.n), e.n));
             v.push(e.texte.clone());
+        } else if e.genre == GenreEntree::Image {
         } else if e.genre == GenreEntree::Action {
             v.push(format!("> {}", e.texte));
         } else if e.genre != GenreEntree::Info && !couvert.is_some_and(|(a, b)| (a..=b).contains(&e.n)) {
@@ -231,14 +242,14 @@ souvenir_reussite et souvenir_echec : une phrase courte au passé si le monde do
     demande(systeme, texte)
 }
 
-fn id<T: Serialize>(x: &T) -> String {
+pub(crate) fn id<T: Serialize>(x: &T) -> String {
     serde_json::to_value(x).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
 }
 fn depuis_id<T: DeserializeOwned>(v: &Value) -> Option<T> {
     let s = simplifier(v.as_str()?).replace([' ', '-'], "_");
     serde_json::from_value(Value::String(s)).ok()
 }
-fn mot(v: &Value) -> String {
+pub(crate) fn mot(v: &Value) -> String {
     v.as_str().unwrap_or_default().trim().to_string()
 }
 
@@ -324,7 +335,7 @@ const FAITS_MAX: usize = 60;
 fn merite_un_recit(p: &Partie, faits: &[&Entree]) -> bool {
     use GenreEntree::*;
     let marquant = |e: &&Entree| e.genre == Action || e.genre == Recit || e.tirage.as_ref().is_some_and(|t| matches!(t.issue, Issue::Exceptionnelle | Issue::EchecCritique));
-    if p.combat.is_some() { faits.iter().any(marquant) } else { faits.iter().any(|e| e.genre != Info) }
+    if p.combat.is_some() { faits.iter().any(marquant) } else { faits.iter().any(|e| !matches!(e.genre, Info | Image)) }
 }
 
 /// Le récit à demander à l'IA. `reprise` : raconter autrement ce qui commence à cette entrée.
@@ -332,7 +343,7 @@ pub fn demande_recit(p: &Partie, journal: &[Entree], reprise: Option<u64>, taill
     let ancien = reprise.and_then(|d| journal.iter().rev().find(|e| e.genre == GenreEntree::Conte && e.depuis == Some(d)));
     let fin = ancien.map_or(u64::MAX, |a| a.n);
     let debut = reprise.unwrap_or(p.racontee + 1);
-    let faits: Vec<&Entree> = journal.iter().filter(|e| e.n >= debut && e.n <= fin && e.genre != GenreEntree::Conte).collect();
+    let faits: Vec<&Entree> = journal.iter().filter(|e| e.n >= debut && e.n <= fin && !matches!(e.genre, GenreEntree::Conte | GenreEntree::Image)).collect();
     let faits = &faits[faits.len().saturating_sub(FAITS_MAX)..];
     if faits.is_empty() || (reprise.is_none() && !merite_un_recit(p, faits)) {
         return None;
@@ -345,14 +356,15 @@ Tonalité {} : {}\n\
 Le programme a déjà décidé de ce qui arrive ; tu mets ces faits en scène, dans l'ordre, sans en changer l'issue.\n\
 - Ce qui a réussi a réussi, ce qui a échoué a échoué. N'ajoute ni gain, ni perte, ni blessure, ni mort, ni nouvel adversaire, ni quête.\n\
 - Le joueur est seul maître de ses personnages : ne leur prête aucune décision, parole ou pensée qu'il n'a pas écrite. Ses propres mots peuvent être repris en dialogue.\n\
-- Les habitants, les adversaires qui parlent et les créatures ont une voix à eux : fais-les réagir et parler selon leur caractère, leur attitude et ce qu'ils ont vécu avec le groupe.\n\
+- Les habitants, les adversaires et les créatures sont à toi : ils parlent, réagissent et prennent des initiatives selon leur caractère, leur attitude, ce qu'ils veulent et ce qu'ils ont vécu avec le groupe.\n\
 - Si le joueur observe, demande ou bavarde, réponds par ce que ses personnages voient et entendent. Tu peux inventer les détails du décor, en accord avec ce qui est déjà connu.\n\
 - Pas de chiffres, de points, de dés ni de vocabulaire de règles. Pas de titre, de liste ni de commentaire.\n\
 - Garde exacts les noms, les indices et les directions utiles : le joueur en a besoin.\n\
 - Ne termine pas en proposant des choix ; laisse la scène ouverte.\n\
-Longueur : de 60 à 150 mots, moins si le moment est bref. Écris seulement le récit.",
+Longueur : de 60 à 150 mots, moins si le moment est bref.{}",
         p.tonalite.nom(),
-        p.tonalite.consigne()
+        p.tonalite.consigne(),
+        if ancien.is_some() { " Écris seulement le récit.".into() } else { crate::pnj::consigne(p) }
     );
     let mut faits: String = faits.iter().map(|e| fait(e) + "\n").collect();
     if faits.chars().count() > 5000 {
@@ -362,6 +374,10 @@ Longueur : de 60 à 150 mots, moins si le moment est bref. Écris seulement le r
     let mut texte = situation(p, journal, depuis, taille.saturating_sub(systeme.len() + faits.len()).max(2500));
     texte += &format!("\n\nFaits à raconter maintenant, et eux seuls :\n{faits}");
     if let Some(a) = ancien {
+        let suites: Vec<&str> = journal.iter().filter(|e| e.n > a.n).take_while(|e| e.genre == GenreEntree::Info).map(|e| e.texte.as_str()).collect();
+        if !suites.is_empty() {
+            texte += &format!("Ce que les habitants ont décidé à la fin, et qui reste vrai : {}\n", suites.join(" "));
+        }
         texte += &format!("\nLe joueur n'a pas aimé cette version ; racontes-en une nettement différente :\n{}\n", couper(&a.texte, 1500));
     }
     texte += "\nTon récit :";

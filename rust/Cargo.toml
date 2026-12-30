@@ -10,14 +10,14 @@ crate-type = ["cdylib", "staticlib"]
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
 questarium-noyau = { path = "../noyau" }
+# Le noyau de Graphiarium : romans, fiches, synchronisation, téléchargements.
+atelier-noyau = { path = "../graphiarium" }
 serde_json = { version = "1", features = ["preserve_order"] }
 # IA locale : llama.cpp (modèles GGUF), comme dans Graphiarium.
 llama-cpp-2 = { version = "0.1.161", default-features = false }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 minijinja = { version = "3", features = ["loop_controls", "json"] }
 minijinja-contrib = { version = "3", features = ["pycompat"] }
-ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

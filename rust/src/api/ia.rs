@@ -4,7 +4,7 @@
 
 use crate::frb_generated::StreamSink;
 use crate::ia_moteur::{travailleur, Tache, ANNULER};
-use crate::telechargement;
+use atelier_noyau::telechargement;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;

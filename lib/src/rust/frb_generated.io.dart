@@ -3,8 +3,12 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/dictee.dart';
 import 'api/ia.dart';
+import 'api/idees.dart';
 import 'api/jeu.dart';
+import 'api/projet.dart';
+import 'api/synchro.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -26,6 +30,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
+  RustStreamSink<AvancementInstallation>
+  dco_decode_StreamSink_avancement_installation_Sse(dynamic raw);
+
+  @protected
   RustStreamSink<AvancementModele> dco_decode_StreamSink_avancement_modele_Sse(
     dynamic raw,
   );
@@ -37,7 +45,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AvancementInstallation dco_decode_avancement_installation(dynamic raw);
+
+  @protected
   AvancementModele dco_decode_avancement_modele(dynamic raw);
+
+  @protected
+  AvancementSynchro dco_decode_avancement_synchro(dynamic raw);
 
   @protected
   bool dco_decode_bool(dynamic raw);
@@ -46,10 +60,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
 
   @protected
+  ChapitreInfo dco_decode_chapitre_info(dynamic raw);
+
+  @protected
+  Deplacement dco_decode_deplacement(dynamic raw);
+
+  @protected
+  DocumentInfo dco_decode_document_info(dynamic raw);
+
+  @protected
   double dco_decode_f_32(dynamic raw);
 
   @protected
+  FicheInfo dco_decode_fiche_info(dynamic raw);
+
+  @protected
   FragmentIa dco_decode_fragment_ia(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  IdeeInfo dco_decode_idee_info(dynamic raw);
 
   @protected
   InfosGguf dco_decode_infos_gguf(dynamic raw);
@@ -64,10 +96,40 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<ChapitreInfo> dco_decode_list_chapitre_info(dynamic raw);
+
+  @protected
+  List<FicheInfo> dco_decode_list_fiche_info(dynamic raw);
+
+  @protected
+  List<IdeeInfo> dco_decode_list_idee_info(dynamic raw);
+
+  @protected
+  List<LivreInfo> dco_decode_list_livre_info(dynamic raw);
+
+  @protected
   List<MessageIa> dco_decode_list_message_ia(dynamic raw);
 
   @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<ProjetResume> dco_decode_list_projet_resume(dynamic raw);
+
+  @protected
+  List<RelationInfo> dco_decode_list_relation_info(dynamic raw);
+
+  @protected
+  List<SceneInfo> dco_decode_list_scene_info(dynamic raw);
+
+  @protected
+  List<TypeFicheInfo> dco_decode_list_type_fiche_info(dynamic raw);
+
+  @protected
+  LivreInfo dco_decode_livre_info(dynamic raw);
 
   @protected
   MessageIa dco_decode_message_ia(dynamic raw);
@@ -77,6 +139,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  ProjetInfo dco_decode_projet_info(dynamic raw);
+
+  @protected
+  ProjetResume dco_decode_projet_resume(dynamic raw);
+
+  @protected
+  RapportSynchro dco_decode_rapport_synchro(dynamic raw);
+
+  @protected
+  RelationInfo dco_decode_relation_info(dynamic raw);
+
+  @protected
+  SceneInfo dco_decode_scene_info(dynamic raw);
+
+  @protected
+  Terrain dco_decode_terrain(dynamic raw);
+
+  @protected
+  TypeFicheInfo dco_decode_type_fiche_info(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -94,6 +180,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
+  RustStreamSink<AvancementInstallation>
+  sse_decode_StreamSink_avancement_installation_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<AvancementModele> sse_decode_StreamSink_avancement_modele_Sse(
     SseDeserializer deserializer,
   );
@@ -107,7 +199,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AvancementInstallation sse_decode_avancement_installation(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AvancementModele sse_decode_avancement_modele(SseDeserializer deserializer);
+
+  @protected
+  AvancementSynchro sse_decode_avancement_synchro(SseDeserializer deserializer);
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
@@ -116,10 +216,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
 
   @protected
+  ChapitreInfo sse_decode_chapitre_info(SseDeserializer deserializer);
+
+  @protected
+  Deplacement sse_decode_deplacement(SseDeserializer deserializer);
+
+  @protected
+  DocumentInfo sse_decode_document_info(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_32(SseDeserializer deserializer);
 
   @protected
+  FicheInfo sse_decode_fiche_info(SseDeserializer deserializer);
+
+  @protected
   FragmentIa sse_decode_fragment_ia(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  IdeeInfo sse_decode_idee_info(SseDeserializer deserializer);
 
   @protected
   InfosGguf sse_decode_infos_gguf(SseDeserializer deserializer);
@@ -134,10 +252,48 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<ChapitreInfo> sse_decode_list_chapitre_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FicheInfo> sse_decode_list_fiche_info(SseDeserializer deserializer);
+
+  @protected
+  List<IdeeInfo> sse_decode_list_idee_info(SseDeserializer deserializer);
+
+  @protected
+  List<LivreInfo> sse_decode_list_livre_info(SseDeserializer deserializer);
+
+  @protected
   List<MessageIa> sse_decode_list_message_ia(SseDeserializer deserializer);
 
   @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<ProjetResume> sse_decode_list_projet_resume(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RelationInfo> sse_decode_list_relation_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SceneInfo> sse_decode_list_scene_info(SseDeserializer deserializer);
+
+  @protected
+  List<TypeFicheInfo> sse_decode_list_type_fiche_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LivreInfo sse_decode_livre_info(SseDeserializer deserializer);
 
   @protected
   MessageIa sse_decode_message_ia(SseDeserializer deserializer);
@@ -147,6 +303,30 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
+
+  @protected
+  ProjetInfo sse_decode_projet_info(SseDeserializer deserializer);
+
+  @protected
+  ProjetResume sse_decode_projet_resume(SseDeserializer deserializer);
+
+  @protected
+  RapportSynchro sse_decode_rapport_synchro(SseDeserializer deserializer);
+
+  @protected
+  RelationInfo sse_decode_relation_info(SseDeserializer deserializer);
+
+  @protected
+  SceneInfo sse_decode_scene_info(SseDeserializer deserializer);
+
+  @protected
+  Terrain sse_decode_terrain(SseDeserializer deserializer);
+
+  @protected
+  TypeFicheInfo sse_decode_type_fiche_info(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -170,6 +350,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_avancement_installation_Sse(
+    RustStreamSink<AvancementInstallation> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_avancement_modele_Sse(
     RustStreamSink<AvancementModele> self,
     SseSerializer serializer,
@@ -185,8 +371,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_avancement_installation(
+    AvancementInstallation self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_avancement_modele(
     AvancementModele self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_avancement_synchro(
+    AvancementSynchro self,
     SseSerializer serializer,
   );
 
@@ -197,10 +395,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
 
   @protected
+  void sse_encode_chapitre_info(ChapitreInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_deplacement(Deplacement self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_document_info(DocumentInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_32(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_fiche_info(FicheInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_fragment_ia(FragmentIa self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_idee_info(IdeeInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_infos_gguf(InfosGguf self, SseSerializer serializer);
@@ -215,16 +431,67 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_chapitre_info(
+    List<ChapitreInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_fiche_info(
+    List<FicheInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_idee_info(List<IdeeInfo> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_livre_info(
+    List<LivreInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_message_ia(
     List<MessageIa> self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_projet_resume(
+    List<ProjetResume> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_relation_info(
+    List<RelationInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_scene_info(
+    List<SceneInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_type_fiche_info(
+    List<TypeFicheInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_livre_info(LivreInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_message_ia(MessageIa self, SseSerializer serializer);
@@ -234,6 +501,33 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_projet_info(ProjetInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_projet_resume(ProjetResume self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rapport_synchro(
+    RapportSynchro self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_relation_info(RelationInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_scene_info(SceneInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_terrain(Terrain self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_type_fiche_info(TypeFicheInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

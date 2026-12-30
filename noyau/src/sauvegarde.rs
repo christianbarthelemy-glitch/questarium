@@ -2,13 +2,17 @@
 //!
 //! ```text
 //! MaPartie/
-//!   etat.json            tout l'état de la partie, remplacé d'un coup
-//!   journal/jour-001.jsonl   récit et tirages, une ligne par entrée
-//!   sauvegardes/000123.json  états précédents, pour revenir en arrière
+//!   projet.json, manuscrit/, fiches/, modeles/, medias/    le roman (voir `roman`)
+//!   partie/etat.json                tout l'état de la partie, remplacé d'un coup
+//!   partie/journal/jour-001.jsonl   récit et tirages, une ligne par entrée
+//!   partie/sauvegardes/000123.json  états précédents, pour revenir en arrière
 //! ```
+//! Le dossier entier est un roman que Graphiarium sait ouvrir ; il ignore `partie/`.
 //! L'état tient dans un seul fichier : une coupure de courant ne peut pas laisser
 //! des morceaux qui se contredisent.
 use crate::partie::{Entree, Partie, VERSION};
+use crate::image::Sujet;
+use crate::roman::{self, Suivi};
 use crate::theme::Theme;
 use crate::{Erreur, Resultat};
 use std::fs;
@@ -23,9 +27,10 @@ pub struct Session {
     pub journal: Vec<Entree>,
     /// Actions depuis la dernière sauvegarde de secours.
     actions: u32,
+    pub roman: Suivi,
 }
 
-fn ecrire_atomique(chemin: &Path, contenu: &[u8]) -> Resultat<()> {
+pub(crate) fn ecrire_atomique(chemin: &Path, contenu: &[u8]) -> Resultat<()> {
     let tmp = chemin.with_extension("tmp");
     let mut f = fs::File::create(&tmp)?;
     f.write_all(contenu)?;
@@ -72,23 +77,49 @@ impl Session {
                 Err(e) => return Err(e.into()),
             }
         }
-        fs::create_dir(dossier.join("journal"))?;
-        fs::create_dir(dossier.join("sauvegardes"))?;
-        let mut s = Session { dossier, partie, journal: vec![], actions: 0 };
+        fs::create_dir_all(dossier.join("partie/journal"))?;
+        fs::create_dir(dossier.join("partie/sauvegardes"))?;
+        roman::preparer(&dossier, &partie.titre)?;
+        let mut s = Session { dossier, partie, journal: vec![], actions: 0, roman: Suivi::default() };
         s.enregistrer()?;
         s.garder()?;
         Ok(s)
     }
 
     pub fn ouvrir(dossier: &Path) -> Resultat<Session> {
-        let partie = lire_partie(&dossier.join("etat.json"))?;
-        let mut s = Session { dossier: dossier.into(), partie, journal: vec![], actions: 0 };
+        moderniser(dossier)?;
+        let mut partie = lire_partie(&dossier.join("partie/etat.json"))?;
+        roman::preparer(dossier, &partie.titre)?;
+        if let Some(t) = roman::titre(dossier) {
+            partie.titre = t;
+        }
+        let mut s = Session { dossier: dossier.into(), partie, journal: vec![], actions: 0, roman: Suivi::lire(dossier) };
         s.lire_journal()?;
+        s.relire_fiches()?;
+        s.roman.mettre_a_jour(&s.dossier, &s.partie, &s.journal)?;
         Ok(s)
     }
 
+    /// Reprend ce que le joueur a corrigé dans les fiches.
+    pub fn relire_fiches(&mut self) -> Resultat<()> {
+        if self.roman.relire_fiches(&self.dossier, &mut self.partie)? {
+            self.enregistrer()?;
+        }
+        Ok(())
+    }
+
+    pub fn illustrer(&mut self, sujet: Sujet, legende: &str, image: &[u8], extension: &str) -> Resultat<()> {
+        let medias = self.dossier.join("medias");
+        fs::create_dir_all(&medias)?;
+        let base = atelier_noyau::slug(legende);
+        let nom = (1..).map(|k| if k == 1 { format!("{base}.{extension}") } else { format!("{base}-{k}.{extension}") }).find(|n| !medias.join(n).exists()).unwrap();
+        ecrire_atomique(&medias.join(&nom), image)?;
+        self.partie.illustrer(sujet, legende, &format!("medias/{nom}"));
+        self.enregistrer()
+    }
+
     fn fichiers_journal(&self) -> Resultat<Vec<PathBuf>> {
-        let mut v: Vec<PathBuf> = match fs::read_dir(self.dossier.join("journal")) {
+        let mut v: Vec<PathBuf> = match fs::read_dir(self.dossier.join("partie/journal")) {
             Ok(d) => d.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "jsonl")).collect(),
             Err(_) => vec![],
         };
@@ -112,9 +143,16 @@ impl Session {
         Ok(())
     }
 
-    /// Ajoute le récit de l'IA, sans toucher au jeu.
-    pub fn raconter(&mut self, texte: &str, depuis: u64) -> Resultat<()> {
-        self.partie.raconter(texte, depuis);
+    /// Ajoute le récit de l'IA.
+    ///
+    /// `nouveau` : ce n'est pas une autre version d'un récit déjà lu, les habitants
+    /// et les adversaires font donc ce que l'IA a décidé pour eux.
+    pub fn raconter(&mut self, reponse: &str, depuis: u64, nouveau: bool) -> Resultat<()> {
+        let (texte, suite) = crate::pnj::separer(reponse);
+        self.partie.raconter(&crate::ia::nettoyer_recit(texte), depuis);
+        if nouveau {
+            self.partie.jouer_pnj(&crate::pnj::lire_decisions(suite));
+        }
         self.enregistrer()
     }
 
@@ -145,6 +183,7 @@ impl Session {
         let ecrit = self.ecrire(&nouvelles);
         if ecrit.is_ok() {
             self.journal.extend(nouvelles);
+            self.roman.mettre_a_jour(&self.dossier, &self.partie, &self.journal)?;
         }
         ecrit
     }
@@ -157,18 +196,17 @@ impl Session {
                 texte.push('\n');
             }
             let nom = format!("jour-{:04}.jsonl", self.partie.jour());
-            let mut f = fs::OpenOptions::new().create(true).append(true).open(self.dossier.join("journal").join(nom))?;
+            let mut f = fs::OpenOptions::new().create(true).append(true).open(self.dossier.join("partie/journal").join(nom))?;
             f.write_all(texte.as_bytes())?;
         }
-        ecrire_atomique(&self.dossier.join("etat.json"), &serde_json::to_vec_pretty(&self.partie)?)
+        ecrire_atomique(&self.dossier.join("partie/etat.json"), &serde_json::to_vec_pretty(&self.partie)?)
     }
 
     fn garder(&self) -> Resultat<()> {
-        let dir = self.dossier.join("sauvegardes");
+        let dir = self.dossier.join("partie/sauvegardes");
         fs::create_dir_all(&dir)?;
         ecrire_atomique(&dir.join(format!("{:08}.json", self.partie.derniere)), &serde_json::to_vec(&self.partie)?)?;
-        let v = self.sauvegardes()?;
-        for (chemin, ..) in v.iter().skip(SAUVEGARDES) {
+        for (chemin, ..) in self.sauvegardes()?.iter().filter(|s| s.0.starts_with(&dir)).skip(SAUVEGARDES) {
             fs::remove_file(chemin)?;
         }
         Ok(())
@@ -176,13 +214,15 @@ impl Session {
 
     /// États précédents, du plus récent au plus ancien : fichier, jour, lieu.
     pub fn sauvegardes(&self) -> Resultat<Vec<(PathBuf, i64, String)>> {
-        let mut v: Vec<PathBuf> = match fs::read_dir(self.dossier.join("sauvegardes")) {
-            Ok(d) => d.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "json")).collect(),
-            Err(_) => vec![],
+        let json = |d: &str| -> Vec<PathBuf> {
+            fs::read_dir(self.dossier.join(d)).into_iter().flatten().filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "json")).collect()
         };
+        let mut v = json("partie/sauvegardes");
         v.sort();
         v.reverse();
-        Ok(v.into_iter()
+        // Partie avancée sur deux appareils à la fois : la synchronisation garde l'autre version à côté.
+        let conflits = json("partie").into_iter().filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("etat (conflit")));
+        Ok(v.into_iter().chain(conflits)
             .filter_map(|c| {
                 let p = lire_partie(&c).ok()?;
                 let lieu = p.monde.lieux[p.lieu].nom.clone();
@@ -201,6 +241,7 @@ impl Session {
         }
         // Le journal est réécrit jusqu'à ce point : la suite sera différente.
         self.partie = ancienne;
+        self.partie.titre = roman::titre(&self.dossier).unwrap_or_else(|| self.partie.titre.clone());
         self.lire_journal()?;
         let mut par_jour: std::collections::BTreeMap<PathBuf, String> = self.fichiers_journal()?.into_iter().map(|f| (f, String::new())).collect();
         for (f, texte) in &mut par_jour {
@@ -214,10 +255,25 @@ impl Session {
         for (f, texte) in par_jour {
             if texte.is_empty() { fs::remove_file(f)? } else { ecrire_atomique(&f, texte.as_bytes())? }
         }
-        ecrire_atomique(&self.dossier.join("etat.json"), &serde_json::to_vec_pretty(&self.partie)?)?;
+        ecrire_atomique(&self.dossier.join("partie/etat.json"), &serde_json::to_vec_pretty(&self.partie)?)?;
         self.actions = 0;
-        Ok(())
+        self.roman.mettre_a_jour(&self.dossier, &self.partie, &self.journal)
     }
+}
+
+/// Avant la 0.3, l'état était à la racine du dossier. L'état passe en dernier : une
+/// coupure au milieu se reprend à l'ouverture suivante.
+fn moderniser(dossier: &Path) -> Resultat<()> {
+    if !dossier.join("etat.json").exists() || dossier.join("partie/etat.json").exists() {
+        return Ok(());
+    }
+    fs::create_dir_all(dossier.join("partie"))?;
+    for f in ["journal", "sauvegardes", "etat.json"] {
+        if dossier.join(f).exists() && !dossier.join("partie").join(f).exists() {
+            fs::rename(dossier.join(f), dossier.join("partie").join(f))?;
+        }
+    }
+    Ok(())
 }
 
 /// Une partie de la liste d'accueil.
@@ -225,6 +281,9 @@ impl Session {
 pub struct Resume {
     pub dossier: String,
     pub titre: String,
+    /// Où en est l'histoire.
+    pub lieu: String,
+    pub image: String,
     pub detail: String,
     pub perdue: bool,
     /// Renseigné si la partie est illisible.
@@ -237,7 +296,10 @@ pub fn lister(racine: &Path) -> Resultat<Vec<Resume>> {
     let mut v = vec![];
     let Ok(dir) = fs::read_dir(racine) else { return Ok(v) };
     for d in dir.filter_map(Result::ok).map(|e| e.path()) {
-        let etat = d.join("etat.json");
+        let mut etat = d.join("partie/etat.json");
+        if !etat.exists() {
+            etat = d.join("etat.json");
+        }
         let Ok(meta) = fs::metadata(&etat) else { continue };
         let modifiee = meta.modified().ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |x| x.as_secs());
         let nom = d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -245,13 +307,15 @@ pub fn lister(racine: &Path) -> Resultat<Vec<Resume>> {
         v.push(match lire_partie(&etat) {
             Ok(p) => Resume {
                 dossier,
-                titre: p.titre.clone(),
-                detail: format!("Jour {}, {} — {}", p.jour(), p.monde.lieux[p.lieu].nom, p.groupe.iter().map(|h| h.nom.as_str()).collect::<Vec<_>>().join(", ")),
+                titre: roman::titre(&d).unwrap_or_else(|| p.titre.clone()),
+                lieu: format!("Jour {}, {}", p.jour(), p.monde.lieux[p.lieu].nom),
+                image: p.monde.lieux[p.lieu].image.clone(),
+                detail: p.groupe.iter().map(|h| h.nom.as_str()).collect::<Vec<_>>().join(", "),
                 perdue: p.perdue,
                 erreur: None,
                 modifiee,
             },
-            Err(e) => Resume { dossier, titre: nom, detail: String::new(), perdue: false, erreur: Some(e.to_string()), modifiee },
+            Err(e) => Resume { dossier, titre: nom, lieu: String::new(), image: String::new(), detail: String::new(), perdue: false, erreur: Some(e.to_string()), modifiee },
         });
     }
     v.sort_by_key(|r| std::cmp::Reverse(r.modifiee));

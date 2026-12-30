@@ -4,7 +4,7 @@
 //! d'effet chiffré et reste dans les souvenirs du monde.
 use crate::combat::{Combat, Combattant, EffetCombat};
 use crate::donjon::EtatPassage;
-use crate::monde::EtatQuete;
+use crate::monde::{EtatQuete, Habitant};
 use crate::partie::*;
 use crate::recit;
 use crate::regles::*;
@@ -141,7 +141,7 @@ pub struct Plan {
 }
 
 const EFFETS_MAX: usize = 3;
-const OBJETS_MAX: usize = 40;
+pub(crate) const OBJETS_MAX: usize = 40;
 const SOUVENIRS_MAX: usize = 300;
 /// Or qu'on peut gagner en un jour par des actions libres.
 const OR_PAR_JOUR: i32 = 60;
@@ -174,7 +174,7 @@ pub fn trouver<'a>(noms: impl Iterator<Item = (usize, &'a str)>, cible: &str) ->
     noms.iter().find(|(_, n)| *n == c).or_else(|| noms.iter().find(|(_, n)| c.len() >= 3 && (n.contains(&c) || c.contains(n.as_str())))).map(|x| x.0)
 }
 
-fn court(s: &str, n: usize) -> String {
+pub(crate) fn court(s: &str, n: usize) -> String {
     s.trim().replace(['\n', '\r'], " ").chars().take(n).collect()
 }
 
@@ -212,7 +212,7 @@ impl Partie {
         Ok(())
     }
 
-    fn retenir(&mut self, s: &str) {
+    pub(crate) fn retenir(&mut self, s: &str) {
         let s = court(s, 240);
         if !s.is_empty() && self.souvenirs.last() != Some(&s) {
             self.souvenirs.push(format!("Jour {} : {s}", self.jour()));
@@ -263,12 +263,13 @@ impl Partie {
         }
     }
 
+    /// Les habitants avec qui le groupe peut parler ; dans un donjon, seulement ceux qui l'accompagnent.
+    pub fn presents(&self) -> impl Iterator<Item = (usize, &Habitant)> {
+        self.monde.habitants_de(self.lieu).filter(|(_, h)| self.donjon.is_none() || h.suit)
+    }
+
     pub(crate) fn habitant_ici(&self, cible: &str) -> Option<usize> {
-        if self.donjon.is_some() {
-            return None;
-        }
-        trouver(self.monde.habitants_de(self.lieu).map(|(i, h)| (i, h.nom.as_str())), cible)
-            .or_else(|| trouver(self.monde.habitants_de(self.lieu).map(|(i, h)| (i, h.metier.as_str())), cible))
+        trouver(self.presents().map(|(i, h)| (i, h.nom.as_str())), cible).or_else(|| trouver(self.presents().map(|(i, h)| (i, h.metier.as_str())), cible))
     }
     fn heros_nomme(&self, cible: &str) -> Option<usize> {
         trouver(self.groupe.iter().enumerate().filter(|(_, p)| p.vivant()).map(|(i, p)| (i, p.nom.as_str())), cible)
@@ -480,7 +481,7 @@ impl Partie {
         if let Some(dd) = &mut self.donjon {
             dd.salle = dd.precedente;
         } else if let Some(o) = origine {
-            self.lieu = o;
+            self.deplacer(o);
             self.passer(60);
         }
     }
@@ -534,6 +535,7 @@ impl Partie {
     pub(crate) fn mourir_habitant(&mut self, h: usize) {
         let nom = self.monde.habitants[h].nom.clone();
         self.monde.habitants[h].mort = true;
+        self.monde.habitants[h].suit = false;
         self.informer(format!("Mort : {nom}."));
         self.retenir(&format!("Le groupe a tué {nom}, {}.", self.monde.habitants[h].metier.clone()));
         for q in self.monde.quetes.iter_mut().filter(|q| q.donneur == h && q.etat != EtatQuete::Rendue) {
@@ -551,7 +553,7 @@ impl Partie {
     }
 
     /// Un habitant se défend, aidé par la garde s'il y en a une.
-    fn combattre_habitant(&mut self, h: usize, surprise: bool) {
+    pub(crate) fn combattre_habitant(&mut self, h: usize, surprise: bool) {
         let habitant = self.monde.habitants[h].clone();
         let gardes = match self.monde.lieux[self.lieu].genre {
             GenreLieu::Ville => 2,
@@ -572,8 +574,13 @@ impl Partie {
             self.monde.habitants[h].a_terre = Some(self.jour());
             self.informer(format!("{nom} est à terre, sans connaissance."));
         }
-        self.retenir(&format!("Le groupe s'est battu contre {nom}{}.", if a_terre { " et l'a laissé à terre" } else { "" }));
-        self.scandale();
+        let suite = if a_terre { " et l'a laissé à terre" } else { "" };
+        if std::mem::take(&mut self.agresse) {
+            self.retenir(&format!("{nom} a attaqué le groupe, qui s'est défendu{suite}."));
+        } else {
+            self.retenir(&format!("Le groupe s'est battu contre {nom}{suite}."));
+            self.scandale();
+        }
     }
 
     // ------------------------------------------------------------- combat

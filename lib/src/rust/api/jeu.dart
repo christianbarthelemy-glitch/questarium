@@ -60,8 +60,64 @@ Future<String?> demandeRecit({BigInt? reprise, required int taille}) => RustLib
     .api
     .crateApiJeuDemandeRecit(reprise: reprise, taille: taille);
 
-Future<String> raconter({required String recit, required BigInt depuis}) =>
-    RustLib.instance.api.crateApiJeuRaconter(recit: recit, depuis: depuis);
+/// Range la réponse du conteur. `nouveau` : pas une autre version d'un récit déjà lu.
+Future<String> raconter({
+  required String reponse,
+  required BigInt depuis,
+  required bool nouveau,
+}) => RustLib.instance.api.crateApiJeuRaconter(
+  reponse: reponse,
+  depuis: depuis,
+  nouveau: nouveau,
+);
+
+/// Le récit seul, sans les décisions des habitants qui le suivent.
+String recitSeul({required String reponse}) =>
+    RustLib.instance.api.crateApiJeuRecitSeul(reponse: reponse);
+
+/// Fait entrer dans la partie ce que le joueur a corrigé dans les fiches.
+Future<String> relireFiches() => RustLib.instance.api.crateApiJeuRelireFiches();
+
+/// Ce qu'il faut demander pour dessiner `sujet` (JSON), ou `None` s'il n'y a rien à dessiner.
+Future<String?> demandeImage({required String sujet}) =>
+    RustLib.instance.api.crateApiJeuDemandeImage(sujet: sujet);
+
+String? nettoyerDescription({required String reponse}) =>
+    RustLib.instance.api.crateApiJeuNettoyerDescription(reponse: reponse);
+
+/// Range l'image dessinée dans la partie `dossier`, si c'est toujours celle qui est ouverte.
+Future<String> illustrer({
+  required String dossier,
+  required String sujet,
+  required String legende,
+  required List<int> octets,
+  required String extension_,
+}) => RustLib.instance.api.crateApiJeuIllustrer(
+  dossier: dossier,
+  sujet: sujet,
+  legende: legende,
+  octets: octets,
+  extension_: extension_,
+);
+
+Future<Terrain> terrain() => RustLib.instance.api.crateApiJeuTerrain();
+
+/// Fiche d'un personnage ou d'un lieu (« habitant:3 »), pour l'ouvrir depuis le jeu.
+Future<String?> ficheDe({required String cle}) =>
+    RustLib.instance.api.crateApiJeuFicheDe(cle: cle);
+
+/// Modèles de fiches de Questarium, pour un dossier de modèles encore vide.
+Future<void> poserModeles({required String dossier}) =>
+    RustLib.instance.api.crateApiJeuPoserModeles(dossier: dossier);
+
+Future<void> renommerPartie({required String dossier, required String titre}) =>
+    RustLib.instance.api.crateApiJeuRenommerPartie(
+      dossier: dossier,
+      titre: titre,
+    );
+
+/// Ferme la partie : ses fichiers peuvent être synchronisés, déplacés ou modifiés.
+void fermerPartie() => RustLib.instance.api.crateApiJeuFermerPartie();
 
 /// Trois débuts d'aventure (messages JSON pour l'IA). `options` : comme pour une nouvelle partie.
 Future<String> demandeDebuts({required String options, required String idee}) =>
@@ -79,3 +135,32 @@ Future<String> sauvegardes() => RustLib.instance.api.crateApiJeuSauvegardes();
 
 Future<String> restaurer({required int numero}) =>
     RustLib.instance.api.crateApiJeuRestaurer(numero: numero);
+
+/// Le terrain de la contrée où se trouve le groupe.
+class Terrain {
+  final int cote;
+
+  /// Quatre octets par point.
+  final Uint8List pixels;
+
+  /// Marge, dessins et rivières (JSON).
+  final String details;
+
+  const Terrain({
+    required this.cote,
+    required this.pixels,
+    required this.details,
+  });
+
+  @override
+  int get hashCode => cote.hashCode ^ pixels.hashCode ^ details.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Terrain &&
+          runtimeType == other.runtimeType &&
+          cote == other.cote &&
+          pixels == other.pixels &&
+          details == other.details;
+}

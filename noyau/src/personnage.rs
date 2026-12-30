@@ -33,6 +33,8 @@ pub struct Personnage {
     pub etat: Etat,
     pub arme: String,
     pub armure: String,
+    #[serde(default)]
+    pub portrait: String,
 }
 
 /// Ce que le joueur choisit à la création.
@@ -85,6 +87,7 @@ impl Personnage {
             etat: Etat::Debout,
             arme: a.arme.clone(),
             armure: a.armure.clone(),
+            portrait: String::new(),
         };
         p.pv = p.pv_max();
         p.energie = p.energie_max();

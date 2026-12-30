@@ -3,6 +3,9 @@
 //! telle quelle l'action choisie.
 use flutter_rust_bridge::frb;
 use questarium_noyau::ia;
+use questarium_noyau::image::{self, Sujet};
+use questarium_noyau::roman;
+use questarium_noyau::terrain;
 use questarium_noyau::libre::GenreEffet;
 use questarium_noyau::partie::{Action, Options, Partie};
 use questarium_noyau::sauvegarde::{lister, Session};
@@ -29,6 +32,7 @@ fn rendre(s: &Session) -> String {
     let debut = s.journal.len().saturating_sub(JOURNAL);
     let mut v = vue(&s.partie);
     v["journal"] = json!(s.journal[debut..]);
+    v["dossier"] = json!(s.dossier);
     v.to_string()
 }
 
@@ -100,8 +104,79 @@ pub fn demande_recit(reprise: Option<u64>, taille: u32) -> Result<Option<String>
     lire(|s| Ok(ia::demande_recit(&s.partie, &s.journal, reprise, taille as usize).map(|d| json!(d).to_string())))
 }
 
-pub fn raconter(recit: String, depuis: u64) -> Result<String, String> {
-    avec(|s| s.raconter(&ia::nettoyer_recit(&recit), depuis).map_err(texte))
+/// Range la réponse du conteur. `nouveau` : pas une autre version d'un récit déjà lu.
+pub fn raconter(reponse: String, depuis: u64, nouveau: bool) -> Result<String, String> {
+    avec(|s| s.raconter(&reponse, depuis, nouveau).map_err(texte))
+}
+
+/// Le récit seul, sans les décisions des habitants qui le suivent.
+#[frb(sync)]
+pub fn recit_seul(reponse: String) -> String {
+    ia::nettoyer_recit(questarium_noyau::pnj::separer(&reponse).0)
+}
+
+/// Fait entrer dans la partie ce que le joueur a corrigé dans les fiches.
+pub fn relire_fiches() -> Result<String, String> {
+    avec(|s| s.relire_fiches().map_err(texte))
+}
+
+/// Ce qu'il faut demander pour dessiner `sujet` (JSON), ou `None` s'il n'y a rien à dessiner.
+pub fn demande_image(sujet: String) -> Result<Option<String>, String> {
+    let sujet: Sujet = serde_json::from_str(&sujet).map_err(texte)?;
+    lire(|s| Ok(image::demande_image(&s.partie, &s.journal, sujet).map(|d| json!(d).to_string())))
+}
+
+#[frb(sync)]
+pub fn nettoyer_description(reponse: String) -> Option<String> {
+    image::nettoyer_description(&reponse)
+}
+
+/// Range l'image dessinée dans la partie `dossier`, si c'est toujours celle qui est ouverte.
+pub fn illustrer(dossier: String, sujet: String, legende: String, octets: Vec<u8>, extension: String) -> Result<String, String> {
+    let sujet: Sujet = serde_json::from_str(&sujet).map_err(texte)?;
+    avec(|s| {
+        if s.dossier != Path::new(&dossier) {
+            return Err("La partie a été fermée avant la fin du dessin.".into());
+        }
+        s.illustrer(sujet, &legende, &octets, &extension).map_err(texte)
+    })
+}
+
+/// Le terrain de la contrée où se trouve le groupe.
+pub struct Terrain {
+    pub cote: u32,
+    /// Quatre octets par point.
+    pub pixels: Vec<u8>,
+    /// Marge, dessins et rivières (JSON).
+    pub details: String,
+}
+
+pub fn terrain() -> Result<Terrain, String> {
+    let (monde, contree, graine) = lire(|s| Ok((s.partie.monde.clone(), s.partie.monde.lieux[s.partie.lieu].contree, s.partie.graine)))?;
+    let t = terrain::terrain(&monde, contree, graine);
+    Ok(Terrain { cote: t.taille as u32, details: json!(t).to_string(), pixels: t.pixels })
+}
+
+/// Fiche d'un personnage ou d'un lieu (« habitant:3 »), pour l'ouvrir depuis le jeu.
+pub fn fiche_de(cle: String) -> Result<Option<String>, String> {
+    lire(|s| Ok(s.roman.fiche(&cle).map(String::from)))
+}
+
+/// Modèles de fiches de Questarium, pour un dossier de modèles encore vide.
+pub fn poser_modeles(dossier: String) -> Result<(), String> {
+    roman::poser_modeles(Path::new(&dossier)).map_err(texte)
+}
+
+pub fn renommer_partie(dossier: String, titre: String) -> Result<(), String> {
+    // Une partie de la 0.2 devient d'abord un roman.
+    Session::ouvrir(Path::new(&dossier)).map_err(texte)?;
+    roman::renommer(Path::new(&dossier), &titre).map_err(texte)
+}
+
+/// Ferme la partie : ses fichiers peuvent être synchronisés, déplacés ou modifiés.
+#[frb(sync)]
+pub fn fermer_partie() {
+    *verrou() = None;
 }
 
 /// Trois débuts d'aventure (messages JSON pour l'IA). `options` : comme pour une nouvelle partie.

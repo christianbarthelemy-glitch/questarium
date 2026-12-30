@@ -23,6 +23,9 @@ pub struct Lieu {
     /// Jour de la dernière exploration, pour un lieu sauvage.
     #[serde(default)]
     pub explore: Option<i64>,
+    /// Image dessinée par l'IA (chemin dans le dossier de la partie).
+    #[serde(default)]
+    pub image: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -32,7 +35,7 @@ pub struct Route {
     pub heures: i64,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Habitant {
     pub nom: String,
     pub metier: String,
@@ -50,6 +53,27 @@ pub struct Habitant {
     pub a_terre: Option<i64>,
     #[serde(default)]
     pub mort: bool,
+    /// Ce que l'IA a imaginé en le jouant pour la première fois, et que le joueur peut corriger.
+    #[serde(default)]
+    pub apparence: String,
+    #[serde(default)]
+    pub voix: String,
+    #[serde(default)]
+    pub but: String,
+    /// Connu de l'IA seule, jusqu'à ce que l'habitant se confie.
+    #[serde(default)]
+    pub secret: String,
+    /// Ce qu'il retient de ses échanges avec le groupe, du plus ancien au plus récent.
+    #[serde(default)]
+    pub memoire: Vec<String>,
+    /// Il voyage avec le groupe.
+    #[serde(default)]
+    pub suit: bool,
+    /// Jour de son dernier don au groupe : un par jour.
+    #[serde(default)]
+    pub don: Option<i64>,
+    #[serde(default)]
+    pub portrait: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,6 +217,7 @@ impl Monde {
             visite: false,
             donjon: None,
             explore: None,
+            image: String::new(),
         };
         if g == GenreLieu::Donjon {
             let forme = *alea.choisir(&[Forme::Forteresse, Forme::Grotte]);
@@ -268,8 +293,7 @@ impl Monde {
                     temperament: alea.choisir(&theme.temperaments).clone(),
                     lieu: i,
                     attitude: alea.entre(-1, 1),
-                    rencontre: false,
-                    discute: None, a_terre: None, mort: false,
+                    ..Habitant::default()
                 });
             }
         }

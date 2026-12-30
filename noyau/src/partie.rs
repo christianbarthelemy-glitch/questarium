@@ -2,6 +2,7 @@
 use crate::combat::*;
 use crate::donjon::{Contenu, EtatPassage};
 use crate::hasard::Alea;
+use crate::image::Sujet;
 use crate::libre::Plan;
 use crate::monde::{But, EtatQuete, Monde, Route};
 use crate::personnage::{Etat, Fiche, Personnage};
@@ -11,7 +12,7 @@ use crate::theme::{GenreLieu, Theme};
 use crate::{Erreur, Resultat};
 use serde::{Deserialize, Serialize};
 
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 const JOUR: i64 = 24 * 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +52,8 @@ pub enum GenreEntree {
     Info,
     /// Texte de l'IA, qui raconte les entrées précédentes.
     Conte,
+    /// Image dessinée par l'IA ; le texte est sa légende.
+    Image,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -64,6 +67,12 @@ pub struct Entree {
     /// Pour un conte : première entrée racontée.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub depuis: Option<u64>,
+    /// Lieu où cela se passe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lieu: Option<usize>,
+    /// Pour une image : son chemin dans le dossier de la partie.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -120,6 +129,9 @@ pub struct Partie {
     /// Habitant contre qui le groupe se bat.
     #[serde(default)]
     pub combat_habitant: Option<usize>,
+    /// C'est lui qui a attaqué : personne n'en voudra au groupe.
+    #[serde(default)]
+    pub agresse: bool,
     /// Dernière entrée du journal racontée par l'IA.
     #[serde(default)]
     pub racontee: u64,
@@ -279,6 +291,7 @@ impl Partie {
             avantage: false,
             or_libre: (0, 0),
             combat_habitant: None,
+            agresse: false,
             racontee: 0,
             groupe,
             monde,
@@ -313,8 +326,11 @@ impl Partie {
     // ------------------------------------------------------------- journal
 
     pub(crate) fn noter(&mut self, genre: GenreEntree, texte: String, tirage: Option<Tirage>) {
+        self.ajouter(Entree { n: 0, minutes: 0, genre, texte, tirage, depuis: None, lieu: None, image: None });
+    }
+    fn ajouter(&mut self, e: Entree) {
         self.derniere += 1;
-        self.nouvelles.push(Entree { n: self.derniere, minutes: self.minutes, genre, texte, tirage, depuis: None });
+        self.nouvelles.push(Entree { n: self.derniere, minutes: self.minutes, lieu: Some(self.lieu), ..e });
     }
     pub(crate) fn dire(&mut self, t: impl Into<String>) {
         self.noter(GenreEntree::Recit, t.into(), None);
@@ -661,9 +677,19 @@ impl Partie {
 
     /// Ajoute le texte de l'IA au journal. Un même `depuis` remplace le récit précédent.
     pub fn raconter(&mut self, texte: &str, depuis: u64) {
-        self.derniere += 1;
-        self.nouvelles.push(Entree { n: self.derniere, minutes: self.minutes, genre: GenreEntree::Conte, texte: texte.trim().into(), tirage: None, depuis: Some(depuis) });
+        self.ajouter(Entree { n: 0, minutes: 0, genre: GenreEntree::Conte, texte: texte.trim().into(), tirage: None, depuis: Some(depuis), lieu: None, image: None });
         self.racontee = self.derniere;
+    }
+
+    /// Range une image dessinée par l'IA à sa place : portrait, vue d'un lieu, ou scène du récit.
+    pub fn illustrer(&mut self, sujet: Sujet, legende: &str, chemin: &str) {
+        match sujet {
+            Sujet::Heros { numero } if numero < self.groupe.len() => self.groupe[numero].portrait = chemin.into(),
+            Sujet::Habitant { numero } if numero < self.monde.habitants.len() => self.monde.habitants[numero].portrait = chemin.into(),
+            Sujet::Lieu { numero } if numero < self.monde.lieux.len() => self.monde.lieux[numero].image = chemin.into(),
+            Sujet::Scene => self.ajouter(Entree { n: 0, minutes: 0, genre: GenreEntree::Image, texte: legende.trim().into(), tirage: None, depuis: None, lieu: None, image: Some(chemin.into()) }),
+            _ => {}
+        }
     }
 
     /// `action` fait partie des choix offerts : elle est permise.
@@ -799,7 +825,7 @@ impl Partie {
                 if let Some(dd) = &mut self.donjon {
                     dd.salle = dd.precedente;
                 } else if let Some(o) = m.origine {
-                    self.lieu = o;
+                    self.deplacer(o);
                     self.passer(60);
                 }
             }
@@ -845,11 +871,17 @@ impl Partie {
         infos.into_iter().for_each(|i| self.informer(i));
     }
 
+    /// Le groupe change de lieu, avec ceux qui l'accompagnent.
+    pub(crate) fn deplacer(&mut self, vers: usize) {
+        self.lieu = vers;
+        self.monde.habitants.iter_mut().filter(|h| h.suit && !h.mort).for_each(|h| h.lieu = vers);
+    }
+
     pub(crate) fn voyager(&mut self, vers: usize, heures: i64) {
         let origine = self.lieu;
         let t = self.theme();
         self.passer(heures * 60);
-        self.lieu = vers;
+        self.deplacer(vers);
         let premiere = !self.monde.lieux[vers].visite;
         self.monde.lieux[vers].connu = true;
         self.monde.lieux[vers].visite = true;
@@ -1228,7 +1260,7 @@ impl Partie {
             .filter(|&i| self.monde.lieux[i].contree == c && self.monde.lieux[i].genre == GenreLieu::Village)
             .min_by_key(|&i| (self.monde.lieux[i].x - x).pow(2) + (self.monde.lieux[i].y - y).pow(2))
             .unwrap();
-        self.lieu = refuge;
+        self.deplacer(refuge);
         self.monde.lieux[refuge].connu = true;
         self.monde.lieux[refuge].visite = true;
         let perte = self.or / 2;

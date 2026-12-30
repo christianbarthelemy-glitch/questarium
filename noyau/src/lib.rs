@@ -1,15 +1,19 @@
-//! Cœur de Questarium. Le programme décide, l'IA raconte.
+//! Cœur de Questarium. Le programme décide, l'IA raconte et fait vivre les habitants.
 pub mod combat;
 pub mod donjon;
 pub mod hasard;
 pub mod ia;
+pub mod image;
 pub mod libre;
 pub mod monde;
 pub mod partie;
 pub mod personnage;
+pub mod pnj;
 pub mod recit;
 pub mod regles;
+pub mod roman;
 pub mod sauvegarde;
+pub mod terrain;
 pub mod theme;
 pub mod vue;
 
@@ -22,5 +26,7 @@ pub enum Erreur {
     Json(#[from] serde_json::Error),
     #[error("Accès au fichier impossible : {0}")]
     Fichier(#[from] std::io::Error),
+    #[error("Roman de la partie : {0}")]
+    Roman(#[from] atelier_noyau::Erreur),
 }
 pub type Resultat<T> = Result<T, Erreur>;

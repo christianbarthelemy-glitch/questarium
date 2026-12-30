@@ -256,7 +256,7 @@ fn enregistrer_reprendre_revenir() {
     // Même titre : un autre dossier. Fichier abîmé : signalé, pas fatal.
     let s2 = Session::creer(tmp.path(), Partie::nouvelle(options(Difficulte::Facile, 1, false, 1), 0).unwrap()).unwrap();
     assert_ne!(s2.dossier, r.dossier);
-    std::fs::write(s2.dossier.join("etat.json"), "{").unwrap();
+    std::fs::write(s2.dossier.join("partie/etat.json"), "{").unwrap();
     let l = lister(tmp.path()).unwrap();
     assert_eq!(l.len(), 2);
     assert_eq!(l.iter().filter(|x| x.erreur.is_some()).count(), 1);
@@ -380,7 +380,7 @@ fn recits_demandes() {
     let mut s = Session::creer(tmp.path(), Partie::nouvelle(options(Difficulte::Normal, 3, true, 5), 0).unwrap()).unwrap();
     let d = ia::demande_recit(&s.partie, &s.journal, None, 9000).unwrap();
     assert_eq!(d.depuis, 1);
-    s.raconter("Il était une fois le premier récit.", d.depuis).unwrap();
+    s.raconter("Il était une fois le premier récit.", d.depuis, true).unwrap();
     assert!(ia::demande_recit(&s.partie, &s.journal, None, 9000).is_none());
     s.agir(ia::action_de_repli(&s.partie, "Je chante à tue-tête")).unwrap();
     let d = ia::demande_recit(&s.partie, &s.journal, None, 9000).unwrap();
@@ -390,7 +390,7 @@ fn recits_demandes() {
     for l in s.partie.monde.lieux.iter().filter(|l| !l.connu) {
         assert!(!texte.contains(&l.nom), "lieu secret : {}", l.nom);
     }
-    s.raconter("Une chanson horrible.", d.depuis).unwrap();
+    s.raconter("Une chanson horrible.", d.depuis, false).unwrap();
     // Raconter autrement : mêmes faits, version précédente fournie.
     let r = ia::demande_recit(&s.partie, &s.journal, Some(d.depuis), 9000).unwrap();
     assert_eq!(r.depuis, d.depuis);

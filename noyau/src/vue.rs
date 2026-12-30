@@ -23,13 +23,14 @@ pub fn vue(p: &Partie) -> Value {
         "monnaie": t.monnaie,
         "remedes": p.remedes,
         "nom_remede": t.remede,
-        "lieu": { "nom": l.nom, "sorte": l.sorte, "description": l.description, "contree": p.monde.contrees[l.contree] },
+        "lieu": { "nom": l.nom, "sorte": l.sorte, "description": l.description, "contree": p.monde.contrees[l.contree], "numero": p.lieu, "image": l.image },
         "groupe": groupe(p),
         "carte": carte(p),
         "donjon": donjon(p),
         "combat": combat(p),
         "quetes": quetes(p),
-        "habitants": p.monde.habitants_de(p.lieu).map(|(_, h)| json!({
+        "habitants": p.presents().map(|(i, h)| json!({
+            "numero": i, "portrait": h.portrait, "apparence": h.apparence, "suit": h.suit, "but": h.but,
             "nom": h.nom, "metier": h.metier, "temperament": h.temperament, "attitude": if h.a_terre == Some(p.jour()) { "sans connaissance" } else { recit::attitude(h.attitude) }
         })).collect::<Vec<_>>(),
         "choix": p.choix(),
@@ -45,8 +46,10 @@ fn groupe(p: &Partie) -> Vec<Value> {
     let t = p.theme();
     p.groupe
         .iter()
-        .map(|h| {
+        .enumerate()
+        .map(|(i, h)| {
             json!({
+                "numero": i, "portrait": h.portrait,
                 "nom": h.nom, "archetype": h.archetype, "description": h.description, "etat": h.etat,
                 "pv": h.pv, "pv_max": h.pv_max(), "energie": h.energie, "energie_max": h.energie_max(),
                 "arme": t.arme(&h.arme).map(|a| format!("{} (dé {})", a.nom, a.de)),
@@ -88,7 +91,7 @@ fn carte(p: &Partie) -> Value {
             json!({ "ax": a.x, "ay": a.y, "bx": bx, "by": by, "sure": sure })
         })
         .collect();
-    json!({ "contree": p.monde.contrees[contree], "lieux": lieux, "routes": routes })
+    json!({ "cle": format!("{}-{contree}", p.graine), "contree": p.monde.contrees[contree], "lieux": lieux, "routes": routes })
 }
 
 fn donjon(p: &Partie) -> Value {

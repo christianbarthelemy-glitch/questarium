@@ -40,6 +40,20 @@ pub struct Combattant {
     /// A quitté le combat (adversaire en fuite).
     #[serde(default)]
     pub parti: bool,
+    /// Ce que l'IA lui fait faire (adversaires) ; sans ordre, le programme choisit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ordre: Option<Ordre>,
+}
+
+/// Décision d'un adversaire joué par l'IA. Les dés restent au programme.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Ordre {
+    /// S'en prendre à ce héros, tour après tour.
+    Viser { cible: usize },
+    Proteger,
+    Aider { cible: usize },
+    Fuir,
 }
 
 impl Combattant {
@@ -82,6 +96,7 @@ impl Combattant {
             protege: false,
             aide: false,
             parti: false,
+            ordre: None,
         }
     }
 
@@ -131,6 +146,7 @@ impl Combattant {
             protege: false,
             aide: false,
             parti: false,
+            ordre: None,
         }
     }
 }
@@ -495,15 +511,16 @@ impl Combat {
         }
         while self.fin.is_none() && self.combattants[self.actif()].heros.is_none() {
             let i = self.actif();
-            if self.veut_deserter(i) && alea.pourcent(35) {
+            let ordre = self.combattants[i].ordre;
+            if self.veut_deserter(i) && alea.pourcent(if ordre == Some(Ordre::Fuir) { 80 } else { 35 }) {
                 self.combattants[i].parti = true;
                 ev.push(Evenement::Deserte { par: i });
                 self.verifier_fin();
                 self.suivant(&mut ev);
                 continue;
             }
-            let cible = self.cible_adversaire(alea);
-            ev.extend(self.agir(Geste::Attaquer { cible }, "", alea).expect("un adversaire actif peut attaquer"));
+            let geste = self.geste_adversaire(i, alea);
+            ev.extend(self.agir(geste, "", alea).expect("un adversaire actif peut attaquer"));
         }
         ev
     }
@@ -512,6 +529,31 @@ impl Combat {
     fn veut_deserter(&self, i: usize) -> bool {
         let c = &self.combattants[i];
         c.parle && !c.chef && c.pv * 3 <= c.pv_max && self.camp(false).count() < self.camp(true).count()
+    }
+
+    /// L'ordre de l'IA s'il a encore un sens, sinon une attaque choisie par le programme.
+    fn geste_adversaire(&mut self, i: usize, alea: &mut Alea) -> Geste {
+        match self.combattants[i].ordre {
+            // Trois fois sur quatre : même un ennemi rusé ne fait pas toujours ce qu'il veut.
+            Some(Ordre::Viser { cible }) if self.combattants[cible].actif() => {
+                if alea.pourcent(75) {
+                    return Geste::Attaquer { cible };
+                }
+            }
+            // Se protéger ou aider ne vaut qu'une fois : le combat doit avancer.
+            Some(Ordre::Proteger) => {
+                self.combattants[i].ordre = None;
+                return Geste::Proteger;
+            }
+            Some(Ordre::Aider { cible }) => {
+                self.combattants[i].ordre = None;
+                if cible != i && self.combattants[cible].actif() {
+                    return Geste::Aider { cible };
+                }
+            }
+            _ => {}
+        }
+        Geste::Attaquer { cible: self.cible_adversaire(alea) }
     }
 
     fn cible_adversaire(&self, alea: &mut Alea) -> usize {
