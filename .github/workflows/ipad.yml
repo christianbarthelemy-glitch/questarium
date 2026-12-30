@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ipad-${{ github.ref }}
+  group: ipad-${{ github.ref }}-${{ inputs.mac || 'macos-26-intel' }}
   cancel-in-progress: true
 
 env:
