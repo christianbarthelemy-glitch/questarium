@@ -129,7 +129,7 @@ void main() {
       final octets = await image.toByteData(format: ImageByteFormat.png);
       await File('$dossier/$nom-$sens.png').writeAsBytes(octets!.buffer.asUint8List());
     }
-    await liaison.setSurfaceSize(null);
+    await liaison.setSurfaceSize(const Size(744, 1133));
     await t.pump(const Duration(milliseconds: 300));
   }
 
@@ -189,6 +189,8 @@ void main() {
     expect(Platform.isIOS || Platform.environment['QUESTARIUM_DOSSIER'] != null, isTrue, reason: 'le test ne doit pas toucher aux vraies parties');
     final claude = FauxClaude();
     await claude.ouvrir();
+    // La taille d'un iPad mini, pour trouver ici ce qui n'y tiendrait pas.
+    if (!Platform.isIOS) await liaison.setSurfaceSize(const Size(744, 1133));
     await app.main();
     await Reglages.instance.modifier((r) => r.iaSource = 'en_ligne');
     await t.pump(const Duration(seconds: 1));
@@ -345,6 +347,10 @@ void main() {
     await t.tap(find.byTooltip('Univers : fiches des personnages, lieux et quêtes'));
     await t.pumpAndSettle();
     await capturer(t, 'univers');
+    // Toutes les fiches ne tiennent pas à l'écran d'un iPad : ne garder que les personnages.
+    await t.ensureVisible(find.text('Personnages'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Personnages'));
     await jusqua(t, () => find.text(heros).evaluate().isNotEmpty);
     await t.ensureVisible(find.text(heros).last);
     await t.pumpAndSettle();
