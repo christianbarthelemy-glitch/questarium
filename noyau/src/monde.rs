@@ -2,6 +2,7 @@
 use crate::donjon::{Donjon, Forme};
 use crate::hasard::Alea;
 use crate::personnage::Genre;
+use crate::race::{Dons, Race, tirer_race};
 use crate::regles::{Carac, Competence, chance};
 use crate::theme::{GenreLieu, Theme, TypeLieu};
 use serde::{Deserialize, Serialize};
@@ -87,6 +88,28 @@ pub struct Habitant {
     /// Écart voulu par le joueur, dans la fiche, avec la vie que donne la constitution.
     #[serde(default)]
     pub vie_bonus: i32,
+    /// Identifiant dans les races de l'aventure.
+    #[serde(default)]
+    pub race: String,
+    #[serde(default)]
+    pub dons: Dons,
+    /// Où il vit, s'il a suivi le groupe ailleurs.
+    #[serde(default)]
+    pub foyer: Option<usize>,
+    /// Jour où il est parti vaquer à ses affaires : on ne peut pas le voir ce jour-là.
+    #[serde(default)]
+    pub absent: Option<i64>,
+    /// Sa place dans le groupe, s'il est devenu un personnage du joueur.
+    #[serde(default)]
+    pub recrute: Option<usize>,
+    /// Jour où il a refusé de rejoindre le groupe.
+    #[serde(default)]
+    pub refus: Option<i64>,
+}
+
+/// Toujours le même nombre pour un même texte.
+fn graine(s: &str) -> u64 {
+    s.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, o| (h ^ u64::from(o)).wrapping_mul(0x0100_0000_01b3))
 }
 
 impl Habitant {
@@ -101,10 +124,10 @@ impl Habitant {
         3 + 2 * self.carac(Carac::Constitution)
     }
     pub fn pv_max(&self) -> i32 {
-        (self.vie_de_base() + self.vie_bonus).max(1)
+        (self.vie_de_base() + self.dons.vie + self.vie_bonus).max(1)
     }
     pub fn regler_pv_max(&mut self, pv_max: i32) {
-        self.vie_bonus = pv_max.clamp(1, 200) - self.vie_de_base();
+        self.vie_bonus = pv_max.clamp(1, 200) - self.vie_de_base() - self.dons.vie;
     }
     pub fn attaque(&self) -> i32 {
         [Competence::CombatRapproche, Competence::CombatDistance].map(|c| chance(self.carac(c.carac()), self.niveau(c), 0)).into_iter().max().unwrap()
@@ -129,8 +152,7 @@ impl Habitant {
         let metier = theme.accorder(&self.metier, Genre::Masculin);
         self.metier = theme.accorder(&self.metier, self.genre);
         self.temperament = theme.accorder(&self.temperament, self.genre);
-        let graine = format!("{}/{metier}", self.nom).bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, o| (h ^ u64::from(o)).wrapping_mul(0x0100_0000_01b3));
-        let mut alea = Alea::new(graine);
+        let mut alea = Alea::new(graine(&format!("{}/{metier}", self.nom)));
         let vides = vec![];
         let talents = theme.talents.get(&metier).unwrap_or(&vides);
         self.caracs = Carac::TOUTES.into_iter().map(|c| (c, alea.entre(4, 6))).collect();
@@ -199,7 +221,7 @@ impl Monde {
     }
 
     pub fn habitants_de(&self, lieu: usize) -> impl Iterator<Item = (usize, &Habitant)> {
-        self.habitants.iter().enumerate().filter(move |(_, h)| h.lieu == lieu && !h.mort)
+        self.habitants.iter().enumerate().filter(move |(_, h)| h.lieu == lieu && !h.mort && h.recrute.is_none())
     }
 
     /// Le passage de frontière d'une contrée mène-t-il déjà quelque part ?
@@ -208,7 +230,7 @@ impl Monde {
     }
 
     /// Crée une contrée de huit à douze lieux et renvoie son lieu d'arrivée (un village).
-    pub fn ajouter_contree(&mut self, theme: &Theme, alea: &mut Alea) -> usize {
+    pub fn ajouter_contree(&mut self, theme: &Theme, races: &[Race], alea: &mut Alea) -> usize {
         let contree = self.contrees.len();
         let nom = self.nom_neuf(&theme.contrees, |m, n| m.contrees.iter().any(|c| c == n), alea);
         self.contrees.push(nom);
@@ -228,7 +250,7 @@ impl Monde {
             self.ajouter_lieu(theme, contree, *g, x, y, alea);
         }
         self.relier(premier, alea);
-        self.peupler(theme, premier, alea);
+        self.peupler(theme, races, premier, alea);
         self.proposer_quetes(theme, premier, alea);
         // Au départ, on connaît le village, ce qui y touche et la ville.
         self.lieux[premier].connu = true;
@@ -342,7 +364,7 @@ impl Monde {
         self.routes.extend(routes);
     }
 
-    fn peupler(&mut self, theme: &Theme, premier: usize, alea: &mut Alea) {
+    fn peupler(&mut self, theme: &Theme, races: &[Race], premier: usize, alea: &mut Alea) {
         for i in premier..self.lieux.len() {
             let n = match self.lieux[i].genre {
                 GenreLieu::Ville => 4,
@@ -361,9 +383,30 @@ impl Monde {
                     attitude: alea.entre(-1, 1),
                     ..Habitant::default()
                 });
-                self.habitants.last_mut().unwrap().doter(theme);
+                self.donner_race(theme, races);
             }
         }
+    }
+
+    /// La race du dernier habitant, avec un prénom de son peuple si elle en a. Rien n'est tiré
+    /// au hasard de la partie : un monde garde les mêmes lieux et les mêmes quêtes.
+    fn donner_race(&mut self, theme: &Theme, races: &[Race]) {
+        let mut h = self.habitants.pop().unwrap();
+        let g = graine(&format!("{}/{}/{}", h.nom, h.metier, h.lieu)) >> 16;
+        if let Some(r) = tirer_race(races, g) {
+            h.genre = theme.genre_du_prenom(&h.nom);
+            let noms = if h.genre == Genre::Feminin { &r.prenoms_feminins } else { &r.prenoms };
+            let libres: Vec<&String> = noms.iter().filter(|n| self.habitants.iter().all(|x| x.nom != **n)).collect();
+            if !libres.is_empty() {
+                h.nom = libres[(g >> 8) as usize % libres.len()].clone();
+            }
+            h.doter(theme);
+            r.marquer(&mut h.caracs, &mut h.competences);
+            h.race = r.id.clone();
+            h.dons = r.dons;
+        }
+        h.doter(theme);
+        self.habitants.push(h);
     }
 
     /// Une quête par donjon, dont une au village d'arrivée.
@@ -408,7 +451,7 @@ mod tests {
             let mut m = Monde::default();
             let mut a = Alea::new(g);
             for c in 0..3 {
-                let depart = m.ajouter_contree(&t, &mut a);
+                let depart = m.ajouter_contree(&t, &t.races, &mut a);
                 let n = m.lieux.len() - depart;
                 assert!((8..=12).contains(&n));
                 let mut vus = vec![depart];

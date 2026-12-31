@@ -51,7 +51,12 @@ pub fn preparer() {
 /// Thèmes disponibles, avec leurs archétypes (JSON).
 #[frb(sync)]
 pub fn themes() -> String {
-    json!(Theme::integres()).to_string()
+    let l = Theme::integres().into_iter().map(|t| {
+        let mut v = json!(t);
+        v["races"] = json!(questarium_noyau::vue::decrire_races(&t.races, &t));
+        v
+    });
+    json!(l.collect::<Vec<_>>()).to_string()
 }
 
 pub fn parties(racine: String) -> Result<String, String> {

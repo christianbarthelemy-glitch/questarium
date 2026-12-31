@@ -10,6 +10,7 @@ pub mod partie;
 pub mod personnage;
 pub mod pnj;
 pub mod recit;
+pub mod race;
 pub mod regles;
 pub mod roman;
 pub mod sauvegarde;

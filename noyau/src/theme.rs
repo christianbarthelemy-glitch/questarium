@@ -1,6 +1,7 @@
 //! Un thème est un fichier JSON : noms des compétences, équipement, adversaires et lieux.
 //! Les valeurs sont bornées à la lecture : un thème écrit par une IA ne peut pas casser les règles.
 use crate::personnage::Genre;
+use crate::race::Race;
 use crate::regles::{Carac, Competence};
 use crate::{Erreur, Resultat};
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,9 @@ pub struct Theme {
     /// Compétences que donne chaque métier, la principale d'abord.
     #[serde(default)]
     pub talents: BTreeMap<String, Vec<Competence>>,
+    /// Les peuples de cet univers, le plus courant d'abord.
+    #[serde(default)]
+    pub races: Vec<Race>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -140,9 +144,9 @@ impl Theme {
         if genre == Genre::Feminin { self.feminins.get(masculin).cloned().unwrap_or_else(|| mot.into()) } else { masculin.into() }
     }
     pub fn genre_du_prenom(&self, nom: &str) -> Genre {
-        if self.prenoms_feminins.iter().any(|p| nom.starts_with(p.as_str())) {
+        if self.prenoms_feminins.iter().chain(self.races.iter().flat_map(|r| &r.prenoms_feminins)).any(|p| nom.starts_with(p.as_str())) {
             Genre::Feminin
-        } else if self.prenoms.iter().any(|p| nom.starts_with(p.as_str())) {
+        } else if self.prenoms.iter().chain(self.races.iter().flat_map(|r| &r.prenoms)).any(|p| nom.starts_with(p.as_str())) {
             Genre::Masculin
         } else {
             Genre::NonPrecise
@@ -174,6 +178,7 @@ impl Theme {
             a.initiative = a.initiative.clamp(1, 10);
         }
         self.prix_remede = self.prix_remede.clamp(1, 1000);
+        self.races.iter_mut().for_each(Race::borner);
         for a in &mut self.archetypes {
             a.caracs.values_mut().for_each(|v| *v = (*v).clamp(1, 10));
             a.competences.values_mut().for_each(|v| *v = (*v).min(3));

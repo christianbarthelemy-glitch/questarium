@@ -352,8 +352,8 @@ mod tests {
         for g in 0..25 {
             let mut m = Monde::default();
             let mut a = Alea::new(g);
-            m.ajouter_contree(&t, &mut a);
-            m.ajouter_contree(&t, &mut a);
+            m.ajouter_contree(&t, &t.races, &mut a);
+            m.ajouter_contree(&t, &t.races, &mut a);
             for contree in 0..2 {
                 let c = Champ::nouveau(&m, contree, g);
                 for l in m.lieux.iter().filter(|l| l.contree == contree) {
@@ -362,7 +362,7 @@ mod tests {
             }
         }
         let mut m = Monde::default();
-        m.ajouter_contree(&t, &mut Alea::new(4));
+        m.ajouter_contree(&t, &t.races, &mut Alea::new(4));
         let (a, b) = (terrain(&m, 0, 4), terrain(&m, 0, 4));
         assert_eq!(a.pixels, b.pixels);
         assert_eq!(a.pixels.len(), TAILLE * TAILLE * 4);

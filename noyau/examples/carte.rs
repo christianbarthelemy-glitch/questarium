@@ -4,7 +4,7 @@ use std::io::Write;
 fn main() {
     let g: u64 = std::env::args().nth(1).and_then(|x| x.parse().ok()).unwrap_or(1);
     let mut m = Monde::default();
-    m.ajouter_contree(&Theme::trouver("medieval-fantastique").unwrap(), &mut Alea::new(g));
+    m.ajouter_contree(&Theme::trouver("medieval-fantastique").unwrap(), &[], &mut Alea::new(g));
     let debut = std::time::Instant::now();
     let t = terrain(&m, 0, g);
     eprintln!("{} dessins, {} rivières, {:?}", t.signes.len(), t.rivieres.len(), debut.elapsed());

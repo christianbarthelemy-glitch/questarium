@@ -76,12 +76,12 @@ impl Combattant {
             heros: Some(i),
             pv: p.pv,
             pv_max: p.pv_max(),
-            initiative: p.carac(Carac::Agilite),
+            initiative: p.carac(Carac::Agilite) + p.dons.initiative,
             attaque: p.chance_brute(competence) + m,
             defense: p.defense(),
             de: arme.map_or(4, |a| a.de),
             bonus: p.carac(if distance { Carac::Agilite } else { Carac::Force }) / 3,
-            armure: theme.armure(&p.armure).map_or(0, |a| a.protection),
+            armure: theme.armure(&p.armure).map_or(0, |a| a.protection) + p.dons.protection,
             competence: Some(competence),
             pouvoir: p.chance_brute(Competence::Pouvoir) + m,
             energie: p.energie,
@@ -104,6 +104,8 @@ impl Combattant {
     pub fn habitant(h: &crate::monde::Habitant) -> Combattant {
         let mut c = Combattant::garde(&h.nom, h.pv_max(), h.attaque());
         c.defense = h.defense();
+        c.armure = h.dons.protection;
+        c.initiative += h.dons.initiative;
         c
     }
 

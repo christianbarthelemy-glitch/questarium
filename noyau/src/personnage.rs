@@ -1,4 +1,6 @@
 //! Les personnages du groupe : création, points de vie, progression.
+use crate::monde::Habitant;
+use crate::race::{Dons, Race, trouver_race};
 use crate::regles::*;
 use crate::theme::Theme;
 use crate::{Erreur, Resultat};
@@ -62,6 +64,8 @@ pub enum Etat {
     Debout,
     HorsDeCombat,
     Mort,
+    /// A quitté le groupe.
+    Parti,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -87,10 +91,21 @@ pub struct Personnage {
     /// Écart voulu par le joueur, dans la fiche, avec la vie que donne la constitution.
     #[serde(default)]
     pub vie_bonus: i32,
+    /// Identifiant dans les races de l'aventure ; vide si elle n'est pas précisée.
+    #[serde(default)]
+    pub race: String,
+    #[serde(default)]
+    pub dons: Dons,
+    /// Recruté dans le monde : la place de cet habitant.
+    #[serde(default)]
+    pub habitant: Option<usize>,
+    /// Mort, et quelqu'un a déjà pris sa place.
+    #[serde(default)]
+    pub remplace: bool,
 }
 
 /// Ce que le joueur choisit à la création.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Fiche {
     pub nom: String,
     pub archetype: String,
@@ -98,6 +113,12 @@ pub struct Fiche {
     pub genre: Genre,
     #[serde(default)]
     pub description: String,
+    /// Identifiant ou nom d'une race ; un nom inconnu crée une nouvelle race.
+    #[serde(default)]
+    pub race: String,
+    /// Pour une race inventée : à quoi elle ressemble, comment elle vit.
+    #[serde(default)]
+    pub race_description: String,
     /// Absents : ceux de l'archétype.
     #[serde(default)]
     pub caracs: Option<BTreeMap<Carac, i32>>,
@@ -107,6 +128,11 @@ pub struct Fiche {
 
 impl Personnage {
     pub fn creer(theme: &Theme, f: &Fiche) -> Resultat<Personnage> {
+        Self::creer_parmi(theme, &theme.races, f)
+    }
+
+    /// Avec les races propres à une aventure.
+    pub fn creer_parmi(theme: &Theme, races: &[Race], f: &Fiche) -> Resultat<Personnage> {
         let nom = f.nom.trim();
         if nom.is_empty() || nom.chars().count() > 40 {
             return Err(Erreur::Regle("Chaque personnage a besoin d'un nom, de 40 lettres au plus.".into()));
@@ -144,10 +170,59 @@ impl Personnage {
             portrait: String::new(),
             genre: f.genre,
             vie_bonus: 0,
+            race: String::new(),
+            dons: Dons::default(),
+            habitant: None,
+            remplace: false,
         };
+        if let Some(r) = trouver_race(races, &f.race) {
+            r.marquer(&mut p.caracs, &mut p.competences);
+            p.race = r.id.clone();
+            p.dons = r.dons;
+        }
         p.pv = p.pv_max();
         p.energie = p.energie_max();
         Ok(p)
+    }
+
+    /// Un habitant devient un personnage du groupe, tel qu'il est, équipé selon son métier.
+    pub fn recruter(theme: &Theme, numero: usize, h: &Habitant) -> Personnage {
+        let mut competences = h.competences.clone();
+        competences.retain(|_, n| *n > 0);
+        let tir = h.niveau(Competence::CombatDistance) > h.niveau(Competence::CombatRapproche);
+        let combat = if tir { Competence::CombatDistance } else { Competence::CombatRapproche };
+        // Prendre la route s'apprend vite : chacun sait au moins tenir une arme.
+        competences.entry(combat).or_insert(1);
+        let aguerri = h.niveau(combat) >= 2;
+        let arme = theme.armes.iter().filter(|a| a.distance == tir && a.prix <= if aguerri { 45 } else { 15 }).max_by_key(|a| (a.de, -a.prix)).or(theme.armes.first());
+        let armure = theme.armures.iter().filter(|a| a.prix <= if aguerri { 40 } else { 10 }).max_by_key(|a| a.protection).or(theme.armures.first());
+        let mut metier: Vec<char> = h.metier.chars().collect();
+        if let Some(c) = metier.first_mut() {
+            *c = c.to_uppercase().next().unwrap_or(*c);
+        }
+        let mut p = Personnage {
+            nom: h.nom.clone(),
+            archetype: metier.into_iter().collect(),
+            description: h.apparence.clone(),
+            caracs: Carac::TOUTES.into_iter().map(|c| (c, h.carac(c))).collect(),
+            competences,
+            marques: BTreeMap::new(),
+            pv: 0,
+            energie: 0,
+            etat: Etat::Debout,
+            arme: arme.map_or(String::new(), |a| a.id.clone()),
+            armure: armure.map_or(String::new(), |a| a.id.clone()),
+            portrait: h.portrait.clone(),
+            genre: h.genre,
+            vie_bonus: h.vie_bonus.max(0),
+            race: h.race.clone(),
+            dons: h.dons,
+            habitant: Some(numero),
+            remplace: false,
+        };
+        p.pv = p.pv_max();
+        p.energie = p.energie_max();
+        p
     }
 
     pub fn carac(&self, c: Carac) -> i32 {
@@ -157,24 +232,24 @@ impl Personnage {
         self.competences.get(&c).copied().unwrap_or(0)
     }
     pub fn pv_max(&self) -> i32 {
-        (vie_de_base(self.carac(Carac::Constitution)) + self.vie_bonus).max(1)
+        (vie_de_base(self.carac(Carac::Constitution)) + self.dons.vie + self.vie_bonus).max(1)
     }
     pub fn regler_pv_max(&mut self, pv_max: i32) {
-        self.vie_bonus = pv_max.clamp(1, 200) - vie_de_base(self.carac(Carac::Constitution));
+        self.vie_bonus = pv_max.clamp(1, 200) - vie_de_base(self.carac(Carac::Constitution)) - self.dons.vie;
         self.pv = self.pv.min(self.pv_max());
     }
     /// Nombre d'utilisations du pouvoir entre deux nuits de repos. Il faut l'avoir appris.
     pub fn energie_max(&self) -> i32 {
         match self.niveau(Competence::Pouvoir) {
             0 => 0,
-            n => 2 + i32::from(n),
+            n => (2 + i32::from(n) + self.dons.energie).max(1),
         }
     }
     pub fn debout(&self) -> bool {
         self.etat == Etat::Debout
     }
     pub fn vivant(&self) -> bool {
-        self.etat != Etat::Mort
+        matches!(self.etat, Etat::Debout | Etat::HorsDeCombat)
     }
     pub fn chance(&self, c: Competence, modificateur: i32) -> i32 {
         chance(self.carac(c.carac()), self.niveau(c), modificateur)

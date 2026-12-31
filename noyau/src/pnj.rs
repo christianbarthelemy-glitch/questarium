@@ -26,6 +26,8 @@ pub struct Decision {
     pub voix: String,
     pub but: String,
     pub secret: String,
+    /// Ce qu'il vient d'apprendre au groupe.
+    pub information: String,
 }
 
 /// La fin de la consigne du conteur : comment déclarer ce que font les personnages qu'il joue.
@@ -40,6 +42,7 @@ Le programme lance les dés : ne dis pas dans le récit si leurs prochains coups
             exemple(&c.combattants[a].nom, "attaquer", &c.combattants[h].nom, "")
         );
     }
+    let accompagner = if p.invitation { "- accompagner : invité par le groupe, il accepte de partir avec lui\n" } else { "" };
     let mut presents = p.presents().filter(|(_, h)| h.a_terre != Some(p.jour()));
     let Some((_, premier)) = presents.next() else { return " Écris seulement le récit.".into() };
     let mut s = format!(
@@ -50,11 +53,12 @@ decision : une seule, celle que montre ton récit, parmi :\n\
 - confier : il apprend au groupe quelque chose d'utile (une affaire, un lieu)\n\
 - avouer : il révèle son secret\n\
 - donner : cible = l'objet, « argent » ou « remede »\n\
-- partir : il quitte les lieux ; cible = le lieu où il va\n\
-- accompagner : il part avec le groupe ; quitter : il cesse de l'accompagner\n\
-- attaquer : hostile, il se jette sur le groupe\n\
-souvenir : ce qu'il retiendra de ce moment, en une phrase courte. Au plus trois habitants. Le récit ne doit pas montrer un don, un départ ou une attaque que tu n'écris pas là.",
-        exemple(&premier.nom, "rien", "", ",\"souvenir\":\"Le groupe m'a parlé avec respect.\"")
+- partir : il s'en va ; cible = le lieu où il va, ou rien s'il revient demain\n\
+{accompagner}- quitter : il cesse d'accompagner le groupe\n\
+- attaquer : hostile, il se jette sur le groupe ; le programme lance alors le combat, ne raconte pas les coups\n\
+information : ce qu'il vient d'apprendre de précis au groupe, en une phrase complète avec les noms et les lieux ; vide s'il n'a rien appris de neuf. Tout ce qu'il révèle dans ton récit doit y être.\n\
+souvenir : ce qu'il retiendra de ce moment, en une phrase courte. Au plus trois habitants. Sans invitation du joueur, personne ne se joint au groupe. Le récit ne doit pas montrer un don, un départ ou une attaque que tu n'écris pas là.",
+        exemple(&premier.nom, "rien", "", ",\"information\":\"\",\"souvenir\":\"Le groupe m'a parlé avec respect.\"")
     );
     if let Some((_, h)) = p.presents().find(|(_, h)| h.rencontre && h.apparence.is_empty()).or_else(|| p.presents().find(|(_, h)| h.apparence.is_empty())) {
         s += &format!("\nTu joues {} pour la première fois : ajoute aussi à sa ligne \"apparence\", \"voix\", \"but\" (ce qu'il veut) et \"secret\", une phrase courte chacun.", h.nom);
@@ -124,6 +128,7 @@ fn ramasser(x: &Value, v: &mut Vec<Decision>) {
         voix: champ("voix"),
         but: champ("but"),
         secret: champ("secret"),
+        information: champ("information"),
     });
 }
 
@@ -185,6 +190,12 @@ impl Partie {
             }
         }
         let nom = h.nom.clone();
+        // Ce qui a été dit dans le récit est noté, pour que rien ne se perde.
+        let information = court(&d.information, 260);
+        if information.chars().count() > 12 && self.apprendre(Some(i), &information) {
+            self.informer(format!("Appris de {nom} : {information}"));
+        }
+        let h = &mut self.monde.habitants[i];
         match d.decision.as_str() {
             "apprecier" | "se_facher" | "facher" => {
                 let avant = h.attitude;
@@ -210,7 +221,8 @@ impl Partie {
             }
             "partir" => self.partir(i, &d.cible),
             "accompagner" => {
-                if h.attitude >= 0 && !h.suit && self.monde.habitants.iter().filter(|x| x.suit).count() < COMPAGNONS_MAX {
+                // Personne ne s'invite : il faut que le joueur l'ait proposé.
+                if self.invitation && h.attitude >= 0 && !h.suit && self.monde.habitants.iter().filter(|x| x.suit).count() < COMPAGNONS_MAX {
                     self.monde.habitants[i].suit = true;
                     self.informer(format!("{nom} vous accompagne désormais."));
                 }
@@ -219,16 +231,15 @@ impl Partie {
                 h.suit = false;
                 self.informer(format!("{nom} ne vous accompagne plus."));
             }
-            "attaquer" if self.menace.is_none() && self.donjon.is_none() => {
-                // D'abord la colère, ensuite les coups : le joueur la voit venir.
-                if h.attitude > -2 {
-                    h.attitude = (h.attitude - 1).max(-2);
-                    if h.attitude > -2 {
-                        let a = recit::attitude(h.attitude, h.genre);
-                        self.informer(format!("{nom} est maintenant {a}."));
-                        return;
-                    }
+            "attaquer" if self.menace.is_none() => {
+                // Un ami se ravise ; pour les autres, le récit montre l'assaut : le combat a bien lieu.
+                if h.attitude > 0 {
+                    h.attitude -= 1;
+                    let a = recit::attitude(h.attitude, h.genre);
+                    self.informer(format!("{nom} retient son geste au dernier moment, et reste {a}."));
+                    return;
                 }
+                h.attitude = -2;
                 h.suit = false;
                 self.combat_habitant = Some(i);
                 self.agresse = true;
@@ -257,17 +268,32 @@ impl Partie {
         }
     }
 
-    /// Un habitant ne part que vers un lieu habité que le groupe connaît : on doit pouvoir le retrouver.
+    /// Un habitant part vers un lieu habité que le groupe connaît, s'il est nommé : on doit pouvoir
+    /// l'y retrouver. Sinon il s'absente pour la journée, et revient chez lui.
     fn partir(&mut self, i: usize, vers: &str) {
         let contree = self.monde.lieux[self.lieu].contree;
         let habite = |g| matches!(g, GenreLieu::Ville | GenreLieu::Village);
         let lieux = self.monde.lieux.iter().enumerate();
-        let possibles: Vec<(usize, &str)> = lieux.filter(|(k, x)| *k != self.lieu && x.connu && x.contree == contree && habite(x.genre)).map(|(k, x)| (k, x.nom.as_str())).collect();
-        let Some(k) = trouver(possibles.iter().copied(), vers).or(possibles.first().map(|x| x.0)) else { return };
-        let texte = format!("{} est en route : {}.", self.monde.habitants[i].nom, self.monde.lieux[k].nom);
-        self.monde.habitants[i].suit = false;
-        self.monde.habitants[i].lieu = k;
-        self.informer(texte);
+        let possibles = lieux.filter(|(k, x)| *k != self.lieu && x.connu && x.contree == contree && habite(x.genre)).map(|(k, x)| (k, x.nom.as_str()));
+        let ou = trouver(possibles, vers);
+        let jour = self.jour();
+        let h = &mut self.monde.habitants[i];
+        let (nom, suivait) = (h.nom.clone(), std::mem::take(&mut h.suit));
+        match ou {
+            Some(k) => {
+                h.lieu = k;
+                h.foyer = None;
+                // En route aujourd'hui : il n'arrive pas avant le groupe.
+                h.absent = Some(jour);
+                let texte = format!("{nom} est en route : {}.", self.monde.lieux[k].nom);
+                self.informer(texte);
+            }
+            None if suivait => self.rentrer(i),
+            None => {
+                h.absent = Some(jour);
+                self.informer(format!("{nom} s'en va, et reviendra demain."));
+            }
+        }
     }
 }
 

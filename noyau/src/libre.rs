@@ -207,8 +207,14 @@ impl Partie {
         }
         plan.reussite.truncate(EFFETS_MAX);
         plan.echec.truncate(EFFETS_MAX);
+        let dite = simplifier(&intention);
         self.noter(GenreEntree::Action, intention, None);
-        if self.combat.is_some() { self.libre_combat(plan) } else { self.libre_monde(plan) }
+        if self.combat.is_some() {
+            self.libre_combat(plan);
+        } else {
+            let interlocuteur = self.interlocuteur(&dite, &plan);
+            self.libre_monde(plan, interlocuteur);
+        }
         Ok(())
     }
 
@@ -224,7 +230,23 @@ impl Partie {
 
     // --------------------------------------------------------- hors combat
 
-    fn libre_monde(&mut self, plan: Plan) {
+    /// À qui le joueur parle, s'il cherche à apprendre quelque chose et que l'IA l'a oublié.
+    fn interlocuteur(&self, texte: &str, plan: &Plan) -> Option<usize> {
+        let parle = ["demand", "discut", "parle", "interrog", "question", "renseign", "bavard", "convers", "?"].iter().any(|m| texte.contains(m));
+        if !parle || self.menace.is_some() || plan.reussite.iter().any(|e| matches!(e.genre, Information | DecouvrirLieu | Combattre | Tuer | Blesser)) {
+            return None;
+        }
+        let jour = self.jour();
+        let nomme = |mot: &str| mot.len() >= 3 && texte.contains(&simplifier(mot));
+        let mut v: Vec<(usize, &Habitant)> = self.presents().filter(|(_, h)| h.discute != Some(jour) && h.a_terre != Some(jour)).collect();
+        if let Some((i, _)) = v.iter().find(|(_, h)| nomme(&h.nom)).or_else(|| v.iter().find(|(_, h)| nomme(&h.metier))) {
+            return Some(*i);
+        }
+        // Un nom absent ou déjà interrogé : on ne fait pas parler quelqu'un d'autre à sa place.
+        if self.monde.habitants.iter().any(|h| nomme(&h.nom)) || v.len() != 1 { None } else { v.pop().map(|x| x.0) }
+    }
+
+    fn libre_monde(&mut self, plan: Plan, interlocuteur: Option<usize>) {
         let qui = plan.personnage;
         self.passer(plan.duree.clamp(0, 12 * 60));
         // Achever quelqu'un qui est déjà à terre ne demande pas d'adresse.
@@ -251,6 +273,12 @@ impl Partie {
                 return;
             }
         }
+        // Un habitant qui veut bien répondre apprend toujours quelque chose au groupe.
+        if let Some(h) = interlocuteur.filter(|h| reussie && self.monde.habitants[*h].attitude > -2 && self.presents().any(|x| x.0 == *h)) {
+            self.monde.habitants[h].discute = Some(self.jour());
+            self.monde.habitants[h].rencontre = true;
+            self.confidence(h);
+        }
         if !reussie {
             if let Some(m) = self.menace.take() {
                 self.engager(m.adversaires, false);
@@ -265,7 +293,7 @@ impl Partie {
 
     /// Les habitants avec qui le groupe peut parler ; dans un donjon, seulement ceux qui l'accompagnent.
     pub fn presents(&self) -> impl Iterator<Item = (usize, &Habitant)> {
-        self.monde.habitants_de(self.lieu).filter(|(_, h)| self.donjon.is_none() || h.suit)
+        self.monde.habitants_de(self.lieu).filter(|(_, h)| (self.donjon.is_none() || h.suit) && h.absent != Some(self.jour()))
     }
 
     pub(crate) fn habitant_ici(&self, cible: &str) -> Option<usize> {
@@ -446,6 +474,7 @@ impl Partie {
             } else {
                 "Rien d'anormal ici : le danger, s'il existe, est plus loin."
             };
+            self.apprendre(None, texte);
             self.dire(texte);
         } else {
             let c = self.monde.lieux[self.lieu].contree;
@@ -538,16 +567,21 @@ impl Partie {
         self.monde.habitants[h].suit = false;
         self.informer(format!("Mort : {nom}."));
         self.retenir(&format!("Le groupe a tué {nom}, {}.", self.monde.habitants[h].metier.clone()));
-        for q in self.monde.quetes.iter_mut().filter(|q| q.donneur == h && q.etat != EtatQuete::Rendue) {
+        self.perdre_quetes(h);
+        self.scandale();
+    }
+
+    /// Celui qui proposait ces quêtes n'est plus.
+    pub(crate) fn perdre_quetes(&mut self, donneur: usize) {
+        for q in self.monde.quetes.iter_mut().filter(|q| q.donneur == donneur && q.etat != EtatQuete::Rendue) {
             q.etat = EtatQuete::Perdue;
         }
-        self.scandale();
     }
 
     /// Tout le monde ici a vu, ou l'apprendra vite.
     fn scandale(&mut self) {
         let lieu = self.lieu;
-        for x in self.monde.habitants.iter_mut().filter(|x| x.lieu == lieu && !x.mort) {
+        for x in self.monde.habitants.iter_mut().filter(|x| x.lieu == lieu && !x.mort && x.recrute.is_none()) {
             x.attitude = -2;
         }
     }

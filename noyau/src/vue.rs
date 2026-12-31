@@ -2,8 +2,10 @@
 use crate::donjon::{Contenu, EtatPassage};
 use crate::monde::EtatQuete;
 use crate::partie::Partie;
+use crate::race::{Race, trouver_race};
 use crate::recit;
 use crate::regles::*;
+use crate::theme::Theme;
 use serde_json::{Value, json};
 
 pub fn vue(p: &Partie) -> Value {
@@ -31,9 +33,14 @@ pub fn vue(p: &Partie) -> Value {
         "quetes": quetes(p),
         "habitants": p.presents().map(|(i, h)| json!({
             "numero": i, "portrait": h.portrait, "apparence": h.apparence, "suit": h.suit, "but": h.but,
-            "nom": h.nom, "genre": h.genre, "metier": h.metier, "temperament": h.temperament, "attitude": if h.a_terre == Some(p.jour()) { "sans connaissance" } else { recit::attitude(h.attitude, h.genre) }
+            "nom": h.nom, "genre": h.genre, "race": p.race_de(&h.race, h.genre), "metier": h.metier, "temperament": h.temperament, "attitude": if h.a_terre == Some(p.jour()) { "sans connaissance" } else { recit::attitude(h.attitude, h.genre) }
         })).collect::<Vec<_>>(),
         "choix": p.choix(),
+        "informations": p.informations.iter().rev().map(|i| json!({ "jour": i.jour, "source": i.source, "habitant": i.habitant, "texte": i.texte })).collect::<Vec<_>>(),
+        "accueil": p.peut_accueillir().is_ok(),
+        "a_remplacer": p.a_remplacer().map(|i| &p.groupe[i].nom),
+        "theme_id": p.theme,
+        "races": races(p),
         "objets": p.objets,
         "souvenirs": p.souvenirs,
         "racontee": p.racontee,
@@ -50,7 +57,9 @@ fn groupe(p: &Partie) -> Vec<Value> {
         .map(|(i, h)| {
             json!({
                 "numero": i, "portrait": h.portrait,
-                "nom": h.nom, "genre": h.genre, "archetype": h.archetype, "description": h.description, "etat": h.etat,
+                "nom": h.nom, "genre": h.genre, "race": p.race_de(&h.race, h.genre),
+                "particularites": trouver_race(&p.races, &h.race).map(|r| &r.particularites),
+                "recrute": h.habitant.is_some(), "archetype": h.archetype, "description": h.description, "etat": h.etat,
                 "pv": h.pv, "pv_max": h.pv_max(), "energie": h.energie, "energie_max": h.energie_max(),
                 "arme": t.arme(&h.arme).map(|a| format!("{} (dé {})", a.nom, a.de)),
                 "armure": t.armure(&h.armure).map(|a| format!("{} ({})", a.nom, a.protection)),
@@ -63,6 +72,22 @@ fn groupe(p: &Partie) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+/// Les races, avec leurs effets en clair : pour choisir celle d'un personnage.
+pub fn decrire_races(races: &[Race], t: &Theme) -> Vec<Value> {
+    races
+        .iter()
+        .map(|r| {
+            json!({
+                "id": r.id, "nom": r.nom, "feminin": r.feminin, "description": r.description, "apparence": r.apparence,
+                "particularites": r.particularites, "effets": r.effets(|c| t.competence(c).to_string()),
+            })
+        })
+        .collect()
+}
+fn races(p: &Partie) -> Vec<Value> {
+    decrire_races(&p.races, &p.theme())
 }
 
 fn carte(p: &Partie) -> Value {

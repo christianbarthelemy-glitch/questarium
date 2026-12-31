@@ -6,13 +6,15 @@ use crate::image::Sujet;
 use crate::libre::Plan;
 use crate::monde::{But, EtatQuete, Monde, Route};
 use crate::personnage::{Etat, Fiche, Personnage};
+use crate::race::{Dons, Race, trouver_race};
 use crate::recit;
 use crate::regles::*;
 use crate::theme::{GenreLieu, Theme};
 use crate::{Erreur, Resultat};
 use serde::{Deserialize, Serialize};
 
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
+pub const GROUPE_MAX: usize = 4;
 const JOUR: i64 = 24 * 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +92,17 @@ pub struct Menace {
     pub origine: Option<usize>,
 }
 
+/// Ce que le groupe a appris, et de qui.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Information {
+    pub jour: i64,
+    pub source: String,
+    #[serde(default)]
+    pub habitant: Option<usize>,
+    pub texte: String,
+}
+const INFORMATIONS_MAX: usize = 300;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Partie {
     pub version: u32,
@@ -120,6 +133,15 @@ pub struct Partie {
     /// Ce que le monde retient des actes du groupe.
     #[serde(default)]
     pub souvenirs: Vec<String>,
+    /// Tout ce que le groupe a appris en parlant ou en cherchant.
+    #[serde(default)]
+    pub informations: Vec<Information>,
+    /// Les races de cette aventure : celles du thème, corrigées ou complétées par le joueur.
+    #[serde(default)]
+    pub races: Vec<Race>,
+    /// Le joueur vient de proposer à quelqu'un de l'accompagner.
+    #[serde(default)]
+    pub invitation: bool,
     /// La prochaine action risquée est plus facile.
     #[serde(default)]
     pub avantage: bool,
@@ -178,6 +200,14 @@ pub enum Action {
     Rebrousser,
     Combat { geste: Geste },
     CombatAutomatique,
+    /// Proposer à un habitant de devenir un personnage du groupe.
+    Recruter { habitant: usize, personnage: usize },
+    /// Laisser partir un habitant qui voyage avec le groupe.
+    Congedier { habitant: usize },
+    /// Laisser partir un personnage recruté.
+    Separer { heros: usize },
+    /// Un nouveau personnage prend la place d'un mort.
+    Rejoindre { fiche: Fiche },
     /// Action libre, écrite par le joueur et traduite en plan (par l'IA ou à la main).
     Libre { plan: Plan, intention: String },
 }
@@ -190,6 +220,7 @@ impl Action {
             | Action::AcheterArme { personnage, .. }
             | Action::AcheterArmure { personnage, .. }
             | Action::Discuter { personnage, .. }
+            | Action::Recruter { personnage, .. }
             | Action::Ouvrir { personnage, .. }
             | Action::Fouiller { personnage }
             | Action::Soigner { personnage, .. }
@@ -248,14 +279,16 @@ pub struct Choix {
 impl Partie {
     pub fn nouvelle(o: Options, graine: u64) -> Resultat<Partie> {
         let theme = Theme::trouver(&o.theme)?;
-        if !(1..=4).contains(&o.groupe.len()) {
+        if !(1..=GROUPE_MAX).contains(&o.groupe.len()) {
             return Err(Erreur::Regle("Le groupe compte de un à quatre personnages.".into()));
         }
         let titre = o.titre.trim();
         if titre.is_empty() {
             return Err(Erreur::Regle("Donnez un titre à la partie.".into()));
         }
-        let groupe = o.groupe.iter().map(|f| Personnage::creer(&theme, f)).collect::<Resultat<Vec<_>>>()?;
+        let mut races = theme.races.clone();
+        o.groupe.iter().for_each(|f| ajouter_race(&mut races, f));
+        let groupe = o.groupe.iter().map(|f| Personnage::creer_parmi(&theme, &races, f)).collect::<Resultat<Vec<_>>>()?;
         let mut noms: Vec<String> = groupe.iter().map(|p| p.nom.to_lowercase()).collect();
         noms.sort();
         if noms.windows(2).any(|w| w[0] == w[1]) {
@@ -264,7 +297,7 @@ impl Partie {
         let graine = o.graine.unwrap_or(graine);
         let mut alea = Alea::new(graine);
         let mut monde = Monde::default();
-        let lieu = monde.ajouter_contree(&sans_homonymes(&theme, &groupe), &mut alea);
+        let lieu = monde.ajouter_contree(&sans_homonymes(&theme, &groupe), &races_sans_homonymes(&races, &groupe), &mut alea);
         monde.lieux[lieu].visite = true;
         monde.quetes[0].etat = EtatQuete::Proposee;
         let donneur = monde.quetes[0].donneur;
@@ -288,6 +321,9 @@ impl Partie {
             soignes: vec![None; groupe.len()],
             objets: vec![],
             souvenirs: vec![],
+            informations: vec![],
+            races,
+            invitation: false,
             avantage: false,
             or_libre: (0, 0),
             combat_habitant: None,
@@ -342,7 +378,7 @@ impl Partie {
     /// Un personnage tente quelque chose : tirage, marque de progression, récit.
     pub(crate) fn essayer(&mut self, qui: usize, c: Competence, modificateur: i32, recit: impl Fn(&str, Issue) -> String) -> Issue {
         let t = self.theme();
-        let chance = self.groupe[qui].chance(c, modificateur + self.difficulte.modificateur());
+        let chance = self.groupe[qui].chance(c, modificateur + self.difficulte.modificateur() + self.don_du_lieu(&self.groupe[qui], c));
         let nom = self.groupe[qui].nom.clone();
         let tirage = tirer(&mut self.alea, &nom, t.competence(c), chance);
         let issue = tirage.issue;
@@ -353,6 +389,20 @@ impl Partie {
 
     // ------------------------------------------------------------- choix
 
+    /// Certaines races voient et se cachent mieux dans l'obscurité d'un donjon.
+    fn don_du_lieu(&self, p: &Personnage, c: Competence) -> i32 {
+        if self.donjon.is_some() && matches!(c, Competence::Perception | Competence::Discretion) { p.dons.penombre } else { 0 }
+    }
+
+    /// « naine » ; vide si la race n'est pas précisée.
+    pub fn race_de(&self, race: &str, genre: crate::personnage::Genre) -> String {
+        trouver_race(&self.races, race).map_or_else(|| race.to_string(), |r| r.accorder(genre)).to_lowercase()
+    }
+
+    pub fn vivants(&self) -> usize {
+        self.groupe.iter().filter(|p| p.vivant()).count()
+    }
+
     fn debout(&self) -> impl Iterator<Item = (usize, &Personnage)> {
         self.groupe.iter().enumerate().filter(|(_, p)| p.debout())
     }
@@ -361,7 +411,7 @@ impl Partie {
         let m = modificateur + self.difficulte.modificateur();
         let mut v: Vec<Acteur> = self
             .debout()
-            .map(|(i, p)| Acteur { personnage: i, nom: p.nom.clone(), chance: Some(p.chance(c, m)) })
+            .map(|(i, p)| Acteur { personnage: i, nom: p.nom.clone(), chance: Some(p.chance(c, m + self.don_du_lieu(p, c))) })
             .collect();
         v.sort_by_key(|a| -a.chance.unwrap_or(0));
         v
@@ -426,6 +476,11 @@ impl Partie {
                 ));
             }
         }
+        v.push(geste("Se protéger".into(), "Plus difficile à toucher jusqu'à son prochain tour.", None, Geste::Proteger));
+        if c.peut_parlementer() {
+            v.push(geste("Parlementer".into(), "Une seule tentative par combat, plus facile quand l'ennemi faiblit.", Some(c.chance_parole(moi)), Geste::Parlementer));
+        }
+        v.push(geste("Fuir".into(), "Tout le groupe se replie.", Some(borner(h.fuite)), Geste::Fuir));
         for (i, a) in c.combattants.iter().enumerate().filter(|(_, a)| a.heros.is_some() && a.pv < a.pv_max) {
             let etat = if a.pv == 0 { "à terre".to_string() } else { format!("{}/{} PV", a.pv, a.pv_max) };
             v.push(geste(format!("Soigner {}", a.nom), &etat, Some(borner(h.soins)), Geste::Soigner { cible: i }));
@@ -433,14 +488,9 @@ impl Partie {
                 v.push(geste(format!("{} pour {}", t.remede, a.nom), &format!("{etat}. Reste {}.", c.remedes), None, Geste::Remede { cible: i }));
             }
         }
-        v.push(geste("Se protéger".into(), "Plus difficile à toucher jusqu'à son prochain tour.", None, Geste::Proteger));
         for i in c.camp(true).filter(|i| *i != moi) {
             v.push(geste(format!("Aider {}", c.combattants[i].nom), "Sa prochaine attaque gagne 20 %.", None, Geste::Aider { cible: i }));
         }
-        if c.peut_parlementer() {
-            v.push(geste("Parlementer".into(), "Une seule tentative par combat, plus facile quand l'ennemi faiblit.", Some(c.chance_parole(moi)), Geste::Parlementer));
-        }
-        v.push(geste("Fuir".into(), "Tout le groupe se replie.", Some(borner(h.fuite)), Geste::Fuir));
         v.push(Choix {
             categorie: Categorie::Combat,
             libelle: "Finir le combat automatiquement".into(),
@@ -520,7 +570,7 @@ impl Partie {
 
         for (i, q) in self.monde.quetes.iter().enumerate() {
             let h = &self.monde.habitants[q.donneur];
-            if h.lieu != self.lieu || h.mort {
+            if h.lieu != self.lieu || h.mort || h.absent == Some(self.jour()) {
                 continue;
             }
             match q.etat {
@@ -544,7 +594,20 @@ impl Partie {
         if l.donjon.is_some() {
             v.push(self.offre(Categorie::Avancer, format!("Entrer : {}", l.nom), "", vec![], Action::EntrerDonjon));
         }
-        for (i, h) in self.monde.habitants_de(self.lieu) {
+        let place = self.vivants() < GROUPE_MAX;
+        for (i, h) in self.presents() {
+            if h.suit {
+                v.push(self.offre(Categorie::Parler, format!("Se séparer de {}", h.nom), "Ne voyage plus avec vous.", vec![], Action::Congedier { habitant: i }));
+            }
+            if place && (habite || h.suit) && h.attitude >= 0 && h.refus != Some(self.jour()) && h.a_terre != Some(self.jour()) {
+                let libelle = match self.a_remplacer() {
+                    Some(m) => format!("Recruter {} à la place de {}", h.nom, self.groupe[m].nom),
+                    None => format!("Recruter {}", h.nom),
+                };
+                // Celui qui voyage déjà avec le groupe accepte toujours.
+                let acteurs = if h.suit { vec![] } else { self.acteurs(Competence::Persuasion, h.modificateur_discussion()) };
+                v.push(self.offre(Categorie::Parler, libelle, format!("{}, {}. Devient un personnage du groupe, que vous dirigez.", h.metier, h.temperament), acteurs, Action::Recruter { habitant: i, personnage: 0 }));
+            }
             if h.discute == Some(self.jour()) || h.a_terre == Some(self.jour()) {
                 continue;
             }
@@ -561,6 +624,11 @@ impl Partie {
                     self.acteurs(c, h.modificateur_discussion()),
                     Action::Discuter { habitant: i, competence: c, personnage: 0 },
                 ));
+            }
+        }
+        for (i, p) in self.debout().filter(|(_, p)| p.habitant.is_some()) {
+            if self.debout().count() > 1 {
+                v.push(self.offre(Categorie::Parler, format!("Se séparer de {}", p.nom), "Quitte le groupe et rentre chez soi.", vec![], Action::Separer { heros: i }));
             }
         }
         if habite {
@@ -650,8 +718,12 @@ impl Partie {
     /// Exécute une action. En cas d'erreur, la partie ne change pas.
     pub fn agir(&mut self, action: Action) -> Resultat<()> {
         let mut suite = self.clone();
+        suite.invitation = false;
         if let Action::Libre { plan, intention } = action {
+            suite.invitation = invite(&intention);
             suite.libre(plan, &intention)?;
+        } else if let Action::Rejoindre { fiche } = action {
+            suite.rejoindre(&fiche)?;
         } else {
             let (forme, qui) = action.separer();
             let permis = self.choix().iter().any(|c| {
@@ -672,7 +744,9 @@ impl Partie {
         if !paroles.trim().is_empty() && !matches!(action, Action::Libre { .. }) {
             self.noter(GenreEntree::Action, paroles.trim().to_string(), None);
         }
-        self.agir(action).inspect_err(|_| *self = avant)
+        self.agir(action).inspect_err(|_| *self = avant)?;
+        self.invitation |= invite(paroles);
+        Ok(())
     }
 
     /// Ajoute le texte de l'IA au journal. Un même `depuis` remplace le récit précédent.
@@ -703,7 +777,7 @@ impl Partie {
             }
             Action::PasserFrontiere => {
                 let ici = self.lieu;
-                let vers = self.monde.ajouter_contree(&sans_homonymes(&t, &self.groupe), &mut self.alea);
+                let vers = self.monde.ajouter_contree(&sans_homonymes(&t, &self.groupe), &races_sans_homonymes(&self.races, &self.groupe), &mut self.alea);
                 self.monde.routes.push(Route { a: ici, b: vers, heures: 6 });
                 self.dire(format!("Vous laissez derrière vous tout ce que vous connaissiez. Ici commence une autre contrée : {}.", self.monde.contrees.last().unwrap()));
                 self.voyager(vers, 6);
@@ -841,7 +915,14 @@ impl Partie {
                 let ev = c.jouer_seul(&mut self.alea);
                 self.suite_combat(c, ev, false);
             }
-            Action::Libre { .. } => unreachable!("traitée à part"),
+            Action::Recruter { habitant, personnage } => self.recruter(habitant, personnage),
+            Action::Congedier { habitant } => {
+                let nom = self.monde.habitants[habitant].nom.clone();
+                self.dire(format!("Vous vous séparez de {nom}."));
+                self.rentrer(habitant);
+            }
+            Action::Separer { heros } => self.separer(heros),
+            Action::Rejoindre { .. } | Action::Libre { .. } => unreachable!("traitée à part"),
         }
     }
 
@@ -861,6 +942,7 @@ impl Partie {
         let t = self.theme();
         let mut infos = vec![];
         for p in self.groupe.iter_mut().filter(|p| p.vivant()) {
+            let part = if part < 100 { (part + p.dons.repos).clamp(5, 100) } else { part };
             p.soigner((p.pv_max() * part + 99) / 100);
             p.energie = p.energie_max();
             for (c, n) in p.progresser() {
@@ -873,8 +955,11 @@ impl Partie {
 
     /// Le groupe change de lieu, avec ceux qui l'accompagnent.
     pub(crate) fn deplacer(&mut self, vers: usize) {
-        self.lieu = vers;
-        self.monde.habitants.iter_mut().filter(|h| h.suit && !h.mort).for_each(|h| h.lieu = vers);
+        let ici = std::mem::replace(&mut self.lieu, vers);
+        for h in self.monde.habitants.iter_mut().filter(|h| (h.suit || h.recrute.is_some()) && !h.mort) {
+            h.foyer.get_or_insert(ici);
+            h.lieu = vers;
+        }
     }
 
     pub(crate) fn voyager(&mut self, vers: usize, heures: i64) {
@@ -892,7 +977,8 @@ impl Partie {
             format!("{heures} h de marche. Vous revoici : {}.", l.nom)
         });
         if premiere && matches!(l.genre, GenreLieu::Ville | GenreLieu::Village) {
-            for h in self.monde.habitants.iter_mut().filter(|h| h.lieu == vers) {
+            let jour = self.jour();
+            for h in self.monde.habitants.iter_mut().filter(|h| h.lieu == vers && h.absent != Some(jour)) {
                 h.rencontre = true;
             }
         }
@@ -955,14 +1041,18 @@ impl Partie {
     }
 
     pub(crate) fn decouvrir_lieu(&mut self, contree: usize) -> bool {
+        self.lieu_decouvert(contree).is_some()
+    }
+
+    fn lieu_decouvert(&mut self, contree: usize) -> Option<usize> {
         let inconnus: Vec<usize> = (0..self.monde.lieux.len()).filter(|&i| self.monde.lieux[i].contree == contree && !self.monde.lieux[i].connu).collect();
         if inconnus.is_empty() {
-            return false;
+            return None;
         }
         let i = *self.alea.choisir(&inconnus);
         self.monde.lieux[i].connu = true;
         self.informer(format!("Nouveau lieu sur la carte : {} ({}).", self.monde.lieux[i].nom, self.monde.lieux[i].sorte.to_lowercase()));
-        true
+        Some(i)
     }
 
     fn discuter(&mut self, habitant: usize, c: Competence, qui: usize) {
@@ -991,28 +1081,221 @@ impl Partie {
         }
     }
 
+    /// Retient ce que le groupe vient d'apprendre. Faux si c'était déjà su.
+    pub(crate) fn apprendre(&mut self, habitant: Option<usize>, texte: &str) -> bool {
+        let texte: String = texte.trim().trim_matches(['«', '»', '"', '\u{a0}', ' ']).chars().take(300).collect();
+        if texte.is_empty() || self.informations.iter().any(|i| i.texte == texte) {
+            return false;
+        }
+        let source = habitant.map_or_else(|| self.monde.lieux[self.lieu].nom.clone(), |h| self.monde.habitants[h].nom.clone());
+        self.informations.push(Information { jour: self.jour(), source, habitant, texte });
+        if self.informations.len() > INFORMATIONS_MAX {
+            self.informations.remove(0);
+        }
+        true
+    }
+
     /// Ce que l'habitant a de plus utile à dire : sa quête, sinon un lieu, sinon une rumeur.
+    /// Toujours quelque chose de précis, que le groupe retient.
     pub(crate) fn confidence(&mut self, habitant: usize) {
         let h = self.monde.habitants[habitant].clone();
         if let Some(q) = self.monde.quetes.iter_mut().find(|q| q.donneur == habitant && q.etat == EtatQuete::Cachee) {
             q.etat = EtatQuete::Proposee;
-            let texte = format!("{} baisse la voix : « {} »", h.nom, q.texte);
-            self.dire(texte);
+            let q = q.texte.clone();
+            self.dire(format!("{} baisse la voix : « {q} »", h.nom));
+            self.apprendre(Some(habitant), &q);
             return;
         }
-        let contree = self.monde.lieux[h.lieu].contree;
-        if self.decouvrir_lieu(contree) {
+        let ici = self.monde.lieux[self.lieu].clone();
+        if let Some(l) = self.lieu_decouvert(ici.contree) {
+            let l = &self.monde.lieux[l];
+            let texte = format!("{} ({}) se trouve au {} de : {}.", l.nom, l.sorte.to_lowercase(), direction_carte(ici.x, ici.y, l.x, l.y), ici.nom);
+            self.dire(format!("{} montre un endroit sur votre carte : « {texte} »", h.nom));
+            self.apprendre(Some(habitant), &texte);
             return;
         }
-        let autre = self.monde.quetes.iter().find(|q| q.etat == EtatQuete::Cachee && self.monde.lieux[self.monde.habitants[q.donneur].lieu].contree == contree);
-        let texte = match autre {
-            Some(q) => {
-                let d = &self.monde.habitants[q.donneur];
-                format!("« Allez donc voir {}, {} : {}. Il y a quelque chose qui l'inquiète. »", d.nom, d.metier, self.monde.lieux[d.lieu].nom)
+        let rumeur = self.rumeurs(habitant).into_iter().find(|r| self.informations.iter().all(|i| i.texte != *r));
+        match rumeur {
+            Some(r) => {
+                self.dire(format!("{} vous apprend ceci : « {r} »", h.nom));
+                self.apprendre(Some(habitant), &r);
             }
-            None => "« Je vous ai dit tout ce que je savais. Au-delà de la frontière, en revanche… »".into(),
-        };
-        self.dire(texte);
+            None => self.dire(format!("{} : « Je vous ai dit tout ce que je savais. Au-delà de la frontière, en revanche… »", h.nom)),
+        }
+    }
+
+    /// Ce qui se dit dans la contrée, du plus utile au moins utile.
+    fn rumeurs(&self, de: usize) -> Vec<String> {
+        let t = self.theme();
+        let contree = self.monde.lieux[self.lieu].contree;
+        let mut v = vec![];
+        for q in self.monde.quetes.iter().filter(|q| q.etat == EtatQuete::Cachee && q.donneur != de) {
+            let d = &self.monde.habitants[q.donneur];
+            let l = &self.monde.lieux[d.lieu];
+            if l.contree == contree && !d.mort && d.recrute.is_none() {
+                v.push(format!("Allez voir {}, {} ({}) : quelque chose l'inquiète, et il y a sans doute une récompense.", d.nom, d.metier, l.nom));
+            }
+        }
+        let croise = |milieu: &str| t.adversaires.iter().filter(|a| !a.chef && a.milieux.iter().any(|m| m == milieu)).take(3).map(|a| a.nom.to_lowercase()).collect::<Vec<_>>().join(", ");
+        for l in self.monde.lieux.iter().filter(|l| l.contree == contree && l.connu && !l.visite) {
+            match l.donjon.map(|d| &self.monde.donjons[d]) {
+                Some(d) => {
+                    let porte = if d.passages.iter().any(|p| p.etat == EtatPassage::Verrouille) && !d.cle_trouvee { " Une porte y est fermée à clé, et la clé est cachée à l'intérieur." } else { "" };
+                    v.push(format!("{} compte {} salles, et on y a vu rôder : {}.{porte}", l.nom, d.salles.len(), croise(d.forme.milieu())));
+                }
+                None if l.genre == GenreLieu::Sauvage => v.push(format!("Prenez garde près de ce lieu : {}. On y croise : {}. Mais les bonnes herbes n'y manquent pas.", l.nom, croise(&l.milieu))),
+                None => {}
+            }
+        }
+        for (_, h) in self.monde.habitants.iter().enumerate().filter(|(i, h)| *i != de && !h.rencontre && !h.mort && h.recrute.is_none()) {
+            let l = &self.monde.lieux[h.lieu];
+            if l.contree == contree && l.connu {
+                let don = Competence::TOUTES.into_iter().max_by_key(|c| h.niveau(*c)).map_or("", |c| t.competence(c)).to_lowercase();
+                v.push(format!("À voir ({}) : {}, {}, plutôt {}. Son talent : {don}.", l.nom, h.nom, h.metier, h.temperament));
+            }
+        }
+        v
+    }
+
+    // ------------------------------------------------------------- le groupe change
+
+    /// Un mort dont personne n'a encore pris la place.
+    pub fn a_remplacer(&self) -> Option<usize> {
+        self.groupe.iter().position(|p| p.etat == Etat::Mort && !p.remplace)
+    }
+
+    fn entrer(&mut self, p: Personnage) -> usize {
+        if let Some(m) = self.a_remplacer() {
+            self.groupe[m].remplace = true;
+        }
+        // Quelqu'un qui revient reprend sa place.
+        if let Some(i) = self.groupe.iter().position(|x| x.etat == Etat::Parti && x.habitant.is_some() && x.habitant == p.habitant) {
+            self.groupe[i] = p;
+            return i;
+        }
+        self.groupe.push(p);
+        self.soignes.push(None);
+        self.groupe.len() - 1
+    }
+
+    fn recruter(&mut self, habitant: usize, qui: usize) {
+        let h = self.monde.habitants[habitant].clone();
+        let jour = self.jour();
+        self.monde.habitants[habitant].rencontre = true;
+        if h.suit {
+            self.dire(format!("{} partage déjà votre route, et accepte sans hésiter.", h.nom));
+        } else {
+            self.passer(30);
+            let i = self.essayer(qui, Competence::Persuasion, h.modificateur_discussion(), |q, i| recit::recrutement(q, &h.nom, i));
+            if !i.reussie() {
+                let m = &mut self.monde.habitants[habitant];
+                m.refus = Some(jour);
+                if i == Issue::EchecCritique {
+                    m.attitude = (m.attitude - 1).max(-2);
+                }
+                self.informer(format!("{} ne rejoint pas le groupe aujourd'hui.", h.nom));
+                return;
+            }
+        }
+        let place = self.entrer(Personnage::recruter(&self.theme(), habitant, &h));
+        let m = &mut self.monde.habitants[habitant];
+        m.recrute = Some(place);
+        m.suit = false;
+        m.foyer.get_or_insert(h.lieu);
+        m.attitude = m.attitude.max(1);
+        self.informer(format!("{} rejoint le groupe : c'est maintenant un de vos personnages.", h.nom));
+        self.retenir(&format!("{}, {}, a rejoint le groupe.", h.nom, h.metier));
+    }
+
+    /// Celui qui quitte le groupe rentre chez lui.
+    pub(crate) fn rentrer(&mut self, habitant: usize) {
+        let ici = self.lieu;
+        let h = &mut self.monde.habitants[habitant];
+        h.suit = false;
+        let foyer = h.foyer.take().unwrap_or(h.lieu);
+        h.lieu = foyer;
+        let texte = if foyer == ici { format!("{} reste ici : {}.", h.nom, self.monde.lieux[foyer].nom) } else { format!("{} rentre : {}.", h.nom, self.monde.lieux[foyer].nom) };
+        self.informer(texte);
+    }
+
+    fn separer(&mut self, heros: usize) {
+        let p = &mut self.groupe[heros];
+        p.etat = Etat::Parti;
+        let p = p.clone();
+        let Some(i) = p.habitant else { return };
+        let h = &mut self.monde.habitants[i];
+        h.recrute = None;
+        h.caracs = p.caracs;
+        h.competences = p.competences;
+        h.vie_bonus = p.vie_bonus;
+        h.portrait = p.portrait;
+        h.memoire.push("J'ai fait partie du groupe, et nous nous sommes séparés.".into());
+        self.dire(format!("{} vous salue et quitte le groupe.", p.nom));
+        self.rentrer(i);
+    }
+
+    /// Peut-on faire venir un nouveau personnage, ici et maintenant ? Sinon, pourquoi.
+    pub fn peut_accueillir(&self) -> Result<(), &'static str> {
+        if self.perdue {
+            return Ok(());
+        }
+        if self.a_remplacer().is_none() || self.vivants() >= GROUPE_MAX {
+            return Err("Personne n'est à remplacer dans le groupe.");
+        }
+        let habite = matches!(self.monde.lieux[self.lieu].genre, GenreLieu::Ville | GenreLieu::Village);
+        if !habite || self.combat.is_some() || self.menace.is_some() || self.donjon.is_some() {
+            return Err("Il faut être dans une ville ou un village pour accueillir quelqu'un.");
+        }
+        Ok(())
+    }
+
+    /// Un personnage tout neuf prend la suite d'un mort. Si tout le groupe est tombé, c'est lui
+    /// qui reprend l'histoire, au village le plus proche.
+    fn rejoindre(&mut self, fiche: &Fiche) -> Resultat<()> {
+        self.peut_accueillir().map_err(|m| Erreur::Regle(m.into()))?;
+        ajouter_race(&mut self.races, fiche);
+        let p = Personnage::creer_parmi(&self.theme(), &self.races, fiche)?;
+        let nom = p.nom.to_lowercase();
+        if self.groupe.iter().any(|x| x.nom.to_lowercase() == nom) || self.monde.habitants.iter().any(|h| h.rencontre && h.nom.to_lowercase() == nom) {
+            return Err(Erreur::Regle(format!("Quelqu'un s'appelle déjà {} dans cette histoire.", p.nom)));
+        }
+        let mort = self.a_remplacer().map(|i| self.groupe[i].nom.clone()).unwrap_or_default();
+        let nom = p.nom.clone();
+        if self.perdue {
+            self.perdue = false;
+            self.combat = None;
+            self.menace = None;
+            self.donjon = None;
+            let refuge = self.refuge();
+            self.deplacer(refuge);
+            self.monde.lieux[refuge].connu = true;
+            self.monde.lieux[refuge].visite = true;
+            self.or -= self.or / 2;
+            self.groupe.iter_mut().filter(|x| x.etat == Etat::Mort).for_each(|x| x.remplace = true);
+            self.entrer(p);
+            self.dormir(100);
+            self.dire(format!("La nouvelle est arrivée jusqu'ici : {}. Personne n'est revenu. {nom} ramasse ce qui reste des affaires du groupe et décide de reprendre leur route.", self.monde.lieux[refuge].nom));
+        } else {
+            self.passer(60);
+            self.entrer(p);
+            self.dire(format!("On parle encore de {mort} à voix basse quand {nom} s'approche, son sac déjà sur l'épaule, et demande à prendre la place vide."));
+        }
+        self.informer(format!("{nom} rejoint le groupe."));
+        self.retenir(&format!("{nom} a rejoint le groupe après la mort de {mort}."));
+        Ok(())
+    }
+
+    /// Dons d'une race, pour ceux qui en sont : après une correction de sa fiche.
+    pub(crate) fn appliquer_dons(&mut self) {
+        let dons = |id: &str| -> Option<Dons> { trouver_race(&self.races, id).map(|r| r.dons) };
+        for p in &mut self.groupe {
+            p.dons = dons(&p.race).unwrap_or_default();
+            p.pv = p.pv.min(p.pv_max());
+            p.energie = p.energie.min(p.energie_max());
+        }
+        for h in &mut self.monde.habitants {
+            h.dons = dons(&h.race).unwrap_or_default();
+        }
     }
 
     // ------------------------------------------------------------- donjon
@@ -1192,6 +1475,7 @@ impl Partie {
     fn finir_combat(&mut self, c: &Combat, fin: Fin) {
         self.passer(10);
         let t = self.theme();
+        let contre_habitant = self.combat_habitant.is_some();
         self.suites_habitant(c, fin == Fin::Victoire);
         match fin {
             Fin::Victoire | Fin::Accord => {
@@ -1205,7 +1489,9 @@ impl Partie {
                         self.informer(format!("Dans les affaires des vaincus : {}.", t.remede));
                     }
                 }
-                self.regler_salle();
+                if !contre_habitant {
+                    self.regler_salle();
+                }
             }
             Fin::Fuite => {
                 self.relever(20, false);
@@ -1249,17 +1535,17 @@ impl Partie {
                 self.groupe[i].pv = 1;
             } else {
                 self.groupe[i].etat = Etat::Mort;
+                if let Some(h) = self.groupe[i].habitant {
+                    self.monde.habitants[h].mort = true;
+                    self.perdre_quetes(h);
+                }
             }
         }
     }
 
     /// Après une défaite, les survivants se réveillent au village le plus proche.
     fn reveil(&mut self) {
-        let (x, y, c) = (self.monde.lieux[self.lieu].x, self.monde.lieux[self.lieu].y, self.monde.lieux[self.lieu].contree);
-        let refuge = (0..self.monde.lieux.len())
-            .filter(|&i| self.monde.lieux[i].contree == c && self.monde.lieux[i].genre == GenreLieu::Village)
-            .min_by_key(|&i| (self.monde.lieux[i].x - x).pow(2) + (self.monde.lieux[i].y - y).pow(2))
-            .unwrap();
+        let refuge = self.refuge();
         self.deplacer(refuge);
         self.monde.lieux[refuge].connu = true;
         self.monde.lieux[refuge].visite = true;
@@ -1268,6 +1554,15 @@ impl Partie {
         self.dire(format!("Vous rouvrez les yeux dans un lit étroit : {}. Quelqu'un vous a ramenés, et votre bourse est plus légère.", self.monde.lieux[refuge].nom));
         self.informer(format!("Vous perdez {perte} {}.", self.theme().monnaie));
         self.dormir(50);
+    }
+
+    /// Le village le plus proche.
+    fn refuge(&self) -> usize {
+        let (x, y, c) = (self.monde.lieux[self.lieu].x, self.monde.lieux[self.lieu].y, self.monde.lieux[self.lieu].contree);
+        (0..self.monde.lieux.len())
+            .filter(|&i| self.monde.lieux[i].contree == c && self.monde.lieux[i].genre == GenreLieu::Village)
+            .min_by_key(|&i| (self.monde.lieux[i].x - x).pow(2) + (self.monde.lieux[i].y - y).pow(2))
+            .unwrap()
     }
 
     pub(crate) fn regler_salle(&mut self) {
@@ -1296,6 +1591,31 @@ impl Partie {
             }
         }
     }
+}
+
+/// Un nom de race inconnu, à la création, devient une race de l'aventure.
+fn ajouter_race(races: &mut Vec<Race>, f: &Fiche) {
+    let nom: String = f.race.trim().chars().take(40).collect();
+    if nom.is_empty() || trouver_race(races, &nom).is_some() {
+        return;
+    }
+    races.push(Race { id: crate::libre::simplifier(&nom).replace(' ', "-"), nom, description: f.race_description.trim().chars().take(2000).collect(), ..Race::default() });
+}
+
+/// Le joueur propose-t-il à quelqu'un de le suivre ? Sinon, personne ne s'invite.
+fn invite(texte: &str) -> bool {
+    let t = crate::libre::simplifier(texte);
+    ["accompagn", "rejoin", "recrut", "engage", "embauch", "suis-moi", "suis-nous", "suivez", "suivre", "viens avec", "venir avec", "venez", "viennent avec", "vienne avec", "avec nous", "avec moi", "escort", "voyager ensemble", "emmen"].iter().any(|m| t.contains(m))
+}
+
+fn races_sans_homonymes(races: &[Race], groupe: &[Personnage]) -> Vec<Race> {
+    let mut v = races.to_vec();
+    let pris = |n: &String| groupe.iter().any(|p| p.nom.to_lowercase() == n.to_lowercase());
+    for r in &mut v {
+        r.prenoms.retain(|n| !pris(n));
+        r.prenoms_feminins.retain(|n| !pris(n));
+    }
+    v
 }
 
 /// Aucun habitant ne porte le nom d'un personnage du groupe.

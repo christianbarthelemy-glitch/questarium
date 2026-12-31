@@ -72,6 +72,15 @@ pub fn discussion(q: &str, h: &str, c: Competence, i: Issue) -> String {
     }
 }
 
+pub fn recrutement(q: &str, h: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} n'a pas fini sa phrase que {h} prépare déjà son sac."),
+        Reussite => format!("{q} explique où vous allez et pourquoi. {h} réfléchit, puis hoche la tête."),
+        Echec => format!("{h} écoute {q} jusqu'au bout, puis refuse : pas maintenant."),
+        EchecCritique => format!("{h} prend mal la proposition de {q} et tourne le dos."),
+    }
+}
+
 pub fn soin(q: &str, cible: &str, i: Issue) -> String {
     let qui = if q == cible { "ses propres blessures".to_string() } else { format!("les blessures ({cible})") };
     match i {

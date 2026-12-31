@@ -10,7 +10,7 @@ fn options(d: Difficulte, n: usize, mort: bool, graine: u64) -> Options {
         difficulte: d,
         mort_definitive: mort,
         debut: String::new(),
-        groupe: f[..n].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), genre: Default::default(), description: String::new(), caracs: None, competences: None }).collect(),
+        groupe: f[..n].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), ..Fiche::default() }).collect(),
         graine: Some(graine),
     }
 }
@@ -24,7 +24,7 @@ fn invariants(p: &Partie) {
     assert!(p.or >= 0 && p.remedes >= 0);
     for h in &p.groupe {
         assert!(h.pv >= 0 && h.pv <= h.pv_max() && h.energie >= 0);
-        assert_eq!(h.pv > 0, h.debout());
+        assert!((h.pv > 0) == h.debout() || h.etat == questarium_noyau::personnage::Etat::Parti);
     }
     assert!(p.perdue || p.groupe.iter().any(|h| h.debout()));
     assert!(p.objets.len() <= 40 && p.souvenirs.len() <= 300);
@@ -188,7 +188,7 @@ fn sans_mort_definitive_on_ne_perd_jamais() {
     for g in 0..8 {
         let mut p = Partie::nouvelle(options(Difficulte::Surhumain, 2, false, g), 0).unwrap();
         jouer(&mut p, 200, &mut Alea::new(g));
-        assert!(!p.perdue && p.groupe.iter().all(|h| h.vivant()));
+        assert!(!p.perdue && p.groupe.iter().all(|h| h.etat != questarium_noyau::personnage::Etat::Mort));
     }
     let mut o = options(Difficulte::Normal, 1, true, 1);
     o.tonalite = Tonalite::Cosy;
@@ -410,4 +410,149 @@ fn recits_demandes() {
             assert!(n < 12_500, "{n}");
         }
     }
+}
+
+fn raconter(s: &mut Session, texte: &str) {
+    let d = s.partie.racontee + 1;
+    s.raconter(texte, d, true).unwrap();
+}
+
+/// Personne ne suit ni ne précède le groupe sans raison, et le conteur sait qui est absent.
+#[test]
+fn les_habitants_restent_chez_eux() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut s = Session::creer(tmp.path(), Partie::nouvelle(options(Difficulte::Tranquille, 3, false, 3), 0).unwrap()).unwrap();
+    let depart = s.partie.lieu;
+    let ici: Vec<usize> = s.partie.monde.habitants_de(depart).map(|x| x.0).collect();
+    ici.iter().for_each(|i| s.partie.monde.habitants[*i].attitude = 1);
+    let nom = |s: &Session, i: usize| s.partie.monde.habitants[i].nom.clone();
+    let (a, b) = (nom(&s, ici[0]), nom(&s, ici[1]));
+
+    // Sans invitation, « accompagner » ne fait rien ; partir sans dire où, c'est revenir demain.
+    raconter(&mut s, &format!("Ils parlent.\n===PNJ===\n[{{\"nom\":\"{a}\",\"decision\":\"accompagner\"}},{{\"nom\":\"{b}\",\"decision\":\"partir\",\"cible\":\"ailleurs\"}}]"));
+    assert!(s.partie.monde.habitants.iter().all(|h| !h.suit));
+    assert_eq!(s.partie.monde.habitants[ici[1]].lieu, depart);
+    assert!(s.partie.presents().all(|(i, _)| i != ici[1]), "absent pour la journée");
+
+    let route = s.partie.monde.routes_de(depart).next().unwrap().0;
+    s.agir(Action::Voyager { route }).unwrap();
+    assert!(ici.iter().all(|i| s.partie.monde.habitants[*i].lieu == depart));
+    if s.partie.combat.is_none() {
+        let d = ia::demande_recit(&s.partie, &s.journal, None, 12000).unwrap();
+        let t = &d.messages[1].contenu;
+        assert!(t.contains("ABSENTS") && t.split("ABSENTS").nth(1).unwrap().contains(&a) && t.contains("y sont restés"), "{t}");
+    }
+
+    // Invité, il vient, et repart chez lui quand on se sépare.
+    let mut p = Partie::nouvelle(options(Difficulte::Tranquille, 3, false, 3), 0).unwrap();
+    p.monde.habitants[ici[0]].attitude = 1;
+    p.agir(Action::Libre { plan: plan(0, Competence::Persuasion, None, &[]), intention: format!("Je propose à {a} de nous accompagner") }).unwrap();
+    p.jouer_pnj(&questarium_noyau::pnj::lire_decisions(&format!("{{\"nom\":\"{a}\",\"decision\":\"accompagner\"}}")));
+    assert!(p.monde.habitants[ici[0]].suit);
+    p.agir(Action::Voyager { route }).unwrap();
+    while p.combat.is_some() {
+        p.agir(Action::CombatAutomatique).unwrap();
+    }
+    p.menace = None;
+    if p.lieu != depart {
+        assert_eq!(p.monde.habitants[ici[0]].lieu, p.lieu);
+    }
+    p.agir(Action::Congedier { habitant: ici[0] }).unwrap();
+    assert_eq!((p.monde.habitants[ici[0]].lieu, p.monde.habitants[ici[0]].suit), (depart, false));
+}
+
+/// Une conversation acceptée apprend toujours quelque chose, et le groupe s'en souvient.
+#[test]
+fn parler_apprend_quelque_chose() {
+    for g in 0..15 {
+        let mut p = Partie::nouvelle(options(Difficulte::Normal, 2, false, g), 0).unwrap();
+        for _ in 0..12 {
+            let Some((_, n)) = p.presents().map(|(i, h)| (i, h.nom.clone())).next() else { break };
+            let avant = p.informations.len();
+            p.agir(Action::Libre { plan: plan(0, Competence::Persuasion, None, &[]), intention: format!("Je discute avec {n} de la région") }).unwrap();
+            assert_eq!(p.informations.len(), avant + 1, "graine {g}");
+            p.minutes += 24 * 60;
+        }
+    }
+    // Ce que l'IA fait dire à un habitant est noté une fois, et arrive dans sa fiche.
+    let tmp = tempfile::tempdir().unwrap();
+    let mut s = Session::creer(tmp.path(), Partie::nouvelle(options(Difficulte::Normal, 2, false, 1), 0).unwrap()).unwrap();
+    let h = s.partie.monde.quetes[0].donneur;
+    let n = s.partie.monde.habitants[h].nom.clone();
+    let texte = format!("Il parle.\n===PNJ===\n[{{\"nom\":\"{n}\",\"decision\":\"rien\",\"information\":\"Le pont de pierre s'est écroulé la semaine dernière.\"}}]");
+    raconter(&mut s, &texte);
+    raconter(&mut s, &texte);
+    assert_eq!((s.partie.informations.len(), s.partie.informations[0].source.as_str()), (1, n.as_str()));
+    let fiche = atelier_noyau::lire_document(&s.dossier, s.roman.fiche(&format!("habitant:{h}")).unwrap()).unwrap();
+    assert!(fiche.meta["renseignements"].as_str().unwrap().contains("pont de pierre"));
+}
+
+/// Un assaut raconté lance un vrai combat, où l'on peut toujours attaquer et fuir.
+#[test]
+fn un_assaut_raconte_est_un_combat() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut s = Session::creer(tmp.path(), Partie::nouvelle(options(Difficulte::Tranquille, 3, false, 3), 0).unwrap()).unwrap();
+    let h = s.partie.monde.quetes[0].donneur;
+    s.partie.monde.habitants[h].attitude = 0;
+    let n = s.partie.monde.habitants[h].nom.clone();
+    raconter(&mut s, &format!("{n} sort une lame.\n===PNJ===\n[{{\"nom\":\"{n}\",\"decision\":\"attaquer\"}}]"));
+    let mut a = Alea::new(4);
+    let mut tours = 0;
+    while s.partie.combat.is_some() && tours < 200 {
+        let c = s.partie.choix();
+        let a_t_on = |debut: &str| c.iter().any(|c| c.libelle.starts_with(debut));
+        assert!(a_t_on("Attaquer") && a_t_on("Fuir") && a_t_on("Se protéger"));
+        let c = if a.pourcent(40) { ia::action_de_repli(&s.partie, "Je tente quelque chose") } else { a.choisir(&c).action.clone() };
+        s.agir(c).unwrap();
+        tours += 1;
+    }
+    assert!(tours > 0);
+}
+
+/// Recruter, se séparer, remplacer un mort, reprendre après la mort de tous.
+#[test]
+fn le_groupe_change() {
+    use questarium_noyau::personnage::Etat;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut s = Session::creer(tmp.path(), Partie::nouvelle(options(Difficulte::Tranquille, 2, true, 3), 0).unwrap()).unwrap();
+    let h = s.partie.monde.quetes[0].donneur;
+    let nom = s.partie.monde.habitants[h].nom.clone();
+    let fiches = |s: &Session| atelier_noyau::ouvrir_projet(&s.dossier).unwrap().types_fiches.iter().find(|t| t.id == "personnages").unwrap().fiches.iter().filter(|f| f.nom == nom).count();
+    let sauvegarde = s.partie.clone();
+    for g in 0.. {
+        s.partie = Partie { alea: Alea::new(g), ..sauvegarde.clone() };
+        s.partie.monde.habitants[h].attitude = 2;
+        s.agir(Action::Recruter { habitant: h, personnage: 0 }).unwrap();
+        if s.partie.groupe.len() == 3 {
+            break;
+        }
+    }
+    assert!(s.partie.groupe[2].debout() && s.partie.soignes.len() == 3 && s.partie.presents().all(|(i, _)| i != h));
+    assert_eq!((fiches(&s), s.roman.fiche(&format!("habitant:{h}"))), (1, None));
+    assert_eq!(s.partie.monde.quetes[0].etat, questarium_noyau::monde::EtatQuete::Proposee);
+    // Ouvrir la partie et relire les fiches ne change rien.
+    let relue = Session::ouvrir(&s.dossier).unwrap();
+    assert_eq!(relue.partie, s.partie);
+    s.agir(Action::Separer { heros: 2 }).unwrap();
+    assert!(!s.partie.groupe[2].vivant() && s.partie.presents().any(|(i, _)| i == h));
+    assert_eq!((fiches(&s), s.roman.fiche("heros:2")), (1, None));
+
+    // Personne n'est mort : pas de remplaçant. Puis si.
+    let fiche = Fiche { nom: "Nouvelle".into(), archetype: "rodeur".into(), race: "nain".into(), ..Fiche::default() };
+    let rejoindre = Action::Rejoindre { fiche: fiche.clone() };
+    assert!(s.agir(rejoindre.clone()).is_err());
+    s.partie.groupe[0].etat = Etat::Mort;
+    s.partie.groupe[0].pv = 0;
+    s.agir(rejoindre.clone()).unwrap();
+    let n = s.partie.groupe.last().unwrap();
+    assert!(n.race == "nain" && n.dons.vie == 3 && s.partie.a_remplacer().is_none());
+    assert!(s.agir(rejoindre).is_err());
+
+    // Tout le monde est tombé : quelqu'un reprend l'histoire.
+    s.partie.groupe.iter_mut().filter(|h| h.vivant()).for_each(|h| (h.etat, h.pv) = (Etat::Mort, 0));
+    s.partie.perdue = true;
+    s.agir(Action::Rejoindre { fiche: Fiche { nom: "Dernière".into(), race: "Sylvide".into(), race_description: "Un peuple de feuilles.".into(), ..fiche } }).unwrap();
+    invariants(&s.partie);
+    assert!(!s.partie.perdue && s.partie.vivants() == 1 && s.partie.races.iter().any(|r| r.nom == "Sylvide" && !r.description.is_empty()));
+    assert_eq!(Session::ouvrir(&s.dossier).unwrap().partie, s.partie);
 }

@@ -8,6 +8,7 @@ use crate::libre::{Effet, Force, GenreEffet, Plan, simplifier, trouver};
 use crate::monde::EtatQuete;
 use crate::partie::*;
 use crate::personnage::{Etat, Fiche, Genre, TOTAL_CARACS, TOTAL_COMPETENCES};
+use crate::race::trouver_race;
 use crate::recit;
 use crate::regles::*;
 use crate::theme::Theme;
@@ -87,9 +88,11 @@ pub(crate) fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usi
         v.push(format!("Début de l'histoire : {}", couper(&p.debut, 900)));
     }
     v.push("Groupe du joueur :".into());
-    for h in &p.groupe {
+    let mut races = std::collections::BTreeSet::new();
+    for h in p.groupe.iter().filter(|h| h.etat != Etat::Parti) {
+        races.insert(h.race.as_str());
         let etat = match h.etat {
-            Etat::Mort => h.genre.accorder("mort", "morte"),
+            Etat::Mort | Etat::Parti => h.genre.accorder("mort", "morte"),
             Etat::HorsDeCombat => h.genre.accorder("à terre, inconscient", "à terre, inconsciente"),
             Etat::Debout if h.pv * 3 < h.pv_max() => h.genre.accorder("gravement blessé", "gravement blessée"),
             Etat::Debout if h.pv < h.pv_max() => h.genre.accorder("légèrement blessé", "légèrement blessée"),
@@ -98,7 +101,7 @@ pub(crate) fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usi
         let doues: Vec<&str> = Competence::TOUTES.into_iter().filter(|c| h.niveau(*c) >= 2).map(|c| t.competence(c)).collect();
         let arme = t.arme(&h.arme).map_or("", |a| a.nom.as_str()).to_lowercase();
         let desc = if h.description.is_empty() { String::new() } else { format!(" {}", couper(&h.description, 200)) };
-        v.push(format!("- {}, {}, {}, {etat}. Arme : {arme}. Points forts : {}.{desc}", h.nom, h.genre.mot(), h.archetype.to_lowercase(), doues.join(", ").to_lowercase()));
+        v.push(format!("- {}, {}, {}{}, {etat}. Arme : {arme}. Points forts : {}.{desc}", h.nom, h.genre.mot(), race(p, &h.race, h.genre), h.archetype.to_lowercase(), doues.join(", ").to_lowercase()));
     }
     v.push(format!("Possessions : {} {}, {} × {}{}.", p.or, t.monnaie, p.remedes, t.remede.to_lowercase(), p.objets.iter().map(|o| format!(", {o}")).collect::<String>()));
     if let Some(c) = &p.combat {
@@ -120,9 +123,12 @@ pub(crate) fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usi
     } else if let Some(m) = &p.menace {
         v.push(format!("DANGER repéré, qui n'a pas encore vu le groupe : {}.", recit::liste(&m.adversaires.iter().map(|a| a.nom.as_str()).collect::<Vec<_>>())));
     }
+    let mut presents = 0;
     for (_, h) in p.presents() {
+        presents += 1;
+        races.insert(h.race.as_str());
         let etat = if h.a_terre == Some(p.jour()) { "à terre, sans connaissance" } else { recit::attitude(h.attitude, h.genre) };
-        let mut s = format!("Habitant présent : {}, {}, {}, caractère {}, {etat}.", h.nom, h.genre.mot(), h.metier, h.temperament);
+        let mut s = format!("Habitant présent : {}, {}, {}{}, caractère {}, {etat}.", h.nom, h.genre.mot(), race(p, &h.race, h.genre), h.metier, h.temperament);
         if h.suit {
             s += " Voyage avec le groupe.";
         }
@@ -135,6 +141,25 @@ pub(crate) fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usi
             s += &format!(" Se souvient : {}", h.memoire[h.memoire.len().saturating_sub(5)..].join(" "));
         }
         v.push(s);
+    }
+    if presents == 0 && p.combat.is_none() {
+        v.push("Aucun habitant n'est présent.".into());
+    }
+    // Un petit modèle oublie vite qui est resté en arrière : on le lui dit.
+    let ailleurs: Vec<String> = p
+        .monde
+        .habitants
+        .iter()
+        .filter(|h| h.rencontre && !h.mort && h.recrute.is_none() && (h.lieu != p.lieu || h.absent == Some(p.jour()) || (p.donjon.is_some() && !h.suit)))
+        .rev()
+        .take(12)
+        .map(|h| if h.lieu == p.lieu && p.donjon.is_none() { format!("{} (parti pour la journée)", h.nom) } else { format!("{} ({})", h.nom, p.monde.lieux[h.lieu].nom) })
+        .collect();
+    if !ailleurs.is_empty() {
+        v.push(format!("ABSENTS, restés ailleurs, qui ne peuvent ni apparaître ni parler ici : {}.", ailleurs.join(", ")));
+    }
+    for r in p.races.iter().filter(|r| races.contains(r.id.as_str()) && (!r.apparence.is_empty() || !r.particularites.is_empty())).take(5) {
+        v.push(format!("Race « {} » : {} {}", r.nom, couper(&r.apparence, 160), couper(&r.particularites, 120)));
     }
     for q in &p.monde.quetes {
         let etat = match q.etat {
@@ -149,6 +174,11 @@ pub(crate) fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usi
     }
     let connus: Vec<&str> = p.monde.lieux.iter().filter(|l| l.connu && l.contree == p.monde.lieux[p.lieu].contree).map(|l| l.nom.as_str()).collect();
     v.push(format!("Lieux connus : {}.", connus.join(", ")));
+
+    let appris: Vec<String> = p.informations.iter().rev().take(6).map(|i| format!("{} ({})", i.texte.trim_end_matches('.'), i.source)).collect();
+    if !appris.is_empty() {
+        v.push(format!("Déjà appris par le groupe : {}.", couper(&appris.join(" ; "), 900)));
+    }
 
     let mut s = couper(&v.join("\n"), taille * 2 / 3);
     // Le passé, du plus récent au plus ancien, tant qu'il reste de la place.
@@ -177,6 +207,12 @@ pub(crate) fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usi
         s += &format!("\n\nDerniers événements :\n{passe}");
     }
     s
+}
+
+/// « naine, », ou rien.
+fn race(p: &Partie, id: &str, genre: Genre) -> String {
+    let r = p.race_de(id, genre);
+    if r.is_empty() { r } else { format!("{r}, ") }
 }
 
 /// Le récit déjà lu par le joueur, du plus récent au plus ancien : les contes de
@@ -237,6 +273,14 @@ souvenir_reussite et souvenir_echec : une phrase courte au passé si le monde do
     for (i, c) in choix.iter().enumerate() {
         liste += &format!("{}. {}{}\n", i + 1, if c.categorie == Categorie::Acheter { "Acheter : " } else { "" }, c.libelle);
     }
+    let systeme = systeme
+        + if en_combat {
+            "\nUn combat est en cours : attaquer, se protéger, parlementer et fuir sont toujours possibles."
+        } else {
+            "\nPoser une question, discuter ou se renseigner auprès d'un habitant présent : ajoute dans reussite l'effet « information », avec son nom pour cible.\n\
+Proposer à un habitant de rejoindre le groupe pour de bon : c'est l'action « Recruter » de la liste, si elle y est.\n\
+Attaquer quelqu'un, ou riposter dans une bagarre racontée juste avant : l'effet « combattre »."
+        };
     let mut texte = situation(p, journal, u64::MAX, taille.saturating_sub(systeme.len() + liste.len() + intention.len()).max(2500));
     texte += &format!("\n\nActions de la liste :\n{liste}\nTexte du joueur :\n« {} »\n\nTa réponse, en JSON :", intention.trim());
     demande(systeme, texte)
@@ -349,6 +393,13 @@ pub fn demande_recit(p: &Partie, journal: &[Entree], reprise: Option<u64>, taill
         return None;
     }
     let depuis = reprise.unwrap_or(faits[0].n);
+    let combat = if p.combat.is_some() {
+        "Un combat est en cours et n'est pas fini : ne raconte ni victoire, ni fuite, ni reddition, et arrête-toi avant le prochain coup."
+    } else if p.menace.is_some() {
+        "Le danger repéré n'a pas encore vu le groupe : ne raconte ni assaut ni coups, laisse le joueur décider."
+    } else {
+        "Le combat raconté dans les faits, s'il y en a un, est terminé. N'ajoute ni assaut, ni coups échangés, ni adversaire qui surgit."
+    };
     let systeme = format!(
         "Tu es le conteur d'un jeu de rôle. Tu racontes en français, au présent, en t'adressant au groupe par « vous ».\n\
 Tonalité {} : {}\n\
@@ -360,6 +411,9 @@ Le programme a déjà décidé de ce qui arrive ; tu mets ces faits en scène, d
 - Si le joueur observe, demande ou bavarde, réponds par ce que ses personnages voient et entendent. Tu peux inventer les détails du décor, en accord avec ce qui est déjà connu.\n\
 - Pas de chiffres, de points, de dés ni de vocabulaire de règles. Pas de titre, de liste ni de commentaire.\n\
 - Respecte le genre de chacun dans tous les accords : elle, blessée, prête, la guerrière pour une femme ; il, blessé, prêt pour un homme.{}\n\
+- Seuls sont là le groupe et les habitants dits présents. N'en fais apparaître, parler ou suivre aucun autre, même s'il était dans la scène d'avant ; quand le groupe voyage, les autres restent chez eux.\n\
+- Quand quelqu'un répond ou renseigne le groupe, fais-lui dire en dialogue une information précise : d'abord celle des faits, sans en changer l'essentiel. Personne n'accepte de parler pour ne rien dire.\n\
+- {combat}\n\
 - Garde exacts les noms, les indices et les directions utiles : le joueur en a besoin.\n\
 - Ne termine pas en proposant des choix ; laisse la scène ouverte.\n\
 Longueur : de 60 à 150 mots, moins si le moment est bref.{}",
@@ -368,7 +422,14 @@ Longueur : de 60 à 150 mots, moins si le moment est bref.{}",
         if p.groupe.iter().all(|h| h.genre == Genre::Feminin) { " « Vous » désigne ici un groupe de femmes : vous êtes arrivées." } else { "" },
         if ancien.is_some() { " Écris seulement le récit.".into() } else { crate::pnj::consigne(p) }
     );
-    let mut faits: String = faits.iter().map(|e| fait(e) + "\n").collect();
+    // Le groupe a changé de lieu : qui est venu, qui est resté.
+    let avant = faits[0].lieu.filter(|l| *l != p.lieu).or_else(|| journal.iter().rev().find(|e| e.n < depuis).and_then(|e| e.lieu).filter(|l| *l != p.lieu));
+    let voyage = avant.filter(|_| p.donjon.is_none() && reprise.is_none()).map(|l| {
+        let avec: Vec<&str> = p.presents().filter(|(_, h)| h.suit).map(|(_, h)| h.nom.as_str()).collect();
+        let avec = if avec.is_empty() { "Aucun habitant n'est venu avec lui.".to_string() } else { format!("Seuls l'accompagnent : {}.", avec.join(", ")) };
+        format!("À savoir : le groupe a quitté ce lieu : {}. {avec} Les gens rencontrés là-bas y sont restés.\n", p.monde.lieux[l].nom)
+    });
+    let mut faits: String = faits.iter().map(|e| fait(e) + "\n").chain(voyage).collect();
     if faits.chars().count() > 5000 {
         let n = faits.chars().count();
         faits = format!("{}\n[…]\n{}", faits.chars().take(1500).collect::<String>(), faits.chars().skip(n - 3300).collect::<String>());
@@ -428,7 +489,7 @@ pub fn demande_debuts(o: &Options, idee: &str) -> Option<Vec<Message>> {
         .iter()
         .map(|f| {
             let a = t.archetypes.iter().find(|a| a.id == f.archetype).map_or("", |a| a.nom.as_str());
-            format!("- {}, {}, {}. {}\n", f.nom, f.genre.mot(), t.accorder(a, f.genre).to_lowercase(), f.description)
+            format!("- {}, {}, {}{}. {}\n", f.nom, f.genre.mot(), race_choisie(&t, f), t.accorder(a, f.genre).to_lowercase(), f.description)
         })
         .collect();
     let systeme = format!(
@@ -463,19 +524,30 @@ pub fn lire_debuts(reponse: &str) -> Vec<String> {
 
 // ------------------------------------------------------------ personnages
 
+/// « naine, » : la race voulue à la création, même inventée par le joueur.
+fn race_choisie(t: &Theme, f: &Fiche) -> String {
+    match trouver_race(&t.races, &f.race) {
+        Some(r) => r.accorder(f.genre).to_lowercase() + ", ",
+        None if f.race.trim().is_empty() => String::new(),
+        None => format!("{} ({}), ", f.race.trim(), couper(f.race_description.trim(), 300)),
+    }
+}
+
 /// Un personnage du groupe, inventé ou complété à partir de ce que le joueur a déjà écrit.
 pub fn demande_personnage(o: &Options, numero: usize, idee: &str) -> Option<Vec<Message>> {
     let t = Theme::trouver(&o.theme).ok()?;
     let f = o.groupe.get(numero)?;
     let archetypes: String = t.archetypes.iter().map(|a| format!("- {} : {} {}\n", a.id, a.nom, a.description)).collect();
+    let races: String = t.races.iter().map(|r| format!("- {} : {}\n", r.id, couper(&r.apparence, 120))).collect();
     let caracs = Carac::TOUTES.iter().map(|c| c.id()).collect::<Vec<_>>().join(", ");
     let competences = Competence::TOUTES.iter().map(|c| format!("{} ({})", c.id(), t.competence(*c))).collect::<Vec<_>>().join(", ");
     let systeme = format!(
         "Tu crées un personnage de jeu de rôle, en français. Univers : {}. {}\nTonalité {}.\n\
 Réponds avec un seul objet JSON, sans rien autour :\n\
-{{\"nom\":\"\",\"genre\":\"feminin ou masculin\",\"archetype\":\"\",\"description\":\"\",\"caracs\":{{\"force\":5}},\"competences\":{{\"perception\":2}}}}\n\
+{{\"nom\":\"\",\"genre\":\"feminin ou masculin\",\"race\":\"\",\"archetype\":\"\",\"description\":\"\",\"caracs\":{{\"force\":5}},\"competences\":{{\"perception\":2}}}}\n\
+- race, une seule de cette liste, sauf si le joueur en a voulu une autre :\n{races}\
 - archetype, un seul de cette liste :\n{archetypes}\
-- description : deux ou trois phrases sur l'apparence, le passé et le caractère, accordées au genre.\n\
+- description : deux ou trois phrases sur l'apparence (celle de sa race), le passé et le caractère, accordées au genre.\n\
 - caracs : les six ({caracs}), de 2 à 9, {TOTAL_CARACS} points au total, selon le personnage.\n\
 - competences : quelques-unes, de 1 à 3, {TOTAL_COMPETENCES} points au total. Au choix : {competences}.\n\
 Garde tout ce que le joueur a déjà décidé et complète le reste.",
@@ -487,6 +559,9 @@ Garde tout ce que le joueur a déjà décidé et complète le reste.",
     }
     if f.genre != Genre::NonPrecise {
         texte += &format!("Genre, à garder : {}\n", f.genre.nom().to_lowercase());
+    }
+    if !f.race.trim().is_empty() {
+        texte += &format!("Race, à garder : {}\n", race_choisie(&t, f).trim_end_matches(", "));
     }
     if !f.archetype.is_empty() {
         texte += &format!("Archétype, à garder : {}\n", f.archetype);
@@ -551,5 +626,6 @@ pub fn lire_personnage(o: &Options, numero: usize, reponse: &str) -> Option<Fich
     }
     let nom = if nom.is_empty() { t.prenoms.first()?.clone() } else { nom };
     let genre = if f.genre == Genre::NonPrecise { Genre::lire(&lu("genre")).unwrap_or_default() } else { f.genre };
-    Some(Fiche { nom, archetype: a.id.clone(), genre, description: { let d = lu("description"); if d.is_empty() { f.description.clone() } else { d } }, caracs: Some(caracs), competences: Some(competences) })
+    let race = if f.race.trim().is_empty() { trouver_race(&t.races, &lu("race")).or(t.races.first()).map_or(String::new(), |r| r.id.clone()) } else { f.race.clone() };
+    Some(Fiche { race, race_description: f.race_description.clone(), nom, archetype: a.id.clone(), genre, description: { let d = lu("description"); if d.is_empty() { f.description.clone() } else { d } }, caracs: Some(caracs), competences: Some(competences) })
 }

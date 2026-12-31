@@ -47,6 +47,9 @@ fn lire_partie(chemin: &Path) -> Resultat<Partie> {
     }
     let theme = Theme::trouver(&p.theme)?;
     p.monde.habitants.iter_mut().for_each(|h| h.doter(&theme)); // parties d'avant la 0.4
+    if p.races.is_empty() {
+        p.races = theme.races.clone(); // parties d'avant la 0.5
+    }
     if p.version < 2 {
         p.racontee = p.derniere; // l'IA ne raconte pas tout le passé
     }
@@ -168,6 +171,7 @@ impl Session {
         self.partie.raconter(&crate::ia::nettoyer_recit(texte), depuis);
         if nouveau {
             self.partie.jouer_pnj(&crate::pnj::lire_decisions(suite));
+            self.partie.invitation = false;
         }
         self.enregistrer()
     }
@@ -334,7 +338,7 @@ pub fn lister(racine: &Path) -> Resultat<Vec<Resume>> {
                 titre: roman::titre(&d).unwrap_or_else(|| p.titre.clone()),
                 lieu: format!("Jour {}, {}", p.jour(), p.monde.lieux[p.lieu].nom),
                 image: p.monde.lieux[p.lieu].image.clone(),
-                detail: p.groupe.iter().map(|h| h.nom.as_str()).collect::<Vec<_>>().join(", "),
+                detail: p.groupe.iter().filter(|h| h.etat != crate::personnage::Etat::Parti).map(|h| h.nom.as_str()).collect::<Vec<_>>().join(", "),
                 perdue: p.perdue,
                 erreur: None,
                 modifiee,

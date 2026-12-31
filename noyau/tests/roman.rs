@@ -11,7 +11,7 @@ fn options() -> Options {
         difficulte: Difficulte::Tranquille,
         mort_definitive: false,
         debut: "Il pleuvait depuis *trois* jours.".into(),
-        groupe: ["guerrier", "mage"].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), genre: Default::default(), description: String::new(), caracs: None, competences: None }).collect(),
+        groupe: ["guerrier", "mage"].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), ..Fiche::default() }).collect(),
         graine: Some(8),
     }
 }
@@ -41,7 +41,7 @@ fn la_partie_est_un_roman() {
     let p = atelier_noyau::ouvrir_projet(&d).unwrap();
     assert_eq!((p.infos.titre.as_str(), p.chapitres.len(), p.chapitres[0].titre.as_str()), ("Le val d'or", 1, "Jour 1"));
     let types: Vec<_> = p.types_fiches.iter().map(|t| (t.id.as_str(), t.fiches.len())).collect();
-    assert_eq!(types.iter().map(|t| t.0).collect::<Vec<_>>(), ["lieux", "objets", "personnages", "quetes"]);
+    assert_eq!(types.iter().map(|t| t.0).collect::<Vec<_>>(), ["lieux", "objets", "personnages", "quetes", "races"]);
     assert!(types.iter().all(|t| t.1 > 0 || t.0 == "objets"), "{types:?}");
     let t = manuscrit(&d);
     assert!(t.contains("La pluie cesse enfin.") && !t.contains("trois") && !t.contains("PNJ"), "{t}");
@@ -212,20 +212,23 @@ fn modeles_de_la_version_precedente() {
     fs::write(&perso, r#"{"title":"Gens","properties":{"nom":{"type":"string","title":"Nom"},"totem":{"type":"string","title":"Totem"}},"x-ordre":["nom","totem"]}"#).unwrap();
     fs::remove_file(d.join("modeles/objets.schema.json")).unwrap();
     let suivi = d.join("partie/roman.json");
-    fs::write(&suivi, fs::read_to_string(&suivi).unwrap().replace("\"modeles\": 2", "\"modeles\": 0")).unwrap();
+    fs::write(&suivi, fs::read_to_string(&suivi).unwrap().replace("\"modeles\": 3", "\"modeles\": 0")).unwrap();
     // Les habitants d'alors n'avaient ni genre ni compétences.
     let etat = d.join("partie/etat.json");
     let mut v: serde_json::Value = serde_json::from_slice(&fs::read(&etat).unwrap()).unwrap();
     for h in v["monde"]["habitants"].as_array_mut().unwrap() {
-        for k in ["genre", "caracs", "competences", "vie_bonus"] {
+        for k in ["genre", "caracs", "competences", "vie_bonus", "race", "dons"] {
             h.as_object_mut().unwrap().remove(k);
         }
     }
     fs::write(&etat, v.to_string()).unwrap();
     let ouverte = Session::ouvrir(&d).unwrap();
-    assert_eq!(ouverte.partie.monde.habitants, s.partie.monde.habitants);
+    for (a, b) in ouverte.partie.monde.habitants.iter().zip(&s.partie.monde.habitants) {
+        assert_eq!((&a.nom, a.genre, a.caracs.len(), a.race.as_str()), (&b.nom, b.genre, 6, ""));
+    }
     let m: serde_json::Value = serde_json::from_slice(&fs::read(&perso).unwrap()).unwrap();
-    assert_eq!((m["title"].as_str(), m["x-ordre"][1].as_str(), m["x-ordre"][2].as_str()), (Some("Gens"), Some("genre"), Some("totem")));
+    assert_eq!(m["title"], "Gens");
+    assert_eq!(m["x-ordre"].as_array().unwrap()[..4], ["nom", "genre", "race", "totem"]);
     assert!(m["properties"]["combat_rapproche"].is_object() && d.join("modeles/objets.schema.json").exists());
     fs::remove_file(d.join("modeles/objets.schema.json")).unwrap();
     Session::ouvrir(&d).unwrap();
@@ -235,7 +238,7 @@ fn modeles_de_la_version_precedente() {
 #[test]
 fn personnage_propose_par_l_ia() {
     let mut o = options();
-    o.groupe[1] = Fiche { nom: String::new(), archetype: String::new(), genre: Default::default(), description: "Borgne.".into(), caracs: None, competences: None };
+    o.groupe[1] = Fiche { nom: String::new(), archetype: String::new(), description: "Borgne.".into(), ..Fiche::default() };
     let m = questarium_noyau::ia::demande_personnage(&o, 1, "").unwrap();
     assert!(m.last().unwrap().contenu.contains("Borgne."));
     let r = r#"Voici : {"nom":"Ysolde","genre":"féminin","archetype":"Voleuse","description":"Elle est borgne et rusée.","caracs":{"force":9,"agilite":9,"constitution":9,"intelligence":9,"volonte":9,"charisme":9},"competences":{"discretion":7,"perception":3,"esquive":3,"savoir":3}}"#;
@@ -244,4 +247,30 @@ fn personnage_propose_par_l_ia() {
     o.groupe[1] = f;
     let p = Partie::nouvelle(o, 0).unwrap();
     assert_eq!(p.groupe[1].archetype, "Voleuse");
+}
+
+/// Les races ont leurs fiches : on les corrige, on en ajoute, et les personnages suivent.
+#[test]
+fn les_races_se_corrigent_dans_leurs_fiches() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut o = options();
+    o.groupe[0].race = "nain".into();
+    let mut s = Session::creer(dir.path(), Partie::nouvelle(o, 0).unwrap()).unwrap();
+    let d = s.dossier.clone();
+    let i = s.partie.races.iter().position(|r| r.id == "nain").unwrap();
+    let nain = s.roman.fiche(&format!("race:{i}")).unwrap().to_string();
+    let heros = s.roman.fiche("heros:0").unwrap().to_string();
+    assert_eq!(atelier_noyau::lire_document(&d, &heros).unwrap().meta["race"], nain.as_str());
+    let vie = s.partie.groupe[0].pv_max();
+    retoucher(&d, &nain, &[("don_vie", 9.into()), ("apparence", "Une barbe bleue.".into())]);
+    let neuve = atelier_noyau::creer_fiche(&d, "races", "Zorglien").unwrap();
+    retoucher(&d, &neuve, &[("apparence", "Trois yeux.".into()), ("don_protection", 7.into()), ("force", 2.into())]);
+    s.relire_fiches().unwrap();
+    assert_eq!((s.partie.groupe[0].pv_max(), s.partie.races[i].apparence.as_str()), (vie + 6, "Une barbe bleue."));
+    let z = s.partie.races.last().unwrap().clone();
+    assert_eq!((z.id.as_str(), z.dons.protection, z.caracs[&Carac::Force]), ("zorglien", 2, 2));
+    retoucher(&d, &heros, &[("race", neuve.into())]);
+    s.relire_fiches().unwrap();
+    assert_eq!((s.partie.groupe[0].race.as_str(), s.partie.groupe[0].dons.protection), ("zorglien", 2));
+    assert_eq!(Session::ouvrir(&d).unwrap().partie, s.partie);
 }
