@@ -69,6 +69,7 @@ jobs:
       - name: Partie jouée de bout en bout
         run: flutter test integration_test/jeu_test.dart -d "$SIMULATEUR"
       - name: Écrire, être compris, lire le récit (faux service d'IA)
+        if: always()
         run: |
           mkdir -p captures
           ( n=1000; while true; do

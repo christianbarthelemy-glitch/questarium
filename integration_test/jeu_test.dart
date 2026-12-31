@@ -22,14 +22,11 @@ void main() {
   Future<void> capturer(WidgetTester t, String nom) async {
     final dossier = Platform.environment['QUESTARIUM_CAPTURES'];
     if (dossier == null) return;
-    await liaison.setSurfaceSize(const Size(744, 1133));
     await t.pump(const Duration(milliseconds: 600));
     await t.pump(const Duration(milliseconds: 600));
     expect(t.takeException(), isNull, reason: nom);
     final image = await (liaison.renderViews.first.debugLayer! as OffsetLayer).toImage(Offset.zero & liaison.renderViews.first.flutterView.physicalSize);
     await File('$dossier/$nom.png').writeAsBytes((await image.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List());
-    await liaison.setSurfaceSize(null);
-    await t.pump(const Duration(milliseconds: 300));
   }
 
   /// Le noyau travaille à part : sur une machine lente, l'écran est calme avant que ce soit fini.
@@ -43,6 +40,8 @@ void main() {
 
   testWidgets('créer, jouer, reprendre', (t) async {
     expect(Platform.isIOS || Platform.environment['QUESTARIUM_DOSSIER'] != null, isTrue, reason: 'le test ne doit pas toucher aux vraies parties');
+    // La taille d'un iPad mini, pour trouver ici ce qui n'y tiendrait pas.
+    if (!Platform.isIOS) await liaison.setSurfaceSize(const Size(744, 1133));
     await app.main();
     await Reglages.instance.modifier((r) => r.iaSource = 'aucune');
     await t.pumpAndSettle();
@@ -77,6 +76,8 @@ void main() {
 
     // Se séparer de quelqu'un : il devient un habitant, et le dernier ne peut pas partir.
     final nombre = listeDe(jeu.vue!['groupe']).length, parti = listeDe(jeu.vue!['groupe']).last['nom'] as String;
+    await t.tap(find.text('Groupe').last);
+    await t.pumpAndSettle();
     await t.tap(find.text(parti).first);
     await t.pumpAndSettle();
     await capturer(t, 'fiche-separer');
@@ -86,6 +87,8 @@ void main() {
     await jusqua(t, () => !jeu.occupe && listeDe(jeu.vue!['habitants']).any((h) => h['nom'] == parti));
     expect(listeDe(jeu.vue!['groupe']).where((h) => h['etat'] == 'debout'), hasLength(nombre - 1));
     await capturer(t, 'separe');
+    await t.tap(find.text('Récit').last);
+    await t.pumpAndSettle();
     if (nombre == 2) {
       expect(listeDe(jeu.vue!['choix']).any((c) => (c['action'] as Json)['type'] == 'separer'), isFalse);
     }
