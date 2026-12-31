@@ -216,7 +216,7 @@ class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin, Wi
           data: themePage(context),
           child: ColoredBox(
             color: Reglages.instance.couleurPage == null ? Colors.transparent : Color(Reglages.instance.couleurPage!),
-            child: PanneauRecit(journal: listeDe(vue['journal']), pied: _Pied(vue: vue)),
+            child: PanneauRecit(journal: listeDe(vue['journal']), cache: jeu.reprise, pied: _Pied(vue: vue)),
           ),
         ),
       ),

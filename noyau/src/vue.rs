@@ -56,7 +56,7 @@ fn groupe(p: &Partie) -> Vec<Value> {
         .enumerate()
         .map(|(i, h)| {
             json!({
-                "numero": i, "portrait": h.portrait,
+                "numero": i, "portrait": h.portrait, "retire": h.retire, "retirable": p.peut_retirer(i),
                 "nom": h.nom, "genre": h.genre, "race": p.race_de(&h.race, h.genre),
                 "particularites": trouver_race(&p.races, &h.race).map(|r| &r.particularites),
                 "recrute": h.habitant.is_some(), "archetype": h.archetype, "description": h.description, "etat": h.etat,

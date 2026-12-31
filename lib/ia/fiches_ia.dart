@@ -6,6 +6,7 @@ import '../modele.dart';
 import '../src/rust/api/ia.dart';
 import '../src/rust/api/projet.dart';
 import 'assistant.dart';
+import 'consignes.dart';
 
 /// Passages de la partie où ce nom apparaît, dans la limite de [taille] caractères.
 Future<String> passagesSur(ProjetInfo projet, String nom, int taille) async {
@@ -62,27 +63,16 @@ List<MessageIa> consigneFiche({
   };
   // En ne demandant que les champs vides, un petit modèle répond plus vite et ne se perd pas.
   final demandes = [for (final c in champsPourIa(modele)) if (!preserver || !remplis.containsKey(c.cle)) c];
-  return [
-    MessageIa(
-      role: 'system',
-      contenu: "Tu aides un joueur francophone à tenir les fiches de son jeu de rôle (${modele.titre.toLowerCase()}). Univers : $univers. "
-          'Tu réponds uniquement par un objet JSON valide, sans texte autour, sans bloc de code. Tu écris en français. '
-          "Tu restes fidèle à ce que la partie a déjà raconté et tu inventes le reste de façon cohérente. "
-          "Quand un genre est indiqué, tous les accords le respectent : une forgeronne rusée, un forgeron rusé.",
-    ),
-    MessageIa(
-      role: 'user',
-      contenu: [
-        'Fiche : ${modele.titreSingulier}.',
-        if (remplis.isNotEmpty) 'Ce que la fiche contient déjà :\n${const JsonEncoder.withIndent('  ').convert(remplis)}',
-        if (notes.trim().isNotEmpty) 'Notes du joueur :\n<<<\n${notes.trim()}\n>>>',
-        if (idee.trim().isNotEmpty) 'Ce que le joueur demande :\n<<<\n${idee.trim()}\n>>>',
-        if (passages.isNotEmpty) 'Ce que la partie a raconté :\n<<<\n$passages\n>>>',
-        'Champs à remplir (clé, sens, valeur attendue) :\n${demandes.map(_descriptionChamp).join('\n')}',
-        'Réponds par un objet JSON dont les clés sont celles de ces champs.',
-      ].join('\n\n'),
-    ),
-  ];
+  return ConsignesIa.messages('fiche', {
+    'type_fiche': modele.titre.toLowerCase(),
+    'nom_fiche': modele.titreSingulier,
+    'univers': univers,
+    'contenu': remplis.isEmpty ? '' : const JsonEncoder.withIndent('  ').convert(remplis),
+    'notes': notes.trim(),
+    'demande': idee.trim(),
+    'passages': passages,
+    'champs': demandes.map(_descriptionChamp).join('\n'),
+  });
 }
 
 /// Lit la réponse de l'IA selon les champs du modèle. Les clés inconnues et les valeurs
@@ -118,17 +108,5 @@ Map<String, dynamic> lireReponseFiche(String reponse, Modele modele) {
 }
 
 /// Décrire l'image d'une fiche. [demande] : ce que le joueur veut précisément.
-List<MessageIa> consigneDecrireImage({required String univers, required String sujet, required String demande}) => [
-      MessageIa(role: 'system', contenu: 'Tu écris les descriptions d\'un jeu de rôle, en français soigné. Univers : $univers.'),
-      MessageIa(
-        role: 'user',
-        contenu: [
-          demande.trim().isNotEmpty
-              ? 'Voici ce que le joueur attend de la description : ${demande.trim()}'
-              : 'Décris ce que montre cette image, comme un conteur qui la prend pour modèle : apparence, détails marquants, couleurs, lumière, atmosphère.',
-          if (sujet.trim().isNotEmpty) 'Cette image illustre la fiche « ${sujet.trim()} ».',
-          'Écris la description en 100 mots environ. Décris seulement ce qui se voit, sans inventer de nom ni d\'histoire, '
-              'et sans parler de « l\'image » ou de « la photo ». Réponds par la description seule.',
-        ].join('\n'),
-      ),
-    ];
+List<MessageIa> consigneDecrireImage({required String univers, required String sujet, required String demande}) =>
+    ConsignesIa.messages('decrire_image', {'univers': univers, 'sujet': sujet.trim(), 'demande': demande.trim()});

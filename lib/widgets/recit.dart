@@ -30,10 +30,28 @@ List<Json> fusionner(List<Json> journal) {
   ];
 }
 
+/// Le menu « Copier ». Quand un bout de la sélection a défilé hors de l'écran, Flutter ne sait
+/// plus où le poser et son erreur couvrait tout l'écran, sans issue : il va alors au milieu.
+Widget menuSelection(BuildContext context, SelectableRegionState region) {
+  try {
+    return AdaptiveTextSelectionToolbar.selectableRegion(selectableRegionState: region);
+  } catch (_) {
+    final boite = context.findAncestorStateOfType<NavigatorState>()?.context.findRenderObject() ?? region.context.findRenderObject();
+    if (boite is! RenderBox || !boite.hasSize) return const SizedBox.shrink();
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: TextSelectionToolbarAnchors(primaryAnchor: boite.localToGlobal(boite.size.center(Offset.zero))),
+      buttonItems: region.contextMenuButtonItems,
+    );
+  }
+}
+
 /// Le récit, du plus ancien au plus récent ; reste calé en bas.
 class PanneauRecit extends StatelessWidget {
-  const PanneauRecit({super.key, required this.journal, this.pied});
+  const PanneauRecit({super.key, required this.journal, this.pied, this.cache});
   final List<Json> journal;
+
+  /// Récit en train d'être raconté autrement : le premier fait qu'il raconte.
+  final int? cache;
 
   /// Affiché après la dernière entrée : récit en cours, actions sur le récit.
   final Widget? pied;
@@ -41,8 +59,9 @@ class PanneauRecit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), s = t.colorScheme;
-    final entrees = fusionner(journal);
+    final entrees = [for (final e in fusionner(journal)) if (cache == null || e['genre'] != 'conte' || e['depuis'] != cache) e];
     return SelectionArea(
+      contextMenuBuilder: menuSelection,
       child: ListView.builder(
         reverse: true,
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
@@ -55,6 +74,7 @@ class PanneauRecit extends StatelessWidget {
             'info' => t.textTheme.bodyMedium?.copyWith(color: s.primary, fontWeight: FontWeight.w600),
             'action' => t.textTheme.bodyLarge?.copyWith(fontStyle: FontStyle.italic),
             'combat' => t.textTheme.bodySmall,
+            'geste' => t.textTheme.bodySmall?.copyWith(color: s.onSurfaceVariant),
             _ => styleRecit(context),
           };
           final texte = e['texte'] as String;

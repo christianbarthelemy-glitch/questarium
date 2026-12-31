@@ -4,6 +4,7 @@
 //! qu'il joue ont décidé. Le programme garde ce que les règles permettent et ignore le
 //! reste : une réponse illisible, courante avec un petit modèle local, laisse le récit intact.
 use crate::combat::{Combattant, Ordre};
+use crate::consignes::{self, remplir};
 use crate::ia::mot;
 use crate::libre::{OBJETS_MAX, court, simplifier, trouver};
 use crate::partie::Partie;
@@ -30,40 +31,23 @@ pub struct Decision {
     pub information: String,
 }
 
+/// Ce qui remplace la consigne quand personne n'a rien à décider.
+pub const RECIT_SEUL: &str = " Écris seulement le récit.";
+
 /// La fin de la consigne du conteur : comment déclarer ce que font les personnages qu'il joue.
 pub fn consigne(p: &Partie) -> String {
     let exemple = |nom: &str, decision: &str, cible: &str, plus: &str| format!("{MARQUE}\n[{{\"nom\":\"{nom}\",\"decision\":\"{decision}\",\"cible\":\"{cible}\"{plus}}}]");
     if let Some(c) = &p.combat {
-        let (Some(a), Some(h)) = (c.camp(false).next(), c.camp(true).next()) else { return " Écris seulement le récit.".into() };
-        return format!(
-            "\n\nAprès le récit, dis comment les adversaires encore debout vont se battre, selon leur nature et leur intelligence. Va à la ligne et écris exactement sous cette forme :\n{}\n\
-Une ligne de JSON par adversaire qui change de tactique. decision : attaquer (cible : le personnage visé), proteger, aider (cible : un autre adversaire) ou fuir. \
-Le programme lance les dés : ne dis pas dans le récit si leurs prochains coups portent.",
-            exemple(&c.combattants[a].nom, "attaquer", &c.combattants[h].nom, "")
-        );
+        let (Some(a), Some(h)) = (c.camp(false).next(), c.camp(true).next()) else { return RECIT_SEUL.into() };
+        return remplir(&consignes::consigne("adversaires").demande, &[("exemple", &exemple(&c.combattants[a].nom, "attaquer", &c.combattants[h].nom, ""))]);
     }
-    let accompagner = if p.invitation { "- accompagner : invité par le groupe, il accepte de partir avec lui\n" } else { "" };
-    let mut presents = p.presents().filter(|(_, h)| h.a_terre != Some(p.jour()));
-    let Some((_, premier)) = presents.next() else { return " Écris seulement le récit.".into() };
-    let mut s = format!(
-        "\n\nAprès le récit, si un habitant y a décidé, dit ou appris quelque chose d'important, va à la ligne et écris exactement sous cette forme :\n{}\n\
-decision : une seule, celle que montre ton récit, parmi :\n\
-- rien\n\
-- apprecier ou se_facher : son avis sur le groupe change\n\
-- confier : il apprend au groupe quelque chose d'utile (une affaire, un lieu)\n\
-- avouer : il révèle son secret\n\
-- donner : cible = l'objet, « argent » ou « remede »\n\
-- partir : il s'en va ; cible = le lieu où il va, ou rien s'il revient demain\n\
-{accompagner}- quitter : il cesse d'accompagner le groupe\n\
-- attaquer : hostile, il se jette sur le groupe ; le programme lance alors le combat, ne raconte pas les coups\n\
-information : ce qu'il vient d'apprendre de précis au groupe, en une phrase complète avec les noms et les lieux ; vide s'il n'a rien appris de neuf. Tout ce qu'il révèle dans ton récit doit y être.\n\
-souvenir : ce qu'il retiendra de ce moment, en une phrase courte. Au plus trois habitants. Sans invitation du joueur, personne ne se joint au groupe. Le récit ne doit pas montrer un don, un départ ou une attaque que tu n'écris pas là.",
-        exemple(&premier.nom, "rien", "", ",\"information\":\"\",\"souvenir\":\"Le groupe m'a parlé avec respect.\"")
-    );
-    if let Some((_, h)) = p.presents().find(|(_, h)| h.rencontre && h.apparence.is_empty()).or_else(|| p.presents().find(|(_, h)| h.apparence.is_empty())) {
-        s += &format!("\nTu joues {} pour la première fois : ajoute aussi à sa ligne \"apparence\", \"voix\", \"but\" (ce qu'il veut) et \"secret\", une phrase courte chacun.", h.nom);
-    }
-    s
+    let Some((_, premier)) = p.presents().find(|(_, h)| h.a_terre != Some(p.jour())) else { return RECIT_SEUL.into() };
+    let nouveau = p.presents().find(|(_, h)| h.rencontre && h.apparence.is_empty()).or_else(|| p.presents().find(|(_, h)| h.apparence.is_empty()));
+    remplir(&consignes::consigne("habitants").demande, &[
+        ("exemple", &exemple(&premier.nom, "rien", "", ",\"information\":\"\",\"souvenir\":\"Le groupe m'a parlé avec respect.\"")),
+        ("invitation", if p.invitation { "invité par le groupe, il accepte de partir avec lui" } else { "" }),
+        ("nouveau", nouveau.map_or("", |(_, h)| &h.nom)),
+    ])
 }
 
 /// Le récit d'un côté, ce qui le suit de l'autre.

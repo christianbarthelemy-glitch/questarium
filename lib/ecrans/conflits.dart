@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../conflits.dart';
+import '../widgets/recit.dart' show menuSelection;
 
 class EcranConflits extends StatefulWidget {
   const EcranConflits({super.key, this.dossier, this.premier});
@@ -307,6 +308,7 @@ class _Colonne extends StatelessWidget {
                   ? const Center(child: Text('Le fichier d\'origine n\'existe plus.'))
                   : SingleChildScrollView(
                       child: SelectionArea(
+                        contextMenuBuilder: menuSelection,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [

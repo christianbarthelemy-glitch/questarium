@@ -150,6 +150,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProjetResume dco_decode_projet_resume(dynamic raw);
 
   @protected
+  RapportMusiques dco_decode_rapport_musiques(dynamic raw);
+
+  @protected
   RapportSynchro dco_decode_rapport_synchro(dynamic raw);
 
   @protected
@@ -312,6 +315,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProjetResume sse_decode_projet_resume(SseDeserializer deserializer);
+
+  @protected
+  RapportMusiques sse_decode_rapport_musiques(SseDeserializer deserializer);
 
   @protected
   RapportSynchro sse_decode_rapport_synchro(SseDeserializer deserializer);
@@ -510,6 +516,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_projet_resume(ProjetResume self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rapport_musiques(
+    RapportMusiques self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_rapport_synchro(

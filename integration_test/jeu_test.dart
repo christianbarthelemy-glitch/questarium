@@ -14,6 +14,7 @@ import 'package:questarium/ecrans/partie.dart';
 import 'package:questarium/main.dart' as app;
 import 'package:questarium/reglages.dart';
 import 'package:questarium/widgets/choix.dart';
+import 'package:questarium/widgets/groupe.dart';
 
 void main() {
   final liaison = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -56,6 +57,10 @@ void main() {
     await t.tap(find.textContaining(RegExp(r'^Nain')).last);
     await t.pumpAndSettle();
     await capturer(t, 'creation-race');
+    await t.ensureVisible(find.text('Ajouter un personnage'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ajouter un personnage'));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('commencer')));
     final jeu = Jeu.instance;
     await jusqua(t, () => jeu.vue != null && !jeu.occupe && find.textContaining('Accepter :').evaluate().isNotEmpty);
@@ -66,6 +71,24 @@ void main() {
     expect(listeDe(jeu.vue!['quetes']).first['etat'], 'acceptee');
 
     expect(listeDe(jeu.vue!['groupe']).first['race'], startsWith('nain'));
+
+    // L'action choisie reste écrite, en petit, au-dessus de ce qui arrive.
+    expect(listeDe(jeu.vue!['journal']).where((e) => e['genre'] == 'geste'), isNotEmpty);
+
+    // Se séparer de quelqu'un : il devient un habitant, et le dernier ne peut pas partir.
+    final nombre = listeDe(jeu.vue!['groupe']).length, parti = listeDe(jeu.vue!['groupe']).last['nom'] as String;
+    await t.tap(find.text(parti).first);
+    await t.pumpAndSettle();
+    await capturer(t, 'fiche-separer');
+    await t.tap(find.byKey(const Key('separer')).last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('confirmer-separation')));
+    await jusqua(t, () => !jeu.occupe && listeDe(jeu.vue!['habitants']).any((h) => h['nom'] == parti));
+    expect(listeDe(jeu.vue!['groupe']).where((h) => h['etat'] == 'debout'), hasLength(nombre - 1));
+    await capturer(t, 'separe');
+    if (nombre == 2) {
+      expect(listeDe(jeu.vue!['choix']).any((c) => (c['action'] as Json)['type'] == 'separer'), isFalse);
+    }
 
     // Réglages propres à l'aventure : rangés dans son dossier, sans toucher aux réglages généraux.
     final r = Reglages.instance;
@@ -126,6 +149,18 @@ void main() {
     await jusqua(t, () => jeu.vue != null && !jeu.occupe);
     expect(jeu.vue!['jour'], jour);
     expect(r.styleDemande, 'ink wash'); // l'aventure retrouve son style
+
+    // Un mort peut quitter la liste.
+    final mort = listeDe(jeu.vue!['groupe']).first;
+    if (mort['retirable'] != true) {
+      mort['etat'] = 'mort';
+      mort['retirable'] = true;
+    }
+    unawaited(showDialog<void>(context: t.element(find.byType(EcranPartie)), builder: (_) => const FicheHeros(0)));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('retirer')), findsOneWidget);
+    await t.tap(find.text('Fermer'));
+    await t.pumpAndSettle();
 
     // Un remplaçant : l'écran s'ouvre et crée le personnage.
     jeu.vue!['accueil'] = true;

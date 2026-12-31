@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import 'ia/assistant.dart';
+import 'ia/consignes.dart';
 import 'ia/images.dart';
 import 'reglages.dart';
 import 'src/rust/api/jeu.dart' as noyau;
@@ -52,6 +53,9 @@ class Jeu extends ChangeNotifier {
   /// « comprendre » ou « raconter » pendant que l'IA travaille.
   String? travailIa;
 
+  /// « Raconter autrement » : le récit à remplacer, caché pendant ce temps.
+  int? reprise;
+
   /// Récit en train de s'écrire.
   String brouillon = '';
 
@@ -82,7 +86,10 @@ class Jeu extends ChangeNotifier {
         vue = jsonDecode(await appel()) as Json;
         _ouverte = true;
         final dossier = vue!['dossier'] as String;
-        if (relireReglages || Reglages.instance.aventure?.dossier != dossier) Reglages.instance.ouvrirAventure(dossier);
+        if (relireReglages || Reglages.instance.aventure?.dossier != dossier) {
+          Reglages.instance.ouvrirAventure(dossier);
+          await ConsignesIa.instance.relire(dossier: dossier);
+        }
         if (raconter) await _raconter(null);
       });
 
@@ -101,6 +108,7 @@ class Jeu extends ChangeNotifier {
     } finally {
       occupe = false;
       travailIa = null;
+      reprise = null;
       brouillon = '';
       notifyListeners();
       unawaited(_dessinerSeul());
@@ -165,19 +173,31 @@ class Jeu extends ChangeNotifier {
     final ia = AssistantIa.instance;
     if (_passer || !Reglages.instance.iaRecits || !await ia.pret()) return;
     try {
-      final d = await noyau.demandeRecit(reprise: reprise == null ? null : BigInt.from(reprise), taille: ia.taille);
-      if (d == null) return;
-      final demande = jsonDecode(d) as Json;
-      travailIa = 'raconter';
-      notifyListeners();
-      final texte = StringBuffer();
-      await for (final t in ia.generer(lireMessages(demande['messages']), maxJetons: 900)) {
-        texte.write(t);
-        // Les décisions des personnages suivent le récit : elles ne sont pas pour le joueur.
-        brouillon = noyau.recitSeul(reponse: texte.toString());
+      late Json demande;
+      var recit = '';
+      // Un récit que le joueur a déjà lu est redemandé une fois.
+      for (var essai = 0; essai < 2; essai++) {
+        final d = await noyau.demandeRecit(reprise: reprise == null ? null : BigInt.from(reprise), taille: ia.taille, insister: essai > 0);
+        if (d == null) return;
+        demande = jsonDecode(d) as Json;
+        travailIa = 'raconter';
+        this.reprise = reprise;
+        brouillon = '';
         notifyListeners();
+        final texte = StringBuffer();
+        await for (final t in ia.generer(lireMessages(demande['messages']), maxJetons: 900)) {
+          texte.write(t);
+          // Les décisions des personnages suivent le récit : elles ne sont pas pour le joueur.
+          brouillon = noyau.recitSeul(reponse: texte.toString());
+          notifyListeners();
+        }
+        recit = texte.toString().trim();
+        if (_passer || recit.isEmpty || !await noyau.recitRepete(reponse: recit)) break;
+        if (essai > 0 && reprise != null) {
+          erreurIa = "L'IA a redonné presque le même texte : le récit d'avant est gardé.";
+          return;
+        }
       }
-      var recit = texte.toString().trim();
       // Récit interrompu : on garde les phrases finies, et rien si l'on reprenait un récit déjà complet.
       if (_passer) recit = reprise != null ? '' : (recit = noyau.recitSeul(reponse: recit)).substring(0, recit.lastIndexOf(RegExp(r'[.!?…»]')) + 1);
       if (recit.isEmpty) {
@@ -202,6 +222,7 @@ class Jeu extends ChangeNotifier {
     await _liberer();
     noyau.fermerPartie();
     Reglages.instance.fermerAventure();
+    await ConsignesIa.instance.fermerAventure();
     _ouverte = false;
   }
 
@@ -313,6 +334,7 @@ class Jeu extends ChangeNotifier {
 
   /// Trois débuts d'aventure pour ce groupe.
   static Future<List<String>> debuts(Json options, String idee) async {
+    await ConsignesIa.instance.relire();
     final demande = lireMessages(jsonDecode(await noyau.demandeDebuts(options: jsonEncode(options), idee: idee)));
     final l = noyau.lireDebuts(reponse: await AssistantIa.instance.completer(demande, maxJetons: 900));
     if (l.isEmpty) throw const IaException("L'IA n'a rien proposé d'utilisable. Réessayez.");
@@ -322,6 +344,7 @@ class Jeu extends ChangeNotifier {
   /// Invente ou complète le personnage [numero] d'une nouvelle partie.
   static Future<Json> personnage(Json options, int numero, String idee) async {
     final o = jsonEncode(options);
+    await ConsignesIa.instance.relire();
     final demande = lireMessages(jsonDecode(await noyau.demandePersonnage(options: o, numero: numero, idee: idee)));
     final r = await noyau.lirePersonnage(options: o, numero: numero, reponse: await AssistantIa.instance.completer(demande, maxJetons: 700));
     if (r == null) throw const IaException("L'IA n'a rien proposé d'utilisable. Réessayez.");

@@ -378,12 +378,12 @@ fn lire_les_reponses_de_l_ia() {
 fn recits_demandes() {
     let tmp = tempfile::tempdir().unwrap();
     let mut s = Session::creer(tmp.path(), Partie::nouvelle(options(Difficulte::Normal, 3, true, 5), 0).unwrap()).unwrap();
-    let d = ia::demande_recit(&s.partie, &s.journal, None, 9000).unwrap();
+    let d = ia::demande_recit(&s.partie, &s.journal, None, 9000, false).unwrap();
     assert_eq!(d.depuis, 1);
     s.raconter("Il était une fois le premier récit.", d.depuis, true).unwrap();
-    assert!(ia::demande_recit(&s.partie, &s.journal, None, 9000).is_none());
+    assert!(ia::demande_recit(&s.partie, &s.journal, None, 9000, false).is_none());
     s.agir(ia::action_de_repli(&s.partie, "Je chante à tue-tête")).unwrap();
-    let d = ia::demande_recit(&s.partie, &s.journal, None, 9000).unwrap();
+    let d = ia::demande_recit(&s.partie, &s.journal, None, 9000, false).unwrap();
     let texte = &d.messages[1].contenu;
     let (avant, faits) = texte.split_once("Faits à raconter").unwrap();
     assert!(faits.contains("tue-tête") && !faits.contains("premier récit") && avant.contains("premier récit") && !avant.contains("> Je chante"));
@@ -392,7 +392,7 @@ fn recits_demandes() {
     }
     s.raconter("Une chanson horrible.", d.depuis, false).unwrap();
     // Raconter autrement : mêmes faits, version précédente fournie.
-    let r = ia::demande_recit(&s.partie, &s.journal, Some(d.depuis), 9000).unwrap();
+    let r = ia::demande_recit(&s.partie, &s.journal, Some(d.depuis), 9000, false).unwrap();
     assert_eq!(r.depuis, d.depuis);
     assert!(r.messages[1].contenu.contains("tue-tête") && r.messages[1].contenu.contains("Une chanson horrible."));
     assert_eq!(Session::ouvrir(&s.dossier).unwrap().partie, s.partie);
@@ -405,7 +405,7 @@ fn recits_demandes() {
             break;
         }
         s.agir(a.choisir(&c).action.clone()).unwrap();
-        for m in [ia::demande_action(&s.partie, &s.journal, "Je regarde autour de moi", 9000), ia::demande_recit(&s.partie, &s.journal, Some(1), 9000).unwrap().messages] {
+        for m in [ia::demande_action(&s.partie, &s.journal, "Je regarde autour de moi", 9000), ia::demande_recit(&s.partie, &s.journal, Some(1), 9000, false).unwrap().messages] {
             let n: usize = m.iter().map(|m| m.contenu.chars().count()).sum();
             assert!(n < 12_500, "{n}");
         }
@@ -438,7 +438,7 @@ fn les_habitants_restent_chez_eux() {
     s.agir(Action::Voyager { route }).unwrap();
     assert!(ici.iter().all(|i| s.partie.monde.habitants[*i].lieu == depart));
     if s.partie.combat.is_none() {
-        let d = ia::demande_recit(&s.partie, &s.journal, None, 12000).unwrap();
+        let d = ia::demande_recit(&s.partie, &s.journal, None, 12000, false).unwrap();
         let t = &d.messages[1].contenu;
         assert!(t.contains("ABSENTS") && t.split("ABSENTS").nth(1).unwrap().contains(&a) && t.contains("y sont restés"), "{t}");
     }

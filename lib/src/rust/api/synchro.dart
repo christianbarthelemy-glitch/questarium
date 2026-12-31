@@ -58,6 +58,29 @@ Future<int> testerNextcloud({
   nextcloud: nextcloud,
 );
 
+AvancementSynchro avancementMusiques() =>
+    RustLib.instance.api.crateApiSynchroAvancementMusiques();
+
+/// Les musiques copiées avec les aventures, après la synchronisation ordinaire et sans elle.
+/// `etat` : fichier de cet appareil où noter ce qui est déjà échangé.
+Future<RapportMusiques> synchroniserMusiques({
+  required String dossierLocal,
+  required String adresse,
+  required String utilisateur,
+  required String motDePasse,
+  required String dossierDistant,
+  required bool nextcloud,
+  required String etat,
+}) => RustLib.instance.api.crateApiSynchroSynchroniserMusiques(
+  dossierLocal: dossierLocal,
+  adresse: adresse,
+  utilisateur: utilisateur,
+  motDePasse: motDePasse,
+  dossierDistant: dossierDistant,
+  nextcloud: nextcloud,
+  etat: etat,
+);
+
 class AvancementSynchro {
   final int faits;
   final int total;
@@ -74,6 +97,30 @@ class AvancementSynchro {
           runtimeType == other.runtimeType &&
           faits == other.faits &&
           total == other.total;
+}
+
+class RapportMusiques {
+  final int envoyes;
+  final int recus;
+  final String? erreur;
+
+  const RapportMusiques({
+    required this.envoyes,
+    required this.recus,
+    this.erreur,
+  });
+
+  @override
+  int get hashCode => envoyes.hashCode ^ recus.hashCode ^ erreur.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RapportMusiques &&
+          runtimeType == other.runtimeType &&
+          envoyes == other.envoyes &&
+          recus == other.recus &&
+          erreur == other.erreur;
 }
 
 class RapportSynchro {

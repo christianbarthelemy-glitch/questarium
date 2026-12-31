@@ -1,10 +1,15 @@
 // La musique : ses réglages, et la note en haut de l'écran de jeu.
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../fichiers_en_place.dart';
+import '../ia/telechargement_ia.dart' show enOctets;
 import '../musique.dart';
+import '../musique_copie.dart';
 import '../musique_sources.dart';
 import '../reglages.dart';
+import '../synchro.dart';
 import 'liste_centree.dart';
 import 'partie.dart' show ouvrirReglages;
 import 'reglages.dart' show OngletReglages;
@@ -24,7 +29,9 @@ class PropreAventure extends StatelessWidget {
   final bool nommer;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Reglages.instance, builder: (context, _) => _interrupteur(context));
+
+  Widget _interrupteur(BuildContext context) {
     final r = Reglages.instance;
     final (nom, aide) = groupesAventure[groupe]!;
     if (r.aventure == null) return const SizedBox.shrink();
@@ -39,14 +46,92 @@ class PropreAventure extends StatelessWidget {
               ? 'Les choix ci-dessous ne valent que pour cette aventure, sur tous vos appareils.'
               : 'Cette aventure suit les réglages généraux.'),
       value: propre,
-      onChanged: (v) => r.modifier((r) => r.rendrePropre(groupe, v)),
+      onChanged: (v) async {
+        if (!v && groupe == 'musique' && CopieMusiques.active && !await SauverMusiques.renoncer(context)) return;
+        await r.modifier((r) => r.rendrePropre(groupe, v));
+      },
     );
   }
 }
 
+/// Copier les musiques choisies dans le dossier de l'aventure, pour qu'elles suivent sa sauvegarde.
+class SauverMusiques extends StatefulWidget {
+  const SauverMusiques({super.key});
+
+  /// Retire les copies, après accord ; renvoie faux si le joueur préfère les garder.
+  static Future<bool> renoncer(BuildContext context) async {
+    final m = Reglages.instance.musiqueChoisie;
+    final absents = {for (final s in m.toutes) if (s.copie != null && FileSystemEntity.typeSync(s.lieu!.actuel) == FileSystemEntityType.notFound) s.lieu!.nom};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Ne plus sauver les musiques avec cette aventure ?'),
+        content: Text("Leur copie est retirée du dossier de l'aventure, ici et sur vos autres appareils. Vos fichiers d'origine ne changent pas."
+            '${absents.isEmpty ? '' : '\n\nOriginal introuvable sur cet appareil : ${absents.join(', ')}. Cette musique ne jouerait plus ici.'}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Garder la copie')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Retirer la copie')),
+        ],
+      ),
+    );
+    if (ok == true) await CopieMusiques.instance.desactiver();
+    return ok == true;
+  }
+
+  @override
+  State<SauverMusiques> createState() => _SauverMusiquesState();
+}
+
+class _SauverMusiquesState extends State<SauverMusiques> {
+  String _cle = '';
+  int? _octets;
+
+  void _mesurer(ReglagesMusique m) {
+    final cle = m.toutes.map((s) => s.cle).join('|');
+    if (cle == _cle) return;
+    _cle = cle;
+    _octets = null;
+    CopieMusiques.octets(m).then((o) {
+      if (mounted && cle == _cle) setState(() => _octets = o);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([Reglages.instance, CopieMusiques.instance, Synchro.instance]),
+        builder: (context, _) {
+          final m = Reglages.instance.musiqueChoisie, t = Theme.of(context), copie = CopieMusiques.instance;
+          final active = CopieMusiques.active, locales = m.toutes.any((s) => s.deFichiers && !s.vide);
+          _mesurer(m);
+          final o = _octets, taille = o == null || o == 0 ? '' : ' (${enOctets(o)})';
+          final a = copie.avancement, envoi = Synchro.instance.musiques;
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SwitchListTile(
+              key: const Key('sauver-musiques'),
+              contentPadding: const EdgeInsets.symmetric(vertical: 4),
+              title: const Text('Sauver les musiques avec cette aventure'),
+              subtitle: Text(active
+                  ? "Copiées dans son dossier$taille, elles la suivent sur vos appareils synchronisés."
+                  : locales
+                      ? "Copie les fichiers choisis$taille dans le dossier de l'aventure : elles la suivront sur vos appareils synchronisés. Vos fichiers d'origine ne bougent pas."
+                      : "Les fichiers que vous choisirez seront copiés dans le dossier de l'aventure. Une adresse en ligne la suit déjà."),
+              value: active,
+              onChanged: a != null ? null : (v) => v ? copie.activer() : SauverMusiques.renoncer(context),
+            ),
+            if (a != null) ...[LinearProgressIndicator(value: a.$2 == 0 ? null : a.$1 / a.$2), const SizedBox(height: 4), Text('Copie : ${a.$1} sur ${a.$2}', style: t.textTheme.bodySmall)],
+            if (copie.erreur != null) Text(copie.erreur!, style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.error)),
+            if (active && envoi != null) Text(envoi, style: t.textTheme.bodySmall),
+          ]);
+        },
+      );
+}
+
 class _EcranMusiqueState extends State<EcranMusique> {
   ReglagesMusique get _choix => Reglages.instance.musiqueChoisie;
-  void _changer(ReglagesMusique m) => Reglages.instance.modifier((r) => r.musiqueChoisie = m);
+  Future<void> _changer(SourceMusique principale, Map<String, SourceMusique> ambiances) async {
+    await Reglages.instance.modifier((r) => r.musiqueChoisie = ReglagesMusique(principale: principale, ambiances: ambiances, fichiers: _choix.fichiers));
+    if (CopieMusiques.active) await CopieMusiques.instance.accorder();
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -85,11 +170,12 @@ class _EcranMusiqueState extends State<EcranMusique> {
                 onSelectionChanged: (s) => r.modifier((r) => r.musiqueHasard = s.first),
               ),
               const PropreAventure('musique'),
+              if (r.aventure != null) const SauverMusiques(),
               titre('Musique principale', 'Un fichier est joué en boucle. Un dossier est joué en entier, puis recommence au premier morceau.'),
               _ChoixSource(
                 key: ValueKey('principale-$propre'),
                 source: c.principale,
-                changer: (s) => _changer(ReglagesMusique(principale: s, ambiances: _choix.ambiances)),
+                changer: (s) => _changer(s, _choix.ambiances),
               ),
               titre('Une musique par ambiance (facultatif)', "Le jeu change d'ambiance selon la situation. Sans choix ici, la musique principale continue. Après un combat, la musique d'avant reprend où elle en était."),
               for (final e in ambiances.entries)
@@ -104,7 +190,7 @@ class _EcranMusiqueState extends State<EcranMusique> {
                   children: [
                     _ChoixSource(
                       source: c.ambiances[e.key] ?? const SourceMusique(),
-                      changer: (s) => _changer(ReglagesMusique(principale: _choix.principale, ambiances: {..._choix.ambiances, e.key: s})),
+                      changer: (s) => _changer(_choix.principale, {..._choix.ambiances, e.key: s}),
                     ),
                   ],
                 ),
@@ -234,7 +320,7 @@ class _ChoixSourceState extends State<_ChoixSource> {
           ),
         )
       else if (!s.vide)
-        Padding(padding: const EdgeInsets.only(top: 8), child: Text('${s.lieu!.actuel}\nLu à sa place, sans copie.', style: t.textTheme.bodySmall)),
+        Padding(padding: const EdgeInsets.only(top: 8), child: Text(s.ici != null ? '${s.lieu!.nom}\nSauvé avec cette aventure.' : '${s.lieu!.actuel}\nLu à sa place, sans copie.', style: t.textTheme.bodySmall)),
       if (_cherche)
         const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator())
       else if (_constat != null)

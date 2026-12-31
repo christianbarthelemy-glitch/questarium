@@ -102,6 +102,9 @@ pub struct Personnage {
     /// Mort, et quelqu'un a déjà pris sa place.
     #[serde(default)]
     pub remplace: bool,
+    /// Mort, et le joueur ne veut plus le voir dans la liste.
+    #[serde(default)]
+    pub retire: bool,
 }
 
 /// Ce que le joueur choisit à la création.
@@ -174,6 +177,7 @@ impl Personnage {
             dons: Dons::default(),
             habitant: None,
             remplace: false,
+            retire: false,
         };
         if let Some(r) = trouver_race(races, &f.race) {
             r.marquer(&mut p.caracs, &mut p.competences);
@@ -219,6 +223,7 @@ impl Personnage {
             dons: h.dons,
             habitant: Some(numero),
             remplace: false,
+            retire: false,
         };
         p.pv = p.pv_max();
         p.energie = p.energie_max();

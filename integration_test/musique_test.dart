@@ -4,7 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' show ImageByteFormat;
 
+import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +17,7 @@ import 'package:questarium/jeu.dart';
 import 'package:questarium/main.dart' as app;
 import 'package:questarium/musique.dart';
 import 'package:questarium/musique_sources.dart';
+import 'package:questarium/musique_copie.dart';
 import 'package:questarium/reglages.dart';
 
 class FauxLecteur implements Lecteur {
@@ -81,7 +84,19 @@ Uint8List sinus() {
 }
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final liaison = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  Future<void> capturer(WidgetTester t, String nom) async {
+    final dossier = Platform.environment['QUESTARIUM_CAPTURES'];
+    if (dossier == null) return;
+    await liaison.setSurfaceSize(const Size(744, 1133));
+    await t.pump(const Duration(milliseconds: 600));
+    await t.pump(const Duration(milliseconds: 600));
+    final image = await (liaison.renderViews.first.debugLayer! as OffsetLayer).toImage(Offset.zero & liaison.renderViews.first.flutterView.physicalSize);
+    await File('$dossier/$nom.png').writeAsBytes((await image.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List());
+    await liaison.setSurfaceSize(null);
+    await t.pump(const Duration(milliseconds: 300));
+  }
 
   Future<void> jusqua(WidgetTester t, bool Function() vrai, [String quoi = '']) async {
     for (var i = 0; i < 400 && !vrai(); i++) {
@@ -242,6 +257,45 @@ void main() {
     expect(reg.musique.principale.lieu?.nom, generale); // les réglages généraux ne changent pas
     await jusqua(t, () => m.erreur != null);
     expect(m.erreur, contains('introuvable')); // et le jeu continue
+    // Sauver les musiques avec l'aventure : des copies, lues à la place des originaux.
+    await reg.modifier((r) => r.musiqueChoisie = r.musique);
+    final sauver = find.byKey(const Key('sauver-musiques'));
+    await t.ensureVisible(sauver.last);
+    await t.pumpAndSettle();
+    await t.tap(sauver.last);
+    await jusqua(t, () => CopieMusiques.active && reg.musiqueChoisie.fichiers!.length == 3 && CopieMusiques.instance.avancement == null, 'copie');
+    expect(CopieMusiques.instance.erreur, isNull);
+    await t.pumpAndSettle();
+    expect(t.widget<SwitchListTile>(sauver.last).value, isTrue);
+    final copies = '${jeu.vue!['dossier']}/$dossierMusiques';
+    expect(reg.musiqueChoisie.principale.chemin, startsWith(copies));
+    expect(File('$copies/Bataille.wav').lengthSync(), sinus().length);
+    expect(reg.musiqueChoisie.ambiances['combat']!.volume, 0.8);
+    expect(reg.musique.principale.copie, isNull);
+    await jusqua(t, () => FauxLecteur.dernier.nom == '2 - Forêt', 'lecture de la copie');
+    // L'aventure se rouvre avec ses copies, même sans les originaux.
+    await d.rename('${d.path}-ailleurs');
+    reg.ouvrirAventure(jeu.vue!['dossier'] as String);
+    expect((await morceauxDeSource(reg.musiqueChoisie.principale)).length, 2);
+    await Directory('${d.path}-ailleurs').rename(d.path);
+    // Une musique abandonnée n'est plus gardée ; l'original reste.
+    await reg.modifier((r) => r.musiqueChoisie = ReglagesMusique(principale: r.musiqueChoisie.principale, fichiers: r.musiqueChoisie.fichiers));
+    await CopieMusiques.instance.accorder();
+    expect(File('$copies/Bataille.wav').existsSync(), isFalse);
+    expect(File('${d.path}/combat/Bataille.wav').existsSync(), isTrue);
+    await t.pumpAndSettle();
+    await capturer(t, 'musique-sauvee');
+    // Revenir en arrière demande un accord, puis retire les copies.
+    await t.ensureVisible(sauver.last);
+    await t.pumpAndSettle();
+    await t.tap(sauver.last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Retirer la copie'));
+    await jusqua(t, () => !CopieMusiques.active && !Directory(copies).existsSync(), 'copies retirées');
+    expect(reg.musiqueChoisie.principale.chemin, d.path);
+    await t.pumpAndSettle();
+    expect(t.widget<SwitchListTile>(sauver.last).value, isFalse);
+
     await reg.modifier((r) => r.rendrePropre('musique', false));
     await jusqua(t, () => m.morceau?.nom == '2 - Forêt', 'réglages généraux');
     await t.tap(find.byType(BackButton).last);

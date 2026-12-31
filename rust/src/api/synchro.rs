@@ -98,3 +98,37 @@ pub fn tester_nextcloud(
     let w = serveur(nextcloud, &adresse, &utilisateur, &mot_de_passe, &dossier_distant)?;
     w.tester().map(|n| n as u32).map_err(|e| e.to_string())
 }
+
+pub struct RapportMusiques {
+    pub envoyes: u32,
+    pub recus: u32,
+    pub erreur: Option<String>,
+}
+
+static MUSIQUES_FAITES: AtomicU32 = AtomicU32::new(0);
+static MUSIQUES_TOTAL: AtomicU32 = AtomicU32::new(0);
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn avancement_musiques() -> AvancementSynchro {
+    AvancementSynchro { faits: MUSIQUES_FAITES.load(Ordering::Relaxed), total: MUSIQUES_TOTAL.load(Ordering::Relaxed) }
+}
+
+/// Les musiques copiées avec les aventures, après la synchronisation ordinaire et sans elle.
+/// `etat` : fichier de cet appareil où noter ce qui est déjà échangé.
+pub fn synchroniser_musiques(
+    dossier_local: String,
+    adresse: String,
+    utilisateur: String,
+    mot_de_passe: String,
+    dossier_distant: String,
+    nextcloud: bool,
+    etat: String,
+) -> Result<RapportMusiques, String> {
+    let w = serveur(nextcloud, &adresse, &utilisateur, &mot_de_passe, &dossier_distant)?;
+    let suivi = |faits: usize, total: usize| {
+        MUSIQUES_FAITES.store(faits as u32, Ordering::Relaxed);
+        MUSIQUES_TOTAL.store(total as u32, Ordering::Relaxed);
+    };
+    let r = questarium_noyau::musiques::synchroniser(Path::new(&dossier_local), &w, Path::new(&etat), &suivi).map_err(|e| e.to_string())?;
+    Ok(RapportMusiques { envoyes: r.envoyes as u32, recus: r.recus as u32, erreur: r.erreur })
+}

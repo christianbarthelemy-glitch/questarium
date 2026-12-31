@@ -25,19 +25,30 @@ class MusiqueException implements Exception {
 
 /// « aucune », « fichier », « dossier » ou « en_ligne ».
 class SourceMusique {
-  const SourceMusique({this.genre = 'aucune', this.lieu, this.adresse = '', this.volume = 1});
+  const SourceMusique({this.genre = 'aucune', this.lieu, this.adresse = '', this.volume = 1, this.copie, this.ici});
   final String genre;
   final EnPlace? lieu;
   final String adresse;
   final double volume;
 
+  /// Nom de sa copie dans le dossier de l'aventure, et où elle est sur cet appareil.
+  final String? copie, ici;
+
+  /// D'où elle est lue : la copie si elle est là, sinon l'original.
+  String get chemin => ici ?? lieu!.actuel;
+  bool get deFichiers => genre == 'fichier' || genre == 'dossier';
+
   SourceMusique avec({String? genre, EnPlace? lieu, String? adresse, double? volume}) =>
-      SourceMusique(genre: genre ?? this.genre, lieu: lieu ?? this.lieu, adresse: adresse ?? this.adresse, volume: volume ?? this.volume);
+      SourceMusique(genre: genre ?? this.genre, lieu: lieu ?? this.lieu, adresse: adresse ?? this.adresse, volume: volume ?? this.volume,
+          copie: genre == null && lieu == null ? copie : null, ici: genre == null && lieu == null ? ici : null);
+
+  SourceMusique copiee(String? copie, String? ici) => SourceMusique(genre: genre, lieu: lieu, adresse: adresse, volume: volume, copie: copie, ici: ici);
 
   bool get vide => switch (genre) { 'fichier' || 'dossier' => lieu == null, 'en_ligne' => adresse.trim().isEmpty, _ => true };
-  String get cle => genre == 'en_ligne' ? adresse.trim() : '$genre:${lieu?.signet.isNotEmpty ?? false ? lieu!.signet : lieu?.chemin}';
+  String get cle => genre == 'en_ligne' ? adresse.trim() : ici ?? cleOrigine;
+  String get cleOrigine => '$genre:${lieu?.signet.isNotEmpty ?? false ? lieu!.signet : lieu?.chemin}';
 
-  Map<String, dynamic> versJson() => {'genre': genre, 'lieu': ?lieu?.versJson(), 'adresse': adresse, 'volume': volume};
+  Map<String, dynamic> versJson() => {'genre': genre, 'lieu': ?lieu?.versJson(), 'adresse': adresse, 'volume': volume, 'copie': ?copie};
   factory SourceMusique.depuisJson(Object? j) => j is! Map
       ? const SourceMusique()
       : SourceMusique(
@@ -45,6 +56,7 @@ class SourceMusique {
           lieu: EnPlace.depuisJson(j['lieu']),
           adresse: (j['adresse'] as String?) ?? '',
           volume: (j['volume'] as num?)?.toDouble() ?? 1,
+          copie: j['copie'] as String?,
         );
 }
 
@@ -86,10 +98,13 @@ int ordreNaturel(String a, String b) {
 Future<List<Morceau>> morceauxDeSource(SourceMusique s) async {
   if (s.vide) return const [];
   if (s.genre == 'en_ligne') return _enLigne(s.adresse.trim());
-  final chemin = s.lieu!.actuel;
+  final chemin = s.chemin;
+  if (s.copie != null && s.ici == null && FileSystemEntity.typeSync(chemin) == FileSystemEntityType.notFound) {
+    throw MusiqueException("« ${s.lieu!.nom} » n'est pas encore arrivé sur cet appareil : ce sera fait à la prochaine synchronisation.");
+  }
   if (s.genre == 'fichier') {
     if (!await File(chemin).exists()) throw MusiqueException('Le fichier « ${s.lieu!.nom} » est introuvable.');
-    return [Morceau(_nom(chemin), chemin)];
+    return [Morceau(_nom(s.lieu!.nom), chemin)];
   }
   if (!await Directory(chemin).exists()) throw MusiqueException('Le dossier « ${s.lieu!.nom} » est introuvable.');
   final l = [

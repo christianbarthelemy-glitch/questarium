@@ -43,19 +43,30 @@ const styleAutre = 'autre';
 
 /// Une musique principale, et en option une par ambiance.
 class ReglagesMusique {
-  const ReglagesMusique({this.principale = const SourceMusique(), this.ambiances = const {}});
+  const ReglagesMusique({this.principale = const SourceMusique(), this.ambiances = const {}, this.fichiers});
   final SourceMusique principale;
   final Map<String, SourceMusique> ambiances;
 
+  /// Fichiers copiés dans le dossier de l'aventure, avec leur taille ; null si on ne les y sauve pas.
+  final Map<String, int>? fichiers;
+
+  /// Les mêmes réglages, chaque source passée par [f].
+  ReglagesMusique changer(SourceMusique Function(SourceMusique s) f, {Map<String, int>? fichiers}) =>
+      ReglagesMusique(principale: f(principale), ambiances: {for (final e in ambiances.entries) e.key: f(e.value)}, fichiers: fichiers);
+
   Iterable<SourceMusique> get toutes => [principale, ...ambiances.values];
-  Map<String, dynamic> versJson() => {'principale': principale.versJson(), 'ambiances': {for (final e in ambiances.entries) e.key: e.value.versJson()}};
+  Map<String, dynamic> versJson() => {'principale': principale.versJson(), 'ambiances': {for (final e in ambiances.entries) e.key: e.value.versJson()}, 'fichiers': ?fichiers};
   factory ReglagesMusique.depuisJson(Object? j) => j is! Map
       ? const ReglagesMusique()
       : ReglagesMusique(
           principale: SourceMusique.depuisJson(j['principale']),
           ambiances: {for (final e in ((j['ambiances'] as Map?) ?? const {}).entries) '${e.key}': SourceMusique.depuisJson(e.value)},
+          fichiers: j['fichiers'] is Map ? {for (final e in (j['fichiers'] as Map).entries) if (e.value is int) '${e.key}': e.value as int} : null,
         );
 }
+
+/// Dossier des musiques copiées, dans celui de l'aventure. Le point le met à part de la synchronisation ordinaire.
+const dossierMusiques = '.musiques';
 
 /// Ce qu'on peut régler pour une seule aventure.
 const groupesAventure = <String, (String, String)>{
@@ -224,7 +235,11 @@ class Reglages extends ChangeNotifier {
     final commune = ReglagesMusique.depuisJson(a._json['musique']), ici = musiqueParties[a.nom] ?? const ReglagesMusique();
     SourceMusique adapter(SourceMusique c, SourceMusique? locale) {
       if (c.vide || c.genre == 'en_ligne') return c;
-      final l = locale == null || locale.vide || locale.genre == 'en_ligne' ? null : locale.avec(volume: c.volume);
+      if (c.copie != null) {
+        final copie = '${a.dossier}/$dossierMusiques/${c.copie}';
+        if (FileSystemEntity.typeSync(copie) != FileSystemEntityType.notFound) return c.copiee(c.copie, copie);
+      }
+      final l = locale == null || locale.vide || locale.genre == 'en_ligne' ? null : locale.avec(volume: c.volume).copiee(c.copie, null);
       if (l != null && l.lieu!.nom == c.lieu!.nom) return l;
       final chemin = c.lieu!.actuel;
       return FileSystemEntity.typeSync(chemin) != FileSystemEntityType.notFound ? c : l ?? c;
@@ -233,6 +248,7 @@ class Reglages extends ChangeNotifier {
     return ReglagesMusique(
       principale: adapter(commune.principale, ici.principale),
       ambiances: {for (final e in commune.ambiances.entries) e.key: adapter(e.value, ici.ambiances[e.key])},
+      fichiers: commune.fichiers,
     );
   }
 

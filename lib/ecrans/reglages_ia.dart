@@ -12,6 +12,7 @@ import '../ia/modeles.dart';
 import '../ia/telechargement_ia.dart';
 import '../reglages.dart';
 import '../src/rust/api/ia.dart';
+import 'consignes_ia.dart';
 import 'liste_centree.dart';
 
 class ReglagesIa extends StatefulWidget {
@@ -138,6 +139,7 @@ class _ReglagesIaState extends State<ReglagesIa> {
             selected: {r.iaSource},
             onSelectionChanged: (v) => r.modifier((r) => r.iaSource = v.first),
           ),
+          const LigneConsignes(),
           if (!r.iaCoupee)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,

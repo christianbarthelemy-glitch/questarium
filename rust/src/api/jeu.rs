@@ -2,7 +2,7 @@
 //! Les échanges se font en JSON : l'écran affiche ce qu'on lui donne et renvoie
 //! telle quelle l'action choisie.
 use flutter_rust_bridge::frb;
-use questarium_noyau::ia;
+use questarium_noyau::{consignes, ia};
 use questarium_noyau::image::{self, Sujet};
 use questarium_noyau::roman;
 use questarium_noyau::terrain;
@@ -105,8 +105,49 @@ pub fn agir_sans_ia(intention: String) -> Result<String, String> {
 
 /// Le récit à demander à l'IA (JSON : depuis, messages), ou `None` s'il n'y a rien à raconter.
 /// `reprise` : raconter autrement ce qui commence à cette entrée.
-pub fn demande_recit(reprise: Option<u64>, taille: u32) -> Result<Option<String>, String> {
-    lire(|s| Ok(ia::demande_recit(&s.partie, &s.journal, reprise, taille as usize).map(|d| json!(d).to_string())))
+/// `insister` : la réponse précédente répétait un récit déjà lu.
+pub fn demande_recit(reprise: Option<u64>, taille: u32, insister: bool) -> Result<Option<String>, String> {
+    lire(|s| Ok(ia::demande_recit(&s.partie, &s.journal, reprise, taille as usize, insister).map(|d| json!(d).to_string())))
+}
+
+/// La réponse redonne-t-elle un récit que le joueur a déjà lu ?
+pub fn recit_repete(reponse: String) -> Result<bool, String> {
+    lire(|s| Ok(ia::recit_repete(&s.journal, &reponse)))
+}
+
+/// Les consignes de l'IA telles que Questarium les propose, avec leurs variables (JSON).
+#[frb(sync)]
+pub fn consignes_defaut() -> String {
+    json!(consignes::ACTIONS).to_string()
+}
+
+/// Les consignes réécrites par le joueur (JSON : id, puis systeme et demande). Celles qui manquent sont celles du jeu.
+#[frb(sync)]
+pub fn poser_consignes(consignes: String) -> Result<(), String> {
+    consignes::poser(serde_json::from_str(&consignes).map_err(texte)?);
+    Ok(())
+}
+
+/// La consigne `id` remplie avec ces valeurs (JSON : nom, texte) : messages à envoyer (JSON).
+#[frb(sync)]
+pub fn rediger_consigne(id: String, valeurs: String) -> Result<String, String> {
+    consignes::action(&id).ok_or("Consigne inconnue.")?;
+    let v: std::collections::BTreeMap<String, String> = serde_json::from_str(&valeurs).map_err(texte)?;
+    let v: Vec<(&str, &str)> = v.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    Ok(json!(consignes::messages(&consignes::consigne(&id), &v)).to_string())
+}
+
+/// Ce que l'IA recevrait avec cette consigne : la partie ouverte s'il y en a une, sinon des exemples.
+#[frb(sync)]
+pub fn apercu_consigne(id: String, systeme: String, demande: String) -> String {
+    let c = consignes::Consigne { systeme, demande };
+    let v = verrou();
+    let reel = v.as_ref().filter(|_| matches!(id.as_str(), "raconter" | "comprendre")).map(|s| {
+        let (situation, passe) = ia::situation(&s.partie, &s.journal, u64::MAX, 6000, id == "raconter");
+        (situation, passe, questarium_noyau::pnj::consigne(&s.partie))
+    });
+    let valeurs = reel.as_ref().map_or(vec![], |(a, b, c)| vec![("situation", a.as_str()), ("deja_lu", b.as_str()), ("decisions", c.as_str())]);
+    json!(consignes::apercu(&id, &c, &valeurs)).to_string()
 }
 
 /// Range la réponse du conteur. `nouveau` : pas une autre version d'un récit déjà lu.

@@ -1,0 +1,181 @@
+//! Version 0.6 : le groupe se défait librement, l'aventure a une suite, les récits ne se répètent pas.
+use questarium_noyau::{consignes, ia, monde::EtatQuete, partie::*, personnage::{Etat, Fiche}, regles::*, sauvegarde::*, theme::GenreLieu};
+
+fn session(n: usize, graine: u64) -> (tempfile::TempDir, Session) {
+    let o = Options {
+        titre: "Essai".into(),
+        theme: "medieval-fantastique".into(),
+        tonalite: Tonalite::Serieuse,
+        difficulte: Difficulte::Tranquille,
+        mort_definitive: true,
+        debut: String::new(),
+        groupe: ["guerrier", "mage", "voleur"][..n].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), description: format!("Un {a} balafré."), ..Fiche::default() }).collect(),
+        graine: Some(graine),
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let s = Session::creer(tmp.path(), Partie::nouvelle(o, 0).unwrap()).unwrap();
+    (tmp, s)
+}
+
+/// Rôles notés dans les fiches qui portent ce nom.
+fn roles(s: &Session, nom: &str) -> Vec<String> {
+    let p = atelier_noyau::ouvrir_projet(&s.dossier).unwrap();
+    let f = p.types_fiches.iter().find(|t| t.id == "personnages").unwrap().fiches.iter().filter(|f| f.nom == nom);
+    f.map(|f| atelier_noyau::lire_document(&s.dossier, &f.chemin).unwrap().meta["role"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn se_separer_de_n_importe_qui() {
+    let (_t, mut s) = session(2, 3);
+    s.partie.groupe[0].arme = "epee-longue".into();
+    s.partie.groupe[0].competences.insert(Competence::Survie, 4);
+    let avant = s.partie.clone();
+    assert_eq!(roles(&s, "Héros guerrier"), ["Protagoniste"]);
+
+    s.agir(Action::Separer { heros: 0 }).unwrap();
+    let h = s.partie.groupe[0].habitant.unwrap();
+    assert!(s.partie.groupe[0].etat == Etat::Parti && s.partie.presents().any(|(i, _)| i == h));
+    assert_eq!(roles(&s, "Héros guerrier"), ["Secondaire"]);
+    // Un habitant comme un autre : on lui parle, l'IA le sait là. Le dernier du groupe, lui, reste.
+    assert!(s.partie.choix().iter().any(|c| matches!(c.action, Action::Discuter { habitant, .. } if habitant == h)));
+    assert!(ia::demande_action(&s.partie, &s.journal, "Bonjour", 9000)[1].contenu.contains("Habitant présent : Héros guerrier"));
+    assert!(s.agir(Action::Separer { heros: 1 }).is_err());
+    assert_eq!(Session::ouvrir(&s.dossier).unwrap().partie, s.partie);
+
+    // Il revient, avec ses affaires et la même fiche.
+    let apart = s.partie.clone();
+    for g in 0.. {
+        s.partie = Partie { alea: questarium_noyau::hasard::Alea::new(g), ..apart.clone() };
+        s.agir(Action::Recruter { habitant: h, personnage: 1 }).unwrap();
+        if s.partie.groupe[0].debout() {
+            break;
+        }
+    }
+    let p = &s.partie.groupe[0];
+    assert_eq!((s.partie.groupe.len(), p.arme.as_str(), p.niveau(Competence::Survie), p.archetype.as_str()), (2, "epee-longue", 4, avant.groupe[0].archetype.as_str()));
+    assert_eq!(roles(&s, "Héros guerrier"), ["Protagoniste"]);
+
+    // Un retour en arrière, avant la séparation, ne perd ni ne double la fiche.
+    s.partie = avant;
+    s.roman.oublier_habitants_perdus(&s.partie);
+    s.roman.mettre_a_jour(&s.dossier, &s.partie, &s.journal).unwrap();
+    assert_eq!(roles(&s, "Héros guerrier"), ["Protagoniste"]);
+    s.agir(Action::Separer { heros: 0 }).unwrap();
+    s.partie.groupe[0] = Session::ouvrir(&s.dossier).unwrap().partie.groupe[0].clone();
+    assert_eq!(roles(&s, "Héros guerrier"), ["Secondaire"]);
+
+    // Loin d'un village, il y retourne. Jamais dans un donjon.
+    let (_t, mut s) = session(2, 3);
+    let d = (0..s.partie.monde.lieux.len()).find(|i| s.partie.monde.lieux[*i].genre == GenreLieu::Donjon).unwrap();
+    s.partie.lieu = d;
+    s.agir(Action::EntrerDonjon).unwrap();
+    s.partie.menace = None;
+    assert!(s.agir(Action::Separer { heros: 0 }).is_err() && s.partie.choix().iter().all(|c| c.categorie != Categorie::Groupe));
+    s.partie.donjon = None;
+    s.agir(Action::Separer { heros: 0 }).unwrap();
+    let h = &s.partie.monde.habitants[s.partie.groupe[0].habitant.unwrap()];
+    assert_eq!(s.partie.monde.lieux[h.lieu].genre, GenreLieu::Village);
+}
+
+#[test]
+fn retirer_un_mort() {
+    let (_t, mut s) = session(2, 3);
+    assert!(s.agir(Action::Retirer { heros: 0 }).is_err());
+    (s.partie.groupe[0].etat, s.partie.groupe[0].pv) = (Etat::Mort, 0);
+    s.agir(Action::Retirer { heros: 0 }).unwrap();
+    assert!(s.agir(Action::Retirer { heros: 0 }).is_err());
+    let v = questarium_noyau::vue::vue(&s.partie);
+    assert!(v["groupe"][0]["retire"] == true && s.partie.a_remplacer() == Some(0));
+    assert!(!ia::demande_action(&s.partie, &s.journal, "Bonjour", 9000)[1].contenu.contains("- Héros guerrier,"));
+    assert_eq!(roles(&s, "Héros guerrier"), ["Protagoniste"]);
+    assert_eq!(Session::ouvrir(&s.dossier).unwrap().partie, s.partie);
+}
+
+#[test]
+fn et_ensuite() {
+    for graine in 0..12 {
+        let (_t, mut s) = session(2, graine);
+        // Une partie d'avant la 0.6 : tout est fini, sauf une quête dont personne n'a parlé.
+        s.partie.monde.quetes.iter_mut().for_each(|q| q.etat = EtatQuete::Rendue);
+        s.partie.monde.lieux.iter_mut().for_each(|l| (l.connu, l.visite) = (true, true));
+        s.partie.monde.quetes[1].etat = EtatQuete::Cachee;
+        s.partie.racontee = s.partie.derniere;
+        s.agir(Action::AcheterRemede).ok();
+        let donneur = s.partie.monde.quetes[1].donneur;
+        let nom = s.partie.monde.habitants[donneur].nom.clone();
+        assert!(s.partie.informations.iter().any(|i| i.texte.contains(&nom)) && s.partie.finies.is_empty());
+
+        s.partie.monde.quetes[1].etat = EtatQuete::Rendue;
+        s.partie.racontee = s.partie.derniere;
+        std::fs::write(s.dossier.join("partie/etat.json"), serde_json::to_vec(&s.partie).unwrap()).unwrap();
+        let mut s = Session::ouvrir(&s.dossier).unwrap();
+        assert_eq!((s.partie.finies.as_slice(), s.partie.monde.contrees.len(), s.partie.racontee), ([0].as_slice(), 2, s.partie.derniere));
+        assert!(s.partie.monde.quetes.iter().any(|q| q.etat == EtatQuete::Proposee));
+        // L'annonce n'est faite qu'une fois.
+        let relue = Session::ouvrir(&s.dossier).unwrap();
+        assert_eq!((relue.partie.derniere, relue.journal.len()), (s.partie.derniere, s.journal.len()));
+
+        let c = s.partie.choix().into_iter().find(|c| matches!(c.action, Action::GagnerContree { .. })).unwrap();
+        s.agir(c.action).unwrap();
+        assert_eq!(s.partie.monde.lieux[s.partie.lieu].contree, 1);
+        s.partie.menace = None;
+        s.partie.combat = None;
+        assert!(s.partie.choix().iter().any(|c| matches!(c.action, Action::AccepterQuete { .. })));
+        // Et ainsi de suite, sans revenir sur ses pas.
+        s.partie.monde.quetes.iter_mut().for_each(|q| q.etat = EtatQuete::Rendue);
+        s.partie.montrer_la_suite();
+        assert_eq!((s.partie.finies.as_slice(), s.partie.monde.contrees.len()), ([0, 1].as_slice(), 3));
+        let c = s.partie.choix().into_iter().find(|c| matches!(c.action, Action::GagnerContree { .. })).unwrap();
+        let Action::GagnerContree { lieu } = c.action else { unreachable!() };
+        assert_eq!(s.partie.monde.lieux[lieu].contree, 2);
+    }
+}
+
+#[test]
+fn les_recits_ne_se_repetent_pas() {
+    let (_t, mut s) = session(1, 3);
+    let recit = "Le vent siffle entre les maisons basses du village, et la nuit tombe peu à peu sur les toits de chaume encore humides de pluie. Une odeur de soupe flotte au-dessus de la place, et un chien jaune vous regarde passer sans aboyer. Plus loin, une porte claque deux fois.";
+    s.raconter(recit, 1, true).unwrap();
+    s.agir(ia::action_de_repli(&s.partie, "Je caresse le chien")).unwrap();
+    let demande = |s: &Session, insister| ia::demande_recit(&s.partie, &s.journal, None, 4000, insister).unwrap();
+    let d = demande(&s, false);
+    // Le passé est annoncé comme lu, sans le début du récit.
+    let m = &d.messages[1].contenu;
+    assert!(m.contains("Déjà lu par le joueur") && m.contains("une porte claque deux fois") && !m.contains("Le vent siffle"), "{m}");
+    let m = demande(&s, true).messages;
+    assert!(!m[1].contenu.contains("une porte claque") && m[1].contenu.contains("répétait"));
+
+    assert!(ia::recit_repete(&s.journal, recit));
+    assert!(ia::recit_repete(&s.journal, &format!("{recit} Le chien remue la queue.\n===PNJ===\n[]")));
+    assert!(!ia::recit_repete(&s.journal, "Le chien jaune hésite, puis pose sa tête contre votre paume."));
+    // Copié une deuxième fois : la phrase du jeu reste, et l'IA ne la racontera pas plus tard.
+    let n = s.journal.len();
+    s.raconter(recit, d.depuis, true).unwrap();
+    assert_eq!((s.journal.len(), s.partie.racontee), (n, s.partie.derniere));
+    assert!(ia::demande_recit(&s.partie, &s.journal, None, 4000, false).is_none());
+
+    // Un petit geste au même endroit : une à trois phrases. Un nouveau lieu : davantage.
+    s.partie.monde.habitants.iter_mut().for_each(|h| h.absent = Some(s.partie.minutes / 1440 + 1));
+    s.agir(ia::action_de_repli(&s.partie, "Je regarde le puits")).unwrap();
+    if s.journal.last().unwrap().tirage.as_ref().is_none_or(|t| matches!(t.issue, Issue::Reussite | Issue::Echec)) {
+        assert!(demande(&s, false).messages[0].contenu.contains("une à trois phrases"));
+    }
+    s.raconter("Rien au fond du puits.", s.partie.racontee + 1, true).unwrap();
+    let route = s.partie.choix().into_iter().find(|c| matches!(c.action, Action::Voyager { .. })).unwrap();
+    s.agir(route.action).unwrap();
+    let geste = s.journal.iter().rev().find(|e| e.genre == GenreEntree::Geste).unwrap();
+    assert!(geste.texte.starts_with("Vous partez pour") || geste.texte.starts_with("Vous suivez"), "{}", geste.texte);
+    assert!(demande(&s, false).messages[0].contenu.contains("de 60 à 150 mots"));
+}
+
+/// Ce que le joueur réécrit est envoyé à l'IA ; le reste ne change pas.
+#[test]
+fn consignes_du_joueur() {
+    let c = consignes::Consigne { systeme: String::new(), demande: "Dessine en français : {notes}".into() };
+    consignes::poser([("image".to_string(), c)].into());
+    let (_t, s) = session(1, 3);
+    let d = questarium_noyau::image::demande_image(&s.partie, &s.journal, questarium_noyau::image::Sujet::Heros { numero: 0 }).unwrap();
+    assert!(d.messages.len() == 1 && d.messages[0].contenu.starts_with("Dessine en français : Portrait"));
+    consignes::poser(Default::default());
+    assert_eq!(consignes::consigne("image").systeme, consignes::action("image").unwrap().systeme);
+}

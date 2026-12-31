@@ -1,5 +1,6 @@
 // L'IA de bout en bout, avec un faux service qui parle comme l'API de Claude :
 // débuts proposés, texte libre, récit, réponses illisibles, pannes, « raconter autrement ».
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show ImageByteFormat;
@@ -10,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:questarium/ecrans/reglages.dart';
+import 'package:questarium/ia/consignes.dart';
 import 'package:questarium/ia/dessin_local.dart';
 import 'package:questarium/ia/en_ligne.dart';
 import 'package:questarium/ia/images.dart';
@@ -23,12 +25,14 @@ class FauxClaude {
   late HttpServer serveur;
   final demandes = <Map<String, dynamic>>[];
   Object Function(String systeme, String texte) repondre = (_, _) => '';
+  Future<void>? attente;
 
   Future<void> ouvrir() async {
     serveur = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     serveur.listen((r) async {
       final corps = jsonDecode(await utf8.decodeStream(r)) as Map<String, dynamic>;
       demandes.add(corps);
+      await attente;
       final cle = r.headers.value('x-api-key'), version = r.headers.value('anthropic-version');
       final o = cle != 'cle-essai' || version == null ? 401 : repondre((corps['system'] ?? '') as String, _texte(((corps['messages'] as List).last as Map)['content']));
       if (o is int) {
@@ -216,6 +220,35 @@ void main() {
     expect(claude.demandes.last['model'], 'claude-sonnet-5-6');
     expect(claude.demandes.last.containsKey('temperature'), isFalse);
     await capturer(t, 'reglages');
+
+    // Les consignes de l'IA se lisent et se réécrivent.
+    await t.scrollUntilVisible(find.byKey(const Key('consignes')), 300, scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('consignes')));
+    await t.pumpAndSettle();
+    await capturer(t, 'consignes');
+    await t.tap(find.byKey(const Key('consigne-raconter')));
+    await t.pumpAndSettle();
+    final demande = t.widget<TextField>(find.byKey(const Key('demande'))).controller!, origine = demande.text;
+    demande.text = 'Raconte.'; // sans les faits, l'IA ne saurait rien
+    await t.pump();
+    expect(find.textContaining('Il manque'), findsOneWidget);
+    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Enregistrer')).onPressed, isNull);
+    demande.text = '$origine\nÉcris comme un vieux marin.';
+    await t.pump();
+    await t.scrollUntilVisible(find.text("Voir ce que l'IA recevra"), 300, scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first);
+    await t.pumpAndSettle();
+    await t.tap(find.text("Voir ce que l'IA recevra"));
+    await t.pumpAndSettle();
+    // Dans l'aperçu, et pas seulement dans le champ.
+    await t.scrollUntilVisible(find.byWidgetPredicate((w) => w is Text && (w.data ?? '').contains('vieux marin')), 300,
+        scrollable: find.descendant(of: find.byType(ListView).last, matching: find.byType(Scrollable)).first);
+    await capturer(t, 'consigne');
+    await t.tap(find.text('Enregistrer'));
+    await t.pumpAndSettle();
+    await jusqua(t, () => find.textContaining('Modifiée par vous.').evaluate().isNotEmpty);
+    await t.tap(find.byType(BackButton).last);
+    await t.pumpAndSettle();
     for (final o in OngletReglages.values.skip(1)) {
       DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(o.index - 1);
       await t.pumpAndSettle();
@@ -264,6 +297,9 @@ void main() {
     await capturer(t, 'creation');
     await t.tap(find.byKey(const Key('commencer')));
     await jusqua(t, () => find.textContaining('Le premier récit commence ici.').evaluate().isNotEmpty && !jeu.occupe);
+
+    expect(jsonEncode(claude.demandes.last), contains('vieux marin'));
+    await ConsignesIa.instance.toutRetablir(NiveauConsigne.toutes);
 
     // Texte libre : compris, joué, raconté.
     final heros = listeDe(jeu.vue!['groupe']).first['nom'] as String;
@@ -410,6 +446,35 @@ void main() {
     await t.tap(find.text('Raconter autrement'));
     await jusqua(t, () => find.textContaining('Autre version de la rencontre.').evaluate().isNotEmpty && !jeu.occupe);
     expect(find.textContaining('vous emboîte le pas'), findsNothing);
+
+    // L'ancien texte n'est plus montré pendant que l'IA en écrit un autre.
+    claude.repondre = (_, _) => 'Une troisième version, avec un chien roux.';
+    final reponse = Completer<void>();
+    claude.attente = reponse.future;
+    await t.tap(find.text('Raconter autrement'));
+    await jusqua(t, () => jeu.reprise != null);
+    expect(find.textContaining('Autre version de la rencontre.'), findsNothing);
+    reponse.complete();
+    claude.attente = null;
+    await jusqua(t, () => find.textContaining('un chien roux').evaluate().isNotEmpty && !jeu.occupe);
+
+    // Un récit qui répète le précédent : redemandé une fois, puis laissé de côté.
+    const redite = 'Le vent tourne sur la place et les volets claquent un à un, tandis que le forgeron range ses outils sans un mot.';
+    var recits = 0;
+    claude.repondre = (_, _) {
+      recits++;
+      return redite;
+    };
+    Json parler() => listeDe(jeu.vue!['choix']).map((c) => c['action'] as Json).firstWhere((a) => a['type'] == 'discuter');
+    expect(await jeu.agir(parler()), isNull);
+    await jusqua(t, () => !jeu.occupe && jeu.travailIa == null);
+    expect(recits, 1);
+    expect(await jeu.agir(parler()), isNull);
+    await jusqua(t, () => !jeu.occupe && jeu.travailIa == null);
+    expect(recits, 3);
+    expect(listeDe(jeu.vue!['journal']).where((e) => (e['texte'] as String).contains('les volets claquent')), hasLength(1));
+    expect(find.textContaining('les volets claquent'), findsOneWidget);
+    await capturer(t, 'redite');
 
     // Réponse illisible : redemandée une fois, puis l'action est tentée quand même.
     var essais = 0;

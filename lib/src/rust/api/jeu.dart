@@ -55,10 +55,42 @@ Future<String> agirSansIa({required String intention}) =>
 
 /// Le récit à demander à l'IA (JSON : depuis, messages), ou `None` s'il n'y a rien à raconter.
 /// `reprise` : raconter autrement ce qui commence à cette entrée.
-Future<String?> demandeRecit({BigInt? reprise, required int taille}) => RustLib
-    .instance
-    .api
-    .crateApiJeuDemandeRecit(reprise: reprise, taille: taille);
+/// `insister` : la réponse précédente répétait un récit déjà lu.
+Future<String?> demandeRecit({
+  BigInt? reprise,
+  required int taille,
+  required bool insister,
+}) => RustLib.instance.api.crateApiJeuDemandeRecit(
+  reprise: reprise,
+  taille: taille,
+  insister: insister,
+);
+
+/// La réponse redonne-t-elle un récit que le joueur a déjà lu ?
+Future<bool> recitRepete({required String reponse}) =>
+    RustLib.instance.api.crateApiJeuRecitRepete(reponse: reponse);
+
+/// Les consignes de l'IA telles que Questarium les propose, avec leurs variables (JSON).
+String consignesDefaut() => RustLib.instance.api.crateApiJeuConsignesDefaut();
+
+/// Les consignes réécrites par le joueur (JSON : id, puis systeme et demande). Celles qui manquent sont celles du jeu.
+void poserConsignes({required String consignes}) =>
+    RustLib.instance.api.crateApiJeuPoserConsignes(consignes: consignes);
+
+/// La consigne `id` remplie avec ces valeurs (JSON : nom, texte) : messages à envoyer (JSON).
+String redigerConsigne({required String id, required String valeurs}) =>
+    RustLib.instance.api.crateApiJeuRedigerConsigne(id: id, valeurs: valeurs);
+
+/// Ce que l'IA recevrait avec cette consigne : la partie ouverte s'il y en a une, sinon des exemples.
+String apercuConsigne({
+  required String id,
+  required String systeme,
+  required String demande,
+}) => RustLib.instance.api.crateApiJeuApercuConsigne(
+  id: id,
+  systeme: systeme,
+  demande: demande,
+);
 
 /// Range la réponse du conteur. `nouveau` : pas une autre version d'un récit déjà lu.
 Future<String> raconter({

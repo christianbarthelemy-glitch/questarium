@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 441580463;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -60335460;
 
 // Section: executor
 
@@ -246,6 +246,42 @@ fn wire__crate__api__ia__annuler_telechargement_ia_impl(
         },
     )
 }
+fn wire__crate__api__jeu__apercu_consigne_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "apercu_consigne",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <String>::sse_decode(&mut deserializer);
+            let api_systeme = <String>::sse_decode(&mut deserializer);
+            let api_demande = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::jeu::apercu_consigne(
+                    api_id,
+                    api_systeme,
+                    api_demande,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__ia__architectures_prises_en_charge_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -275,6 +311,35 @@ fn wire__crate__api__ia__architectures_prises_en_charge_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
+        },
+    )
+}
+fn wire__crate__api__synchro__avancement_musiques_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "avancement_musiques",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::synchro::avancement_musiques())?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -343,6 +408,35 @@ fn wire__crate__api__ia__charger_modele_ia_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
+        },
+    )
+}
+fn wire__crate__api__jeu__consignes_defaut_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "consignes_defaut",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::jeu::consignes_defaut())?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -917,10 +1011,12 @@ fn wire__crate__api__jeu__demande_recit_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_reprise = <Option<u64>>::sse_decode(&mut deserializer);
             let api_taille = <u32>::sse_decode(&mut deserializer);
+            let api_insister = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
-                    let output_ok = crate::api::jeu::demande_recit(api_reprise, api_taille)?;
+                    let output_ok =
+                        crate::api::jeu::demande_recit(api_reprise, api_taille, api_insister)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1842,6 +1938,36 @@ fn wire__crate__api__jeu__parties_impl(
         },
     )
 }
+fn wire__crate__api__jeu__poser_consignes_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "poser_consignes",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_consignes = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::jeu::poser_consignes(api_consignes)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__jeu__poser_modeles_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1977,6 +2103,39 @@ fn wire__crate__api__jeu__raconter_impl(
         },
     )
 }
+fn wire__crate__api__jeu__recit_repete_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "recit_repete",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_reponse = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::jeu::recit_repete(api_reponse)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__jeu__recit_seul_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -2002,6 +2161,37 @@ fn wire__crate__api__jeu__recit_seul_impl(
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Ok::<_, ()>(crate::api::jeu::recit_seul(api_reponse))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__jeu__rediger_consigne_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "rediger_consigne",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <String>::sse_decode(&mut deserializer);
+            let api_valeurs = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::jeu::rediger_consigne(api_id, api_valeurs)?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -2168,6 +2358,53 @@ fn wire__crate__api__jeu__sauvegardes_impl(
             move |context| {
                 transform_result_sse::<_, String>((move || {
                     let output_ok = crate::api::jeu::sauvegardes()?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__synchro__synchroniser_musiques_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "synchroniser_musiques",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_dossier_local = <String>::sse_decode(&mut deserializer);
+            let api_adresse = <String>::sse_decode(&mut deserializer);
+            let api_utilisateur = <String>::sse_decode(&mut deserializer);
+            let api_mot_de_passe = <String>::sse_decode(&mut deserializer);
+            let api_dossier_distant = <String>::sse_decode(&mut deserializer);
+            let api_nextcloud = <bool>::sse_decode(&mut deserializer);
+            let api_etat = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::synchro::synchroniser_musiques(
+                        api_dossier_local,
+                        api_adresse,
+                        api_utilisateur,
+                        api_mot_de_passe,
+                        api_dossier_distant,
+                        api_nextcloud,
+                        api_etat,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -2856,6 +3093,20 @@ impl SseDecode for crate::api::projet::ProjetResume {
     }
 }
 
+impl SseDecode for crate::api::synchro::RapportMusiques {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_envoyes = <u32>::sse_decode(deserializer);
+        let mut var_recus = <u32>::sse_decode(deserializer);
+        let mut var_erreur = <Option<String>>::sse_decode(deserializer);
+        return crate::api::synchro::RapportMusiques {
+            envoyes: var_envoyes,
+            recus: var_recus,
+            erreur: var_erreur,
+        };
+    }
+}
+
 impl SseDecode for crate::api::synchro::RapportSynchro {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2993,79 +3244,83 @@ fn pde_ffi_dispatcher_primary_impl(
         6 => {
             wire__crate__api__ia__annuler_telechargement_ia_impl(port, ptr, rust_vec_len, data_len)
         }
-        7 => wire__crate__api__ia__architectures_prises_en_charge_impl(
+        8 => wire__crate__api__ia__architectures_prises_en_charge_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        9 => wire__crate__api__ia__charger_modele_ia_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__projet__creer_chapitre_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__projet__creer_chapitre_dans_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__projet__creer_fiche_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__idees__creer_idee_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__projet__creer_livre_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__projet__creer_livre_dans_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__projet__creer_projet_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__projet__creer_scene_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__ia__decharger_modele_ia_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__projet__definir_niveaux_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__jeu__demande_action_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__jeu__demande_debuts_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__jeu__demande_image_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__jeu__demande_image_fiche_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__jeu__demande_personnage_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__jeu__demande_recit_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__projet__deplacer_element_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__projet__ecrire_document_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__jeu__fiche_de_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__ia__generer_ia_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__jeu__illustrer_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__projet__importer_media_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__ia__infos_gguf_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__ia__infos_materiel_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__projet__initialiser_modeles_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__dictee__installer_modele_dictee_impl(
+        11 => wire__crate__api__ia__charger_modele_ia_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__projet__creer_chapitre_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__projet__creer_chapitre_dans_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__projet__creer_fiche_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__idees__creer_idee_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__projet__creer_livre_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__projet__creer_livre_dans_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__projet__creer_projet_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__projet__creer_scene_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__ia__decharger_modele_ia_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__projet__definir_niveaux_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__jeu__demande_action_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__jeu__demande_debuts_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__jeu__demande_image_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__jeu__demande_image_fiche_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__jeu__demande_personnage_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__jeu__demande_recit_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__projet__deplacer_element_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__projet__ecrire_document_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__jeu__fiche_de_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__ia__generer_ia_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__jeu__illustrer_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__projet__importer_media_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__ia__infos_gguf_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__ia__infos_materiel_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__projet__initialiser_modeles_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__dictee__installer_modele_dictee_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        38 => wire__crate__api__dictee__installer_voix_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__projet__lire_document_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__projet__lire_media_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__jeu__lire_personnage_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__idees__lister_idees_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__projet__lister_projets_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__idees__lister_relations_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__projet__medias_inutilises_impl(port, ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__jeu__nouvelle_partie_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__jeu__ouvrir_partie_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__projet__ouvrir_projet_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__jeu__parties_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__jeu__poser_modeles_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__jeu__preparer_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__ia__projections_prises_en_charge_impl(
+        41 => wire__crate__api__dictee__installer_voix_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__projet__lire_document_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__projet__lire_media_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__jeu__lire_personnage_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__idees__lister_idees_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__projet__lister_projets_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__idees__lister_relations_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__projet__medias_inutilises_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__jeu__nouvelle_partie_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__jeu__ouvrir_partie_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__projet__ouvrir_projet_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__jeu__parties_impl(port, ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__jeu__poser_modeles_impl(port, ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__jeu__preparer_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__ia__projections_prises_en_charge_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        55 => wire__crate__api__jeu__raconter_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__jeu__relire_fiches_impl(port, ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__projet__renommer_element_impl(port, ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__jeu__renommer_partie_impl(port, ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__jeu__restaurer_impl(port, ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__jeu__sauvegardes_impl(port, ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__synchro__synchroniser_nextcloud_impl(
+        59 => wire__crate__api__jeu__raconter_impl(port, ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__jeu__recit_repete_impl(port, ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__jeu__relire_fiches_impl(port, ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__projet__renommer_element_impl(port, ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__jeu__renommer_partie_impl(port, ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__jeu__restaurer_impl(port, ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__jeu__sauvegardes_impl(port, ptr, rust_vec_len, data_len),
+        68 => {
+            wire__crate__api__synchro__synchroniser_musiques_impl(port, ptr, rust_vec_len, data_len)
+        }
+        69 => wire__crate__api__synchro__synchroniser_nextcloud_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        63 => wire__crate__api__ia__telecharger_modele_ia_impl(port, ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__jeu__terrain_impl(port, ptr, rust_vec_len, data_len),
-        65 => wire__crate__api__synchro__tester_nextcloud_impl(port, ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__ia__telecharger_modele_ia_impl(port, ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__jeu__terrain_impl(port, ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__synchro__tester_nextcloud_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3081,13 +3336,18 @@ fn pde_ffi_dispatcher_sync_impl(
         5 => {
             wire__crate__api__dictee__annuler_installation_dictee_impl(ptr, rust_vec_len, data_len)
         }
-        8 => wire__crate__api__synchro__avancement_synchro_impl(ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__jeu__effets_possibles_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__jeu__fermer_partie_impl(ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__jeu__lire_debuts_impl(ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__jeu__nettoyer_description_impl(ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__jeu__recit_seul_impl(ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__jeu__themes_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__jeu__apercu_consigne_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__synchro__avancement_musiques_impl(ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__synchro__avancement_synchro_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__jeu__consignes_defaut_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__jeu__effets_possibles_impl(ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__jeu__fermer_partie_impl(ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__jeu__lire_debuts_impl(ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__jeu__nettoyer_description_impl(ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__jeu__poser_consignes_impl(ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__jeu__recit_seul_impl(ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__jeu__rediger_consigne_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__jeu__themes_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3422,6 +3682,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::projet::ProjetResume>
     for crate::api::projet::ProjetResume
 {
     fn into_into_dart(self) -> crate::api::projet::ProjetResume {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::synchro::RapportMusiques {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.envoyes.into_into_dart().into_dart(),
+            self.recus.into_into_dart().into_dart(),
+            self.erreur.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::synchro::RapportMusiques
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::synchro::RapportMusiques>
+    for crate::api::synchro::RapportMusiques
+{
+    fn into_into_dart(self) -> crate::api::synchro::RapportMusiques {
         self
     }
 }
@@ -3892,6 +4174,15 @@ impl SseEncode for crate::api::projet::ProjetResume {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.racine, serializer);
         <String>::sse_encode(self.titre, serializer);
+    }
+}
+
+impl SseEncode for crate::api::synchro::RapportMusiques {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.envoyes, serializer);
+        <u32>::sse_encode(self.recus, serializer);
+        <Option<String>>::sse_encode(self.erreur, serializer);
     }
 }
 

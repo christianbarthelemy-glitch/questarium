@@ -327,7 +327,7 @@ fn ecrire(entrees: &[&Entree], contes: &BTreeMap<u64, u64>, fiche_lieu: &str) ->
     for e in entrees {
         let texte = e.texte.trim();
         match e.genre {
-            GenreEntree::Info => {}
+            GenreEntree::Info | GenreEntree::Geste => {}
             GenreEntree::Image => {
                 if let Some(i) = &e.image {
                     v.push(format!("![{}]({i}){{fiche={fiche_lieu}}}", texte.replace(['[', ']', '\n'], " ")));
@@ -523,6 +523,19 @@ impl Suivi {
     /// La fiche d'un habitant recruté le suit dans le groupe ; elle redevient la sienne s'il le
     /// quitte, ou si un retour en arrière annule son départ.
     fn reclasser(&mut self, p: &Partie) {
+        // Un personnage créé par le joueur et devenu habitant, ou l'inverse après un retour en arrière.
+        for (i, h) in p.groupe.iter().enumerate() {
+            let nomme = |f: &FicheSuivie| f.champs.get("nom").and_then(Value::as_str) == Some(&h.nom);
+            if let Some(f) = self.fiches.get_mut(&cle("heros", i)).filter(|f| nomme(f)) {
+                f.habitant = h.habitant;
+            } else if h.habitant.is_none() {
+                let perdue = |c: &str| c.strip_prefix("habitant:").and_then(|n| n.parse::<usize>().ok()).is_some_and(|n| p.monde.habitants.get(n).is_none_or(|x| x.nom != h.nom));
+                if let Some(c) = self.fiches.iter().find(|(c, f)| perdue(c) && nomme(f)).map(|(c, _)| c.clone()) {
+                    let f = self.fiches.remove(&c).unwrap();
+                    self.fiches.insert(cle("heros", i), f);
+                }
+            }
+        }
         let heros: Vec<(String, usize)> = self.fiches.iter().filter(|(c, _)| c.starts_with("heros:")).filter_map(|(c, f)| Some((c.clone(), f.habitant?))).collect();
         for (c, i) in heros {
             if p.monde.habitants.get(i).is_none_or(|h| h.recrute.is_none_or(|n| cle("heros", n) != c)) {

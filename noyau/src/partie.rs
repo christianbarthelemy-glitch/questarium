@@ -4,7 +4,7 @@ use crate::donjon::{Contenu, EtatPassage};
 use crate::hasard::Alea;
 use crate::image::Sujet;
 use crate::libre::Plan;
-use crate::monde::{But, EtatQuete, Monde, Route};
+use crate::monde::{But, EtatQuete, Habitant, Monde, Quete, Route};
 use crate::personnage::{Etat, Fiche, Personnage};
 use crate::race::{Dons, Race, trouver_race};
 use crate::recit;
@@ -50,6 +50,8 @@ pub struct Options {
 pub enum GenreEntree {
     Recit,
     Action,
+    /// Ce que le joueur vient de choisir, en petit : « Vous avancez vers la salle 4. »
+    Geste,
     Combat,
     Info,
     /// Texte de l'IA, qui raconte les entrées précédentes.
@@ -102,6 +104,8 @@ pub struct Information {
     pub texte: String,
 }
 const INFORMATIONS_MAX: usize = 300;
+/// Heures de marche pour passer d'une contrée à l'autre.
+const FRONTIERE: i64 = 6;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Partie {
@@ -157,6 +161,9 @@ pub struct Partie {
     /// C'est lui qui a attaqué : personne n'en voudra au groupe.
     #[serde(default)]
     pub agresse: bool,
+    /// Contrées dont l'histoire est finie, et dont le jeu a déjà montré la suite.
+    #[serde(default)]
+    pub finies: Vec<usize>,
     /// Dernière entrée du journal racontée par l'IA.
     #[serde(default)]
     pub racontee: u64,
@@ -181,6 +188,8 @@ pub enum Moyen {
 pub enum Action {
     Voyager { route: usize },
     PasserFrontiere,
+    /// D'une contrée où tout est fini, partir droit vers la suivante.
+    GagnerContree { lieu: usize },
     Explorer { personnage: usize },
     Auberge,
     Camper { personnage: usize },
@@ -207,8 +216,10 @@ pub enum Action {
     Recruter { habitant: usize, personnage: usize },
     /// Laisser partir un habitant qui voyage avec le groupe.
     Congedier { habitant: usize },
-    /// Laisser partir un personnage recruté.
+    /// Laisser partir un personnage du groupe : il devient un habitant comme un autre.
     Separer { heros: usize },
+    /// Ne plus montrer un mort dans la liste des personnages. Sa fiche reste.
+    Retirer { heros: usize },
     /// Un nouveau personnage prend la place d'un mort.
     Rejoindre { fiche: Fiche },
     /// Action libre, écrite par le joueur et traduite en plan (par l'IA ou à la main).
@@ -265,6 +276,8 @@ pub enum Categorie {
     Acheter,
     Soigner,
     Voyager,
+    /// Dans la fiche d'un personnage plutôt que parmi les actions.
+    Groupe,
 }
 
 /// Une action possible maintenant, prête à afficher.
@@ -332,6 +345,7 @@ impl Partie {
             or_libre: (0, 0),
             combat_habitant: None,
             agresse: false,
+            finies: vec![],
             racontee: 0,
             groupe,
             monde,
@@ -450,7 +464,24 @@ impl Partie {
         }
         let mut v = if self.donjon.is_some() { self.choix_donjon() } else { self.choix_lieu() };
         v.extend(self.choix_soins());
+        v.extend(self.choix_groupe());
         v
+    }
+
+    /// Se séparer de n'importe qui, partout sauf dans un donjon, tant qu'il reste quelqu'un.
+    fn choix_groupe(&self) -> Vec<Choix> {
+        if self.donjon.is_some() {
+            return vec![];
+        }
+        let compagnons = self.presents().filter(|(_, h)| h.suit).map(|(i, h)| (h.nom.as_str(), "Ne voyage plus avec vous.", Action::Congedier { habitant: i }));
+        let seul = self.debout().count() < 2;
+        let heros = self.debout().filter(|_| !seul).map(|(i, p)| (p.nom.as_str(), "Quitte le groupe et devient un habitant du monde.", Action::Separer { heros: i }));
+        compagnons.chain(heros).map(|(nom, detail, a)| self.offre(Categorie::Groupe, format!("Se séparer de {nom}"), detail, vec![], a)).collect()
+    }
+
+    /// Un mort peut quitter la liste à tout moment, sauf en plein combat.
+    pub fn peut_retirer(&self, heros: usize) -> bool {
+        self.combat.is_none() && !self.perdue && self.groupe.get(heros).is_some_and(|p| p.etat == Etat::Mort && !p.retire)
     }
 
     fn choix_combat(&self, c: &Combat) -> Vec<Choix> {
@@ -600,9 +631,6 @@ impl Partie {
         }
         let place = self.vivants() < GROUPE_MAX;
         for (i, h) in self.presents() {
-            if h.suit {
-                v.push(self.offre(Categorie::Parler, format!("Se séparer de {}", h.nom), "Ne voyage plus avec vous.", vec![], Action::Congedier { habitant: i }));
-            }
             if place && (habite || h.suit) && h.attitude >= 0 && h.refus != Some(self.jour()) && h.a_terre != Some(self.jour()) {
                 let libelle = match self.a_remplacer() {
                     Some(m) => format!("Recruter {} à la place de {}", h.nom, self.groupe[m].nom),
@@ -628,11 +656,6 @@ impl Partie {
                     self.acteurs(c, h.modificateur_discussion()),
                     Action::Discuter { habitant: i, competence: c, personnage: 0 },
                 ));
-            }
-        }
-        for (i, p) in self.debout().filter(|(_, p)| p.habitant.is_some()) {
-            if self.debout().count() > 1 {
-                v.push(self.offre(Categorie::Parler, format!("Se séparer de {}", p.nom), "Quitte le groupe et rentre chez soi.", vec![], Action::Separer { heros: i }));
             }
         }
         if habite {
@@ -682,6 +705,12 @@ impl Partie {
         if l.genre == GenreLieu::Frontiere && !self.monde.frontiere_ouverte(self.lieu) {
             v.push(self.offre(Categorie::Voyager, "Passer dans la contrée voisine", "Terres inconnues, 6 h de marche", vec![], Action::PasserFrontiere));
         }
+        if self.finies.contains(&l.contree) && l.genre != GenreLieu::Frontiere
+            && let Some((vers, heures)) = self.voisine()
+        {
+            let x = &self.monde.lieux[vers];
+            v.push(self.offre(Categorie::Voyager, format!("Partir pour une autre contrée : {}", self.monde.contrees[x.contree]), format!("{}, {heures} h de marche en passant la frontière", x.nom), vec![], Action::GagnerContree { lieu: vers }));
+        }
         v
     }
 
@@ -728,6 +757,11 @@ impl Partie {
             suite.libre(plan, &intention)?;
         } else if let Action::Rejoindre { fiche } = action {
             suite.rejoindre(&fiche)?;
+        } else if let Action::Retirer { heros } = action {
+            if !self.peut_retirer(heros) {
+                return Err(Erreur::Regle("Ce personnage ne peut pas être retiré maintenant.".into()));
+            }
+            suite.groupe[heros].retire = true;
         } else {
             let (forme, qui) = action.separer();
             let permis = self.choix().iter().any(|c| {
@@ -736,8 +770,12 @@ impl Partie {
             if !permis {
                 return Err(Erreur::Regle("Cette action n'est pas possible maintenant.".into()));
             }
+            if let Some(texte) = recit::geste(self, &action) {
+                suite.noter(GenreEntree::Geste, texte, None);
+            }
             suite.executer(action);
         }
+        suite.montrer_la_suite();
         *self = suite;
         Ok(())
     }
@@ -754,7 +792,12 @@ impl Partie {
     }
 
     /// Ajoute le texte de l'IA au journal. Un même `depuis` remplace le récit précédent.
+    /// Sans texte, les phrases du jeu restent telles quelles.
     pub fn raconter(&mut self, texte: &str, depuis: u64) {
+        if texte.trim().is_empty() {
+            self.racontee = self.derniere;
+            return;
+        }
         self.ajouter(Entree { n: 0, minutes: 0, genre: GenreEntree::Conte, texte: texte.trim().into(), tirage: None, depuis: Some(depuis), lieu: None, image: None });
         self.racontee = self.derniere;
     }
@@ -782,9 +825,14 @@ impl Partie {
             Action::PasserFrontiere => {
                 let ici = self.lieu;
                 let vers = self.monde.ajouter_contree(&sans_homonymes(&t, &self.groupe), &races_sans_homonymes(&self.races, &self.groupe), &mut self.alea);
-                self.monde.routes.push(Route { a: ici, b: vers, heures: 6 });
+                self.monde.routes.push(Route { a: ici, b: vers, heures: FRONTIERE });
                 self.dire(format!("Vous laissez derrière vous tout ce que vous connaissiez. Ici commence une autre contrée : {}.", self.monde.contrees.last().unwrap()));
-                self.voyager(vers, 6);
+                self.voyager(vers, FRONTIERE);
+            }
+            Action::GagnerContree { .. } => {
+                let (vers, heures) = self.voisine().expect("choix offert, donc possible");
+                self.dire(format!("Vous passez la frontière et gagnez une autre contrée : {}.", self.monde.contrees[self.monde.lieux[vers].contree]));
+                self.voyager(vers, heures);
             }
             Action::Explorer { personnage } => self.explorer(personnage),
             Action::Auberge => {
@@ -926,7 +974,7 @@ impl Partie {
                 self.rentrer(habitant);
             }
             Action::Separer { heros } => self.separer(heros),
-            Action::Rejoindre { .. } | Action::Libre { .. } => unreachable!("traitée à part"),
+            Action::Rejoindre { .. } | Action::Retirer { .. } | Action::Libre { .. } => unreachable!("traitée à part"),
         }
     }
 
@@ -1172,9 +1220,14 @@ impl Partie {
         if let Some(m) = self.a_remplacer() {
             self.groupe[m].remplace = true;
         }
-        // Quelqu'un qui revient reprend sa place.
+        // Quelqu'un qui revient reprend sa place et ses affaires.
         if let Some(i) = self.groupe.iter().position(|x| x.etat == Etat::Parti && x.habitant.is_some() && x.habitant == p.habitant) {
-            self.groupe[i] = p;
+            let avant = std::mem::replace(&mut self.groupe[i], p);
+            let h = &mut self.groupe[i];
+            (h.archetype, h.arme, h.armure, h.marques) = (avant.archetype, avant.arme, avant.armure, avant.marques);
+            if h.description.is_empty() {
+                h.description = avant.description;
+            }
             return i;
         }
         self.groupe.push(p);
@@ -1226,9 +1279,32 @@ impl Partie {
         let p = &mut self.groupe[heros];
         p.etat = Etat::Parti;
         let p = p.clone();
-        let Some(i) = p.habitant else { return };
+        // Un personnage créé par le joueur commence sa vie d'habitant : là, ou au village le plus proche.
+        let i = p.habitant.unwrap_or_else(|| {
+            let habite = matches!(self.monde.lieux[self.lieu].genre, GenreLieu::Ville | GenreLieu::Village);
+            let foyer = if habite { self.lieu } else { self.refuge() };
+            let temperament = self.alea.choisir(&self.theme().temperaments).clone();
+            self.monde.habitants.push(Habitant {
+                nom: p.nom.clone(),
+                metier: p.archetype.to_lowercase(),
+                temperament,
+                lieu: self.lieu,
+                foyer: Some(foyer),
+                attitude: 2,
+                genre: p.genre,
+                race: p.race.clone(),
+                dons: p.dons,
+                ..Habitant::default()
+            });
+            self.monde.habitants.len() - 1
+        });
+        self.groupe[heros].habitant = Some(i);
         let h = &mut self.monde.habitants[i];
         h.recrute = None;
+        h.rencontre = true;
+        if !p.description.is_empty() {
+            h.apparence = p.description;
+        }
         h.caracs = p.caracs;
         h.competences = p.competences;
         h.vie_bonus = p.vie_bonus;
@@ -1300,6 +1376,83 @@ impl Partie {
         for h in &mut self.monde.habitants {
             h.dons = dons(&h.race).unwrap_or_default();
         }
+    }
+
+    // ------------------------------------------------------------- et ensuite ?
+
+    /// Où mène la frontière de cette contrée, si elle est ouverte, et à combien d'heures d'ici.
+    fn voisine(&self) -> Option<(usize, i64)> {
+        let contree = self.monde.lieux[self.lieu].contree;
+        let mut heures = vec![i64::MAX; self.monde.lieux.len()];
+        heures[self.lieu] = 0;
+        let mut a_voir = vec![self.lieu];
+        // La contrée la plus récente d'abord : revenir en arrière n'est pas la suite.
+        let mut mieux: Option<(usize, i64)> = None;
+        while let Some(k) = (0..a_voir.len()).min_by_key(|k| heures[a_voir[*k]]) {
+            let l = a_voir.swap_remove(k);
+            for (_, v, r) in self.monde.routes_de(l) {
+                let h = heures[l] + r.heures;
+                if h >= heures[v] {
+                    continue;
+                }
+                heures[v] = h;
+                if self.monde.lieux[v].contree == contree {
+                    a_voir.push(v);
+                } else if mieux.is_none_or(|(m, _)| m == v || self.monde.lieux[v].contree > self.monde.lieux[m].contree) {
+                    mieux = Some((v, h));
+                }
+            }
+        }
+        mieux.filter(|(v, _)| self.monde.lieux[*v].contree > contree)
+    }
+
+    /// Quand il n'y a plus de quête en vue : d'abord quelqu'un d'ici qui a besoin d'aide, puis,
+    /// quand tout est fini, des nouvelles d'une autre contrée. L'aventure ne s'arrête jamais là.
+    pub fn montrer_la_suite(&mut self) {
+        let contree = self.monde.lieux[self.lieu].contree;
+        if self.perdue || self.combat.is_some() || self.menace.is_some() || self.donjon.is_some() || self.finies.contains(&contree) {
+            return;
+        }
+        let ici = |p: &Partie, q: &Quete| p.monde.lieux[p.monde.lieu_du_donjon(q.donjon)].contree == contree;
+        if self.monde.quetes.iter().any(|q| ici(self, q) && matches!(q.etat, EtatQuete::Proposee | EtatQuete::Acceptee | EtatQuete::Accomplie)) {
+            return;
+        }
+        let vivant = |p: &Partie, q: &Quete| !p.monde.habitants[q.donneur].mort;
+        if let Some(q) = self.monde.quetes.iter().find(|q| ici(self, q) && q.etat == EtatQuete::Cachee && vivant(self, q)) {
+            let h = &self.monde.habitants[q.donneur];
+            if h.recrute.is_some() {
+                return self.confidence(q.donneur);
+            }
+            let lieu = h.lieu;
+            let texte = format!("{}, {}, cherche de l'aide : {}.", h.nom, h.metier, self.monde.lieux[lieu].nom);
+            if self.apprendre(None, &texte) {
+                self.monde.lieux[lieu].connu = true;
+                self.dire(format!("Sur la route, un colporteur vous arrête pour vous donner des nouvelles. {texte} Parlez-lui, vous en saurez plus."));
+            }
+            return;
+        }
+        self.finies.push(contree);
+        let frontiere = self.monde.lieux.iter().position(|l| l.contree == contree && l.genre == GenreLieu::Frontiere).expect("toute contrée a une frontière");
+        self.monde.lieux[frontiere].connu = true;
+        if !self.monde.frontiere_ouverte(frontiere) || self.voisine().is_none() {
+            let vers = self.monde.ajouter_contree(&sans_homonymes(&self.theme(), &self.groupe), &races_sans_homonymes(&self.races, &self.groupe), &mut self.alea);
+            self.monde.routes.push(Route { a: frontiere, b: vers, heures: FRONTIERE });
+        }
+        let Some((vers, _)) = self.voisine() else { return };
+        self.monde.lieux[vers].connu = true;
+        let nom = self.monde.contrees[self.monde.lieux[vers].contree].clone();
+        let village = self.monde.lieux[vers].nom.clone();
+        let appel = self.monde.quetes.iter().position(|q| q.etat == EtatQuete::Cachee && self.monde.habitants[q.donneur].lieu == vers && !self.monde.habitants[q.donneur].mort);
+        let mut texte = format!("Il n'y a plus rien ici qui réclame votre aide, et l'on parle de vous jusqu'au-delà de la frontière. Un messager couvert de poussière finit par vous trouver : il vient d'une autre contrée, {nom}.");
+        if let Some(k) = appel {
+            self.monde.quetes[k].etat = EtatQuete::Proposee;
+            let q = &self.monde.quetes[k];
+            let h = &self.monde.habitants[q.donneur];
+            texte += &format!(" {}, {} ({village}), vous fait dire : « {} »", h.nom, h.metier, q.texte);
+        }
+        self.dire(texte);
+        self.informer(format!("L'aventure continue dans une autre contrée : {nom}. Vous pouvez partir d'ici, ou par la frontière : {}.", self.monde.lieux[frontiere].nom));
+        self.retenir(&format!("La contrée {} n'a plus besoin du groupe. On l'attend ailleurs : {nom}.", self.monde.contrees[contree]));
     }
 
     // ------------------------------------------------------------- donjon

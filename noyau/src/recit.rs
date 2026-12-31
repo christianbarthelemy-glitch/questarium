@@ -218,3 +218,58 @@ pub fn evenement(c: &Combat, e: &Evenement, t: &Theme, detaille: bool, alea: &mu
         ),
     }
 }
+
+/// Ce que le joueur vient de choisir, dit en quelques mots. Rien quand une autre entrée du journal le dit déjà.
+pub fn geste(p: &crate::partie::Partie, action: &crate::partie::Action) -> Option<String> {
+    use crate::partie::{Action::*, Moyen};
+    let heros = |i: &usize| p.groupe[*i].nom.as_str();
+    let habitant = |i: &usize| p.monde.habitants[*i].nom.as_str();
+    let salle = |passage: &usize| {
+        let dd = p.donjon.as_ref()?;
+        let d = &p.monde.donjons[dd.donjon];
+        let s = d.passages[*passage].autre(dd.salle)?;
+        Some((s + 1, d.salles[s].visitee))
+    };
+    Some(match action {
+        Voyager { route } => {
+            let r = &p.monde.routes[*route];
+            let x = &p.monde.lieux[if r.a == p.lieu { r.b } else { r.a }];
+            if x.connu { format!("Vous partez pour ce lieu : {}.", x.nom) } else { "Vous suivez une piste inconnue.".into() }
+        }
+        PasserFrontiere => "Vous passez dans la contrée voisine.".into(),
+        GagnerContree { lieu } => format!("Vous partez pour une autre contrée : {}.", p.monde.contrees[p.monde.lieux[*lieu].contree]),
+        Explorer { personnage } => format!("{} part explorer les environs.", heros(personnage)),
+        Auberge => "Vous dormez à l'auberge.".into(),
+        Camper { personnage } => format!("Vous campez pour la nuit ; {} choisit l'endroit.", heros(personnage)),
+        Discuter { habitant: h, competence, personnage } => format!(
+            "{} {} {}.",
+            heros(personnage),
+            match competence {
+                Competence::Intimidation => "fait pression sur",
+                Competence::Tromperie => "baratine",
+                _ => "discute avec",
+            },
+            habitant(h)
+        ),
+        AccepterQuete { quete } => format!("Vous acceptez la quête : {}.", p.monde.quetes[*quete].titre),
+        RendreQuete { quete } => format!("Vous annoncez votre succès : {}.", p.monde.quetes[*quete].titre),
+        EntrerDonjon => format!("Vous entrez : {}.", p.monde.lieux[p.lieu].nom),
+        SortirDonjon => "Vous ressortez à l'air libre.".into(),
+        Avancer { passage } => match salle(passage)? {
+            (n, true) => format!("Vous retournez dans la salle {n}."),
+            (n, false) => format!("Vous avancez vers la salle {n}."),
+        },
+        Ouvrir { passage, moyen, personnage } => format!("{} {} la porte de la salle {}.", heros(personnage), if *moyen == Moyen::Crocheter { "tente de crocheter" } else { "tente d'enfoncer" }, salle(passage)?.0),
+        Fouiller { personnage } => format!("{} fouille la salle.", heros(personnage)),
+        Soigner { cible, personnage } if cible == personnage => format!("{} panse ses propres blessures.", heros(personnage)),
+        Soigner { cible, personnage } => format!("{} panse les blessures de {}.", heros(personnage), heros(cible)),
+        Surprendre => "Vous attaquez par surprise.".into(),
+        Contourner { personnage } => format!("Vous contournez le danger sans bruit ; {} ouvre la marche.", heros(personnage)),
+        Rebrousser => "Vous rebroussez chemin.".into(),
+        Recruter { habitant: h, personnage } => format!("{} propose à {} de rejoindre le groupe.", heros(personnage), habitant(h)),
+        Congedier { habitant: h } => format!("Vous vous séparez de {}.", habitant(h)),
+        Separer { heros: h } => format!("Vous vous séparez de {}.", heros(h)),
+        // Déjà dit par une ligne du journal, ou par le joueur lui-même.
+        AcheterRemede | AcheterArme { .. } | AcheterArmure { .. } | BoireRemede { .. } | Combat { .. } | CombatAutomatique | Retirer { .. } | Rejoindre { .. } | Libre { .. } => return None,
+    })
+}

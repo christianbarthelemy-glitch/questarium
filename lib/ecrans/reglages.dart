@@ -4,6 +4,9 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../ia/consignes.dart' show NiveauConsigne;
+import 'consignes_ia.dart';
+
 import '../dictee_whisper.dart';
 import '../reglages.dart';
 import '../src/rust/api/projet.dart';
@@ -189,6 +192,7 @@ class _AventureState extends State<_Aventure> {
         vers(Icons.badge_outlined, 'Modèles de fiches', 'Les champs des personnages, des lieux, des races…', () => onglet(OngletReglages.modeles)),
         vers(Icons.hub_outlined, 'Types de relations', 'Ami de, rival de, parent de…', () => onglet(OngletReglages.relations)),
       ]),
+      _section(context, "L'IA", const [LigneConsignes(niveau: NiveauConsigne.aventure)]),
     ]);
   }
 }

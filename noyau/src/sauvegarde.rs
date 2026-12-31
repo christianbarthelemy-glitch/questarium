@@ -101,7 +101,17 @@ impl Session {
         s.lire_journal()?;
         s.roman.completer_modeles(&s.dossier)?;
         s.relire_fiches()?;
-        s.roman.mettre_a_jour(&s.dossier, &s.partie, &s.journal)?;
+        // Une partie d'avant la 0.6, où tout était fini, apprend ici ce qui l'attend.
+        let a_jour = s.partie.racontee >= s.partie.derniere;
+        s.partie.montrer_la_suite();
+        if s.partie.nouvelles.is_empty() {
+            s.roman.mettre_a_jour(&s.dossier, &s.partie, &s.journal)?;
+        } else {
+            if a_jour {
+                s.partie.racontee = s.partie.derniere;
+            }
+            s.enregistrer()?;
+        }
         Ok(s)
     }
 
@@ -173,7 +183,9 @@ impl Session {
     /// et les adversaires font donc ce que l'IA a décidé pour eux.
     pub fn raconter(&mut self, reponse: &str, depuis: u64, nouveau: bool) -> Resultat<()> {
         let (texte, suite) = crate::pnj::separer(reponse);
-        self.partie.raconter(&crate::ia::nettoyer_recit(texte), depuis);
+        // Un récit déjà lu ne s'affiche pas une seconde fois : la phrase du jeu reste.
+        let texte = if nouveau && crate::ia::recit_repete(&self.journal, reponse) { String::new() } else { crate::ia::nettoyer_recit(texte) };
+        self.partie.raconter(&texte, depuis);
         if nouveau {
             self.partie.jouer_pnj(&crate::pnj::lire_decisions(suite));
             self.partie.invitation = false;

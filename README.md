@@ -4,7 +4,7 @@ Jeu de rôle pour une seule personne, qui dirige un groupe d'un à quatre person
 
 ## Où en est le projet
 
-Version 0.5 : des races avec leurs particularités, un groupe qui se renouvelle, des habitants qui restent chez eux et des réglages propres à chaque aventure. Chaque partie est un roman que [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman) sait ouvrir. Pour Linux et iPad (iPadOS 17 ou plus récent).
+Version 0.6 : des récits qui ne se répètent plus, une aventure qui continue une fois tout exploré, un groupe dont chacun peut partir, les consignes de l'IA à lire et à réécrire, et des musiques sauvées avec la partie. Chaque partie est un roman que [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman) sait ouvrir. Pour Linux et iPad (iPadOS 17 ou plus récent).
 
 - **Écrivez ce que vous voulez**, à tout moment, combat compris. Aucune action n'est refusée : les plus folles sont seulement plus difficiles. Les choix proposés restent là pour aller plus vite.
 - Un thème : médiéval fantastique. Sept tonalités et cinq difficultés (Tranquille, Facile, Normal, Difficile, Surhumain).
@@ -12,7 +12,8 @@ Version 0.5 : des races avec leurs particularités, un groupe qui se renouvelle,
 - Des contrées, des habitants, des quêtes, des donjons dont le plan se dévoile, des combats au tour par tour.
 - **Des personnages qui décident** : ceux que vous rencontrez ont un caractère, un but, un secret et une mémoire. Ils peuvent vous aider, se fâcher, partir, vous accompagner ou vous attaquer.
 - Des **races** (humain, elfe, nain, halfelin, gnome, demi-orc, sang-dragon, félide) avec leurs forces, leurs faiblesses et leurs dons. Chacune a sa fiche, que vous pouvez corriger, et vous pouvez en inventer d'autres.
-- **Un groupe qui change** : dans une ville ou un village, recrutez un habitant ou créez un personnage pour remplacer un mort. Si tout le groupe tombe, quelqu'un d'autre peut reprendre l'histoire.
+- **Un groupe qui change** : dans une ville ou un village, recrutez un habitant ou créez un personnage pour remplacer un mort. Hors des donjons, vous pouvez vous séparer de n'importe qui, sauf du dernier : il devient un habitant comme un autre, que vous pourrez retrouver. Si tout le groupe tombe, quelqu'un d'autre peut reprendre l'histoire.
+- **Une aventure sans fin** : quand il n'y a plus rien à faire dans la contrée, un chemin s'ouvre vers une autre, avec ses lieux et ses quêtes.
 - **Ce que vous avez appris** : chaque discussion acceptée donne une information, notée dans le panneau du groupe.
 - Une carte du monde dessinée (montagnes, forêts, marais, rivières, routes) qui sort du brouillard à mesure que vous voyagez, et un plan pour chaque donjon.
 - Des **images** : portraits, lieux et scènes, par un service en ligne ou sur l'appareil.
@@ -35,6 +36,7 @@ Roue dentée, onglet **Assistance IA**. La partie IA est reprise de [Graphiarium
 - **Sur cet appareil** : un modèle à télécharger une fois (Gemma 4), sans Internet ensuite. Plus lent et moins fin qu'un service en ligne.
 - **Un modèle déjà sur l'appareil** : **Utiliser un modèle déjà sur cet appareil**. Il reste à sa place et n'est jamais supprimé. Sous Linux, ceux de Graphiarium, LM Studio, Jan ou Hugging Face sont proposés. Sur iPad, il doit être visible dans l'app **Fichiers** : le modèle rangé à l'intérieur d'une autre application ne peut pas être lu, iPadOS l'interdit.
 - **Raconter chaque scène** : coupé, l'IA sert seulement à comprendre ce que vous écrivez.
+- **Consignes de l'IA** : lisez et réécrivez ce qui lui est demandé pour chaque tâche, pour toutes vos aventures ou pour une seule. **Rétablir** redonne celles de Questarium.
 
 ## Régler les images
 
@@ -60,7 +62,7 @@ L'iPad lit mp3, m4a, aac, wav, flac et aiff, mais ni ogg ni les morceaux protég
 
 Dans une partie, roue dentée, onglet **Cette aventure** : décrivez son monde (l'IA en tient compte), ouvrez ses fiches, et donnez-lui si vous voulez son propre style d'images, ses propres musiques, ses modèles de fiches et ses types de relations. Tout est rangé dans le dossier de la partie. Le reste suit les réglages généraux.
 
-Une musique choisie dans un dossier de l'appareil est à choisir de nouveau sur un autre appareil ; une adresse en ligne marche partout.
+**Sauver les musiques avec cette aventure** (onglet **Musique**, pendant une partie) copie les fichiers choisis dans le dossier de la partie : ils la suivent sur vos appareils synchronisés. Vos fichiers d'origine ne bougent pas. Sans cela, une musique choisie dans un dossier de l'appareil est à choisir de nouveau sur un autre ; une adresse en ligne marche partout.
 
 ## Ouvrir une partie dans Graphiarium
 
@@ -92,7 +94,7 @@ sudo apt install ./questarium_*_amd64.deb
 
 - `noyau/` : les règles, le monde, les combats et les sauvegardes (Rust). Les thèmes sont dans `noyau/themes/`.
 - `rust/` et `rust_builder/` : le lien entre le noyau et l'écran (flutter_rust_bridge), et l'IA locale (llama.cpp).
-- `noyau/src/ia.rs` : les consignes données à l'IA et la lecture de ses réponses ; `lib/ia/` : les services en ligne et les modèles.
+- `noyau/src/consignes.rs` : les consignes données à l'IA ; `noyau/src/ia.rs` : ce qui les remplit et la lecture de ses réponses ; `lib/ia/` : les services en ligne et les modèles.
 - `graphiarium/` : le noyau de Graphiarium, copié tel quel : romans, fiches, synchronisation.
 - `ios/Runner/Dessinateur.swift` : le dessin sur l'iPad ; `lib/ia/images.dart` et `lib/ia/dessin_local.dart` : toutes les images.
 - `lib/` : les écrans (Flutter).

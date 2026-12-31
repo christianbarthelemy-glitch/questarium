@@ -2,6 +2,7 @@
 //
 // Le compte (genre, adresse, identifiant, mot de passe d'application) est rangé dans
 // compte-nextcloud.json, dans le dossier de l'application, lisible par vous seul.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -208,6 +209,7 @@ class Synchro extends ChangeNotifier {
       }
       etat = EtatSynchro.reussie;
       Modifications.instance.synchronise();
+      unawaited(_envoyerMusiques(dossier));
       final parties = [
         if (r.envoyes > 0) '${r.envoyes} envoyé${r.envoyes > 1 ? 's' : ''}',
         if (r.recus > 0) '${r.recus} reçu${r.recus > 1 ? 's' : ''}',
@@ -222,6 +224,47 @@ class Synchro extends ChangeNotifier {
       message = '$e';
       notifyListeners();
       rethrow;
+    }
+  }
+
+  /// Où en est l'échange des musiques sauvées avec les aventures, ou null.
+  String? musiques;
+  bool _musiquesEnCours = false;
+
+  /// À part, et sans faire attendre : une musique est bien plus lourde que toute une partie.
+  Future<void> _envoyerMusiques(String dossier) async {
+    if (_musiquesEnCours) return;
+    _musiquesEnCours = true;
+    final suivi = Timer.periodic(const Duration(seconds: 1), (_) {
+      final a = rust.avancementMusiques();
+      if (a.total > 0 && a.faits < a.total) {
+        musiques = 'Échange des musiques avec ${compte.nomService} : ${a.faits} sur ${a.total}';
+        notifyListeners();
+      }
+    });
+    try {
+      final r = await rust.synchroniserMusiques(
+        dossierLocal: dossier,
+        adresse: compte.adresse,
+        utilisateur: compte.utilisateur,
+        motDePasse: compte.motDePasse,
+        dossierDistant: compte.dossier,
+        nextcloud: compte.nextcloud,
+        etat: '${await dossierApplication()}/musiques-synchronisees.json',
+      );
+      musiques = r.erreur != null
+          ? "Certaines musiques n'ont pas pu être échangées, nouvel essai à la prochaine synchronisation : ${r.erreur}"
+          : r.envoyes + r.recus > 0
+              ? 'Musiques synchronisées : ${r.envoyes} envoyées, ${r.recus} reçues.'
+              : null;
+      // Une musique vient d'arriver : elle remplace l'original absent de cet appareil.
+      if (r.recus > 0) await Reglages.instance.modifier((_) {});
+    } catch (e) {
+      musiques = "Les musiques n'ont pas pu être échangées : $e";
+    } finally {
+      suivi.cancel();
+      _musiquesEnCours = false;
+      notifyListeners();
     }
   }
 

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
@@ -42,7 +43,7 @@ class PanneauGroupe extends StatelessWidget {
     final souvenirs = (vue['souvenirs'] as List).cast<String>();
     final informations = listeDe(vue['informations']);
     return ListView(padding: const EdgeInsets.all(12), children: [
-      for (final h in listeDe(vue['groupe']).where((h) => h['etat'] != 'parti'))
+      for (final h in listeDe(vue['groupe']).where((h) => h['etat'] != 'parti' && h['retire'] != true))
         Card(
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -70,6 +71,14 @@ class PanneauGroupe extends StatelessWidget {
               ]),
             ),
           ),
+        ),
+      for (final h in listeDe(vue['habitants']).where((h) => h['suit'] == true))
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          leading: Portrait(nom: h['nom'] as String, chemin: h['portrait'] as String),
+          title: Text(h['nom'] as String),
+          subtitle: const Text('Vous accompagne'),
+          trailing: BoutonSeparer(nom: h['nom'] as String, action: {'type': 'congedier', 'habitant': h['numero']}),
         ),
       Padding(
         padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
@@ -177,7 +186,66 @@ class FicheHeros extends StatelessWidget {
           ]),
         ),
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer'))],
+      actions: [
+        if (h['retirable'] == true)
+          TextButton(
+            key: const Key('retirer'),
+            onPressed: Jeu.instance.occupe
+                ? null
+                : () async {
+                    final messager = ScaffoldMessenger.of(context);
+                    Navigator.pop(context);
+                    final erreur = await Jeu.instance.agir({'type': 'retirer', 'heros': numero});
+                    if (erreur != null) messager.showSnackBar(SnackBar(content: Text(erreur)));
+                  },
+            child: const Text('Retirer de la liste'),
+          )
+        else if (h['etat'] == 'debout')
+          BoutonSeparer(nom: h['nom'] as String, action: {'type': 'separer', 'heros': numero}, fermer: true),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer')),
+      ],
     );
   }
+}
+
+/// Laisser partir quelqu'un du groupe. Absent quand ce n'est pas possible ici.
+class BoutonSeparer extends StatelessWidget {
+  const BoutonSeparer({super.key, required this.nom, required this.action, this.fermer = false});
+  final String nom;
+  final Json action;
+
+  /// Fermer aussi la fiche où se trouve ce bouton.
+  final bool fermer;
+
+  Future<void> _demander(BuildContext context) async {
+    final navigateur = Navigator.of(context), messager = ScaffoldMessenger.of(context);
+    final compagnon = action['type'] == 'congedier';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Se séparer de $nom ?'),
+        content: Text(compagnon
+            ? '$nom ne voyagera plus avec vous.'
+            : '$nom quittera le groupe et vivra sa vie : vous pourrez retrouver ce personnage, lui parler, et même lui proposer de revenir. Sa fiche passe de « Protagoniste » à « Secondaire ».'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+          FilledButton(key: const Key('confirmer-separation'), onPressed: () => Navigator.pop(c, true), child: const Text('Se séparer')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    if (fermer) navigateur.pop();
+    final erreur = await Jeu.instance.agir(action);
+    if (erreur != null) messager.showSnackBar(SnackBar(content: Text(erreur)));
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Jeu.instance,
+        builder: (context, _) {
+          final possible = listeDe(Jeu.instance.vue!['choix']).any((c) => c['categorie'] == 'groupe' && mapEquals(c['action'] as Json, action));
+          if (!possible) return const SizedBox.shrink();
+          return TextButton(key: const Key('separer'), onPressed: Jeu.instance.occupe ? null : () => _demander(context), child: const Text('Se séparer'));
+        },
+      );
 }

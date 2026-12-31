@@ -1,6 +1,7 @@
 //! Les images de la partie : ce qu'on demande à dessiner. Le dessin lui-même est fait
 //! par un service ou un modèle d'images ; le programme ne range que le résultat.
-use crate::ia::{Message, couper, demande};
+use crate::consignes;
+use crate::ia::{Message, couper};
 use crate::race::trouver_race;
 use crate::partie::{Entree, GenreEntree, Partie};
 use serde::{Deserialize, Serialize};
@@ -89,10 +90,7 @@ pub fn demande_fiche(p: &Partie, type_fiche: &str, sorte: &str, nom: &str, descr
 }
 
 fn rediger(faits: String, legende: String, format: &'static str, references: Vec<String>) -> DemandeImage {
-    let systeme = "You write prompts for an image generator. From the French notes, write ONE paragraph in English, at most 45 words, \
-describing only what is visible: subject first (say woman or man when the notes give it, and show the traits of the race), then clothes, place, light. Replace character names with what they look like. \
-No text or letters in the picture, no gore, no style words. Answer with the paragraph only.";
-    DemandeImage { messages: demande(systeme.into(), format!("{faits}\n\nPrompt:")), repli: faits, legende, format, references }
+    DemandeImage { messages: consignes::messages(&consignes::consigne("image"), &[("notes", &faits)]), repli: faits, legende, format, references }
 }
 
 /// Une description utilisable : une seule ligne, sans guillemets ni bavardage.
