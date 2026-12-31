@@ -19,6 +19,7 @@ on:
         required: true
       mac:
         type: choice
+        default: macos-26-intel
         options: [macos-26-intel, macos-26, macos-15]
 
 permissions:
