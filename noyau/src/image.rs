@@ -36,7 +36,7 @@ pub fn demande_image(p: &Partie, journal: &[Entree], sujet: Sujet) -> Option<Dem
         let h = &p.groupe[i];
         let arme = t.arme(&h.arme).map_or(String::new(), |a| a.nom.to_lowercase());
         let armure = t.armure(&h.armure).map_or(String::new(), |a| a.nom.to_lowercase());
-        format!("{}, {} ({arme}, {armure}). {}", h.nom, h.archetype.to_lowercase(), couper(&h.description, 300))
+        format!("{}, {}, {} ({arme}, {armure}). {}", h.nom, h.genre.mot(), h.archetype.to_lowercase(), couper(&h.description, 300))
     };
     let mut references = vec![];
     let (faits, legende, format) = match sujet {
@@ -46,7 +46,7 @@ pub fn demande_image(p: &Partie, journal: &[Entree], sujet: Sujet) -> Option<Dem
         }
         Sujet::Habitant { numero } => {
             let h = p.monde.habitants.get(numero)?;
-            (format!("Portrait en buste d'un personnage : {}, {}, caractère {}. {} Il vit ici : {} ({}).", h.nom, h.metier, h.temperament, h.apparence, l.nom, l.sorte.to_lowercase()), h.nom.clone(), "1:1")
+            (format!("Portrait en buste d'un personnage : {}, {}, {}, caractère {}. {} Lieu de vie : {} ({}).", h.nom, h.genre.mot(), h.metier, h.temperament, h.apparence, l.nom, l.sorte.to_lowercase()), h.nom.clone(), "1:1")
         }
         Sujet::Lieu { .. } => (format!("Paysage, vue d'ensemble sans personnage au premier plan : {} ({}). {}", l.nom, l.sorte.to_lowercase(), l.description), l.nom.clone(), "3:2"),
         Sujet::Scene => {
@@ -62,7 +62,7 @@ pub fn demande_image(p: &Partie, journal: &[Entree], sujet: Sujet) -> Option<Dem
                 }
             }
             for (_, h) in p.presents().filter(|(_, h)| conte.texte.contains(&h.nom)) {
-                s += &format!("\nAutre personnage : {}, {}. {}", h.nom, h.metier, h.apparence);
+                s += &format!("\nAutre personnage : {}, {}, {}. {}", h.nom, h.genre.mot(), h.metier, h.apparence);
                 if !h.portrait.is_empty() {
                     references.push(h.portrait.clone());
                 }
@@ -71,11 +71,25 @@ pub fn demande_image(p: &Partie, journal: &[Entree], sujet: Sujet) -> Option<Dem
             (s, format!("{}, jour {}", l.nom, p.jour()), "3:2")
         }
     };
-    let faits = format!("{faits}\nUnivers : {}. Temps : {}.", t.nom.to_lowercase(), p.meteo);
+    Some(rediger(format!("{faits}\nUnivers : {}. Temps : {}.", t.nom.to_lowercase(), p.meteo), legende, format, references))
+}
+
+/// L'image d'une fiche quelconque, d'après ce qui y est écrit.
+pub fn demande_fiche(p: &Partie, type_fiche: &str, sorte: &str, nom: &str, description: &str) -> DemandeImage {
+    let (cadre, format) = match type_fiche {
+        "personnages" => ("Portrait en buste d'un personnage".to_string(), "1:1"),
+        "lieux" => ("Paysage, vue d'ensemble sans personnage au premier plan".into(), "3:2"),
+        "objets" => ("Un objet seul, au centre de l'image, sur un fond simple".into(), "1:1"),
+        _ => (format!("Illustration, {}", sorte.to_lowercase()), "3:2"),
+    };
+    rediger(format!("{cadre} : {nom}.\n{}\nUnivers : {}.", couper(description, 1200), p.theme().nom.to_lowercase()), nom.into(), format, vec![])
+}
+
+fn rediger(faits: String, legende: String, format: &'static str, references: Vec<String>) -> DemandeImage {
     let systeme = "You write prompts for an image generator. From the French notes, write ONE paragraph in English, at most 45 words, \
-describing only what is visible: subject first, then clothes, place, light. Replace character names with what they look like. \
+describing only what is visible: subject first (say woman or man when the notes give it), then clothes, place, light. Replace character names with what they look like. \
 No text or letters in the picture, no gore, no style words. Answer with the paragraph only.";
-    Some(DemandeImage { messages: demande(systeme.into(), format!("{faits}\n\nPrompt:")), repli: faits, legende, format, references })
+    DemandeImage { messages: demande(systeme.into(), format!("{faits}\n\nPrompt:")), repli: faits, legende, format, references }
 }
 
 /// Une description utilisable : une seule ligne, sans guillemets ni bavardage.

@@ -2,6 +2,7 @@
 use crate::combat::{Combat, Evenement, Fin};
 use crate::hasard::Alea;
 use crate::partie::Moyen;
+use crate::personnage::Genre;
 use crate::regles::{Competence, Issue, Tirage};
 use crate::theme::Theme;
 use Issue::*;
@@ -14,12 +15,12 @@ pub fn liste(noms: &[&str]) -> String {
     }
 }
 
-pub fn attitude(a: i32) -> &'static str {
+pub fn attitude(a: i32, genre: Genre) -> &'static str {
     match a {
         ..=-2 => "hostile",
         -1 => "sur ses gardes",
         0 => "neutre",
-        1 => "bien disposé envers vous",
+        1 => genre.accorder("bien disposé envers vous", "bien disposée envers vous"),
         _ => "en confiance",
     }
 }
@@ -153,7 +154,7 @@ pub fn evenement(c: &Combat, e: &Evenement, t: &Theme, detaille: bool, alea: &mu
             let art = t.competence(Competence::Pouvoir).to_lowercase();
             let mut s = match (tirage.issue, pouvoir) {
                 (Exceptionnelle, false) => format!("{a} trouve la faille parfaite. {b} encaisse un coup terrible : {degats} dégâts."),
-                (Exceptionnelle, true) => format!("{a} déchaîne son art ({art}). {b} est frappé de plein fouet : {degats} dégâts."),
+                (Exceptionnelle, true) => format!("{a} déchaîne son art ({art}). {b} prend le choc de plein fouet : {degats} dégâts."),
                 (Reussite, false) => alea
                     .choisir(&[
                         format!("{a} touche {b} : {degats} dégâts."),

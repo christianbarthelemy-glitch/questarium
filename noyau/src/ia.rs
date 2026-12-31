@@ -7,7 +7,7 @@ use crate::donjon::Contenu;
 use crate::libre::{Effet, Force, GenreEffet, Plan, simplifier, trouver};
 use crate::monde::EtatQuete;
 use crate::partie::*;
-use crate::personnage::Etat;
+use crate::personnage::{Etat, Fiche, Genre, TOTAL_CARACS, TOTAL_COMPETENCES};
 use crate::recit;
 use crate::regles::*;
 use crate::theme::Theme;
@@ -89,16 +89,16 @@ pub(crate) fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usi
     v.push("Groupe du joueur :".into());
     for h in &p.groupe {
         let etat = match h.etat {
-            Etat::Mort => "mort",
-            Etat::HorsDeCombat => "à terre, inconscient",
-            Etat::Debout if h.pv * 3 < h.pv_max() => "gravement blessé",
-            Etat::Debout if h.pv < h.pv_max() => "légèrement blessé",
+            Etat::Mort => h.genre.accorder("mort", "morte"),
+            Etat::HorsDeCombat => h.genre.accorder("à terre, inconscient", "à terre, inconsciente"),
+            Etat::Debout if h.pv * 3 < h.pv_max() => h.genre.accorder("gravement blessé", "gravement blessée"),
+            Etat::Debout if h.pv < h.pv_max() => h.genre.accorder("légèrement blessé", "légèrement blessée"),
             Etat::Debout => "en forme",
         };
         let doues: Vec<&str> = Competence::TOUTES.into_iter().filter(|c| h.niveau(*c) >= 2).map(|c| t.competence(c)).collect();
         let arme = t.arme(&h.arme).map_or("", |a| a.nom.as_str()).to_lowercase();
         let desc = if h.description.is_empty() { String::new() } else { format!(" {}", couper(&h.description, 200)) };
-        v.push(format!("- {}, {}, {etat}. Arme : {arme}. Points forts : {}.{desc}", h.nom, h.archetype.to_lowercase(), doues.join(", ").to_lowercase()));
+        v.push(format!("- {}, {}, {}, {etat}. Arme : {arme}. Points forts : {}.{desc}", h.nom, h.genre.mot(), h.archetype.to_lowercase(), doues.join(", ").to_lowercase()));
     }
     v.push(format!("Possessions : {} {}, {} × {}{}.", p.or, t.monnaie, p.remedes, t.remede.to_lowercase(), p.objets.iter().map(|o| format!(", {o}")).collect::<String>()));
     if let Some(c) = &p.combat {
@@ -121,8 +121,8 @@ pub(crate) fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usi
         v.push(format!("DANGER repéré, qui n'a pas encore vu le groupe : {}.", recit::liste(&m.adversaires.iter().map(|a| a.nom.as_str()).collect::<Vec<_>>())));
     }
     for (_, h) in p.presents() {
-        let etat = if h.a_terre == Some(p.jour()) { "à terre, sans connaissance" } else { recit::attitude(h.attitude) };
-        let mut s = format!("Habitant présent : {}, {}, caractère {}, {etat} envers le groupe.", h.nom, h.metier, h.temperament);
+        let etat = if h.a_terre == Some(p.jour()) { "à terre, sans connaissance" } else { recit::attitude(h.attitude, h.genre) };
+        let mut s = format!("Habitant présent : {}, {}, {}, caractère {}, {etat}.", h.nom, h.genre.mot(), h.metier, h.temperament);
         if h.suit {
             s += " Voyage avec le groupe.";
         }
@@ -359,11 +359,13 @@ Le programme a déjà décidé de ce qui arrive ; tu mets ces faits en scène, d
 - Les habitants, les adversaires et les créatures sont à toi : ils parlent, réagissent et prennent des initiatives selon leur caractère, leur attitude, ce qu'ils veulent et ce qu'ils ont vécu avec le groupe.\n\
 - Si le joueur observe, demande ou bavarde, réponds par ce que ses personnages voient et entendent. Tu peux inventer les détails du décor, en accord avec ce qui est déjà connu.\n\
 - Pas de chiffres, de points, de dés ni de vocabulaire de règles. Pas de titre, de liste ni de commentaire.\n\
+- Respecte le genre de chacun dans tous les accords : elle, blessée, prête, la guerrière pour une femme ; il, blessé, prêt pour un homme.{}\n\
 - Garde exacts les noms, les indices et les directions utiles : le joueur en a besoin.\n\
 - Ne termine pas en proposant des choix ; laisse la scène ouverte.\n\
 Longueur : de 60 à 150 mots, moins si le moment est bref.{}",
         p.tonalite.nom(),
         p.tonalite.consigne(),
+        if p.groupe.iter().all(|h| h.genre == Genre::Feminin) { " « Vous » désigne ici un groupe de femmes : vous êtes arrivées." } else { "" },
         if ancien.is_some() { " Écris seulement le récit.".into() } else { crate::pnj::consigne(p) }
     );
     let mut faits: String = faits.iter().map(|e| fait(e) + "\n").collect();
@@ -426,12 +428,12 @@ pub fn demande_debuts(o: &Options, idee: &str) -> Option<Vec<Message>> {
         .iter()
         .map(|f| {
             let a = t.archetypes.iter().find(|a| a.id == f.archetype).map_or("", |a| a.nom.as_str());
-            format!("- {}, {}. {}\n", f.nom, a.to_lowercase(), f.description)
+            format!("- {}, {}, {}. {}\n", f.nom, f.genre.mot(), t.accorder(a, f.genre).to_lowercase(), f.description)
         })
         .collect();
     let systeme = format!(
         "Tu écris des débuts d'aventure pour un jeu de rôle, en français.\nTonalité {} : {}\n\
-Propose exactement trois débuts très différents (mobile, lien entre les personnages, ambiance). Chacun fait de 50 à 90 mots, s'adresse au groupe par « vous », nomme les personnages, \
+Propose exactement trois débuts très différents (mobile, lien entre les personnages, ambiance). Chacun fait de 50 à 90 mots, s'adresse au groupe par « vous », nomme les personnages, respecte leur genre dans les accords, \
 dit pourquoi ils voyagent ensemble et s'arrête juste avant leur arrivée dans un lieu habité, sans le nommer.\n\
 Sépare les trois débuts par une ligne contenant seulement ---. Aucun titre, aucun numéro, aucun commentaire.",
         o.tonalite.nom(),
@@ -457,4 +459,97 @@ pub fn lire_debuts(reponse: &str) -> Vec<String> {
         }
     }
     v.into_iter().map(|d| d.trim().to_string()).filter(|d| d.chars().count() > 30).take(3).collect()
+}
+
+// ------------------------------------------------------------ personnages
+
+/// Un personnage du groupe, inventé ou complété à partir de ce que le joueur a déjà écrit.
+pub fn demande_personnage(o: &Options, numero: usize, idee: &str) -> Option<Vec<Message>> {
+    let t = Theme::trouver(&o.theme).ok()?;
+    let f = o.groupe.get(numero)?;
+    let archetypes: String = t.archetypes.iter().map(|a| format!("- {} : {} {}\n", a.id, a.nom, a.description)).collect();
+    let caracs = Carac::TOUTES.iter().map(|c| c.id()).collect::<Vec<_>>().join(", ");
+    let competences = Competence::TOUTES.iter().map(|c| format!("{} ({})", c.id(), t.competence(*c))).collect::<Vec<_>>().join(", ");
+    let systeme = format!(
+        "Tu crées un personnage de jeu de rôle, en français. Univers : {}. {}\nTonalité {}.\n\
+Réponds avec un seul objet JSON, sans rien autour :\n\
+{{\"nom\":\"\",\"genre\":\"feminin ou masculin\",\"archetype\":\"\",\"description\":\"\",\"caracs\":{{\"force\":5}},\"competences\":{{\"perception\":2}}}}\n\
+- archetype, un seul de cette liste :\n{archetypes}\
+- description : deux ou trois phrases sur l'apparence, le passé et le caractère, accordées au genre.\n\
+- caracs : les six ({caracs}), de 2 à 9, {TOTAL_CARACS} points au total, selon le personnage.\n\
+- competences : quelques-unes, de 1 à 3, {TOTAL_COMPETENCES} points au total. Au choix : {competences}.\n\
+Garde tout ce que le joueur a déjà décidé et complète le reste.",
+        t.nom, t.description, o.tonalite.nom()
+    );
+    let mut texte = String::new();
+    if !f.nom.trim().is_empty() {
+        texte += &format!("Nom, à garder : {}\n", f.nom.trim());
+    }
+    if f.genre != Genre::NonPrecise {
+        texte += &format!("Genre, à garder : {}\n", f.genre.nom().to_lowercase());
+    }
+    if !f.archetype.is_empty() {
+        texte += &format!("Archétype, à garder : {}\n", f.archetype);
+    }
+    if !f.description.trim().is_empty() {
+        texte += &format!("Description, à garder et à enrichir : {}\n", couper(f.description.trim(), 1500));
+    }
+    let autres: Vec<&str> = o.groupe.iter().enumerate().filter(|(i, x)| *i != numero && !x.nom.trim().is_empty()).map(|(_, x)| x.nom.trim()).collect();
+    if !autres.is_empty() {
+        texte += &format!("Compagnons, à ne pas recopier : {}\n", autres.join(", "));
+    }
+    if !idee.trim().is_empty() {
+        texte += &format!("Idée du joueur : {}\n", couper(idee.trim(), 1000));
+    }
+    if texte.is_empty() {
+        texte = "Invente un personnage original.".into();
+    }
+    Some(demande(systeme, texte))
+}
+
+/// Le personnage proposé, ramené dans les règles. Ce que le joueur avait décidé l'emporte.
+pub fn lire_personnage(o: &Options, numero: usize, reponse: &str) -> Option<Fiche> {
+    let t = Theme::trouver(&o.theme).ok()?;
+    let f = o.groupe.get(numero)?;
+    let v = objet_json(reponse)?;
+    let lu = |k: &str| v[k].as_str().unwrap_or_default().trim().to_string();
+    let garde = |joueur: &str, ia: String| if joueur.trim().is_empty() { ia } else { joueur.trim().to_string() };
+    let nom: String = garde(&f.nom, lu("nom")).chars().take(40).collect();
+    let vise = crate::libre::simplifier(&lu("archetype"));
+    let a = t
+        .archetypes
+        .iter()
+        .find(|a| a.id == f.archetype)
+        .or_else(|| t.archetypes.iter().find(|a| vise == a.id || vise == crate::libre::simplifier(&a.nom) || vise == crate::libre::simplifier(&t.accorder(&a.nom, Genre::Feminin))))
+        .or(t.archetypes.first())?;
+    let nombre = |v: &serde_json::Value| v.as_f64().or_else(|| v.as_str()?.trim().parse().ok()).map(|x| x.round() as i32);
+    let mut caracs = a.caracs.clone();
+    for c in Carac::TOUTES {
+        if let Some(n) = nombre(&v["caracs"][c.id()]) {
+            caracs.insert(c, n.clamp(2, 9));
+        }
+    }
+    // Les points de trop sont repris aux plus fortes, ceux qui manquent vont aux plus faibles.
+    while caracs.values().sum::<i32>() > TOTAL_CARACS {
+        *caracs.values_mut().max().unwrap() -= 1;
+    }
+    while caracs.values().sum::<i32>() < TOTAL_CARACS {
+        *caracs.values_mut().min().unwrap() += 1;
+    }
+    let mut competences: std::collections::BTreeMap<Competence, u8> =
+        Competence::TOUTES.into_iter().filter_map(|c| Some((c, nombre(&v["competences"][c.id()])?.clamp(0, 3) as u8))).filter(|x| x.1 > 0).collect();
+    if competences.is_empty() {
+        competences = a.competences.clone();
+    }
+    while competences.values().map(|n| i32::from(*n)).sum::<i32>() > TOTAL_COMPETENCES {
+        let c = *competences.iter().min_by_key(|(_, n)| **n).unwrap().0;
+        let n = competences.get_mut(&c).unwrap();
+        *n -= 1;
+        if *n == 0 {
+            competences.remove(&c);
+        }
+    }
+    let nom = if nom.is_empty() { t.prenoms.first()?.clone() } else { nom };
+    let genre = if f.genre == Genre::NonPrecise { Genre::lire(&lu("genre")).unwrap_or_default() } else { f.genre };
+    Some(Fiche { nom, archetype: a.id.clone(), genre, description: { let d = lu("description"); if d.is_empty() { f.description.clone() } else { d } }, caracs: Some(caracs), competences: Some(competences) })
 }

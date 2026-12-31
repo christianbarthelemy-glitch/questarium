@@ -1,8 +1,11 @@
 //! Le monde : des contrées, leurs lieux, les routes entre eux et leurs habitants.
 use crate::donjon::{Donjon, Forme};
 use crate::hasard::Alea;
+use crate::personnage::Genre;
+use crate::regles::{Carac, Competence, chance};
 use crate::theme::{GenreLieu, Theme, TypeLieu};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Lieu {
@@ -74,6 +77,69 @@ pub struct Habitant {
     pub don: Option<i64>,
     #[serde(default)]
     pub portrait: String,
+    #[serde(default)]
+    pub genre: Genre,
+    /// Ses caractéristiques et ses compétences, comme celles du groupe.
+    #[serde(default)]
+    pub caracs: BTreeMap<Carac, i32>,
+    #[serde(default)]
+    pub competences: BTreeMap<Competence, u8>,
+    /// Écart voulu par le joueur, dans la fiche, avec la vie que donne la constitution.
+    #[serde(default)]
+    pub vie_bonus: i32,
+}
+
+impl Habitant {
+    pub fn carac(&self, c: Carac) -> i32 {
+        self.caracs.get(&c).copied().unwrap_or(5)
+    }
+    pub fn niveau(&self, c: Competence) -> u8 {
+        self.competences.get(&c).copied().unwrap_or(0)
+    }
+    /// Un villageois est moins endurant qu'un aventurier.
+    fn vie_de_base(&self) -> i32 {
+        3 + 2 * self.carac(Carac::Constitution)
+    }
+    pub fn pv_max(&self) -> i32 {
+        (self.vie_de_base() + self.vie_bonus).max(1)
+    }
+    pub fn regler_pv_max(&mut self, pv_max: i32) {
+        self.vie_bonus = pv_max.clamp(1, 200) - self.vie_de_base();
+    }
+    pub fn attaque(&self) -> i32 {
+        [Competence::CombatRapproche, Competence::CombatDistance].map(|c| chance(self.carac(c.carac()), self.niveau(c), 0)).into_iter().max().unwrap()
+    }
+    pub fn defense(&self) -> i32 {
+        self.carac(Carac::Agilite) + 2 * i32::from(self.niveau(Competence::Esquive))
+    }
+    /// Une forte volonté résiste mieux aux discours. Le bonus de base vaut pour tout le monde.
+    pub fn modificateur_discussion(&self) -> i32 {
+        10 + 10 * self.attitude + 3 * (5 - self.carac(Carac::Volonte))
+    }
+
+    /// Complète ce qui manque : genre d'après le prénom, puis caractéristiques et compétences
+    /// d'après le métier. Toujours les mêmes pour un même habitant, sans toucher au hasard de la partie.
+    pub fn doter(&mut self, theme: &Theme) {
+        if self.genre == Genre::NonPrecise {
+            self.genre = theme.genre_du_prenom(&self.nom);
+        }
+        if !self.caracs.is_empty() {
+            return;
+        }
+        let metier = theme.accorder(&self.metier, Genre::Masculin);
+        self.metier = theme.accorder(&self.metier, self.genre);
+        self.temperament = theme.accorder(&self.temperament, self.genre);
+        let graine = format!("{}/{metier}", self.nom).bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, o| (h ^ u64::from(o)).wrapping_mul(0x0100_0000_01b3));
+        let mut alea = Alea::new(graine);
+        let vides = vec![];
+        let talents = theme.talents.get(&metier).unwrap_or(&vides);
+        self.caracs = Carac::TOUTES.into_iter().map(|c| (c, alea.entre(4, 6))).collect();
+        for (c, n) in talents.iter().zip([3, 2]) {
+            self.competences.entry(*c).or_insert(n);
+            *self.caracs.get_mut(&c.carac()).unwrap() += 1;
+        }
+        self.competences.entry(*alea.choisir(&Competence::TOUTES)).or_insert(1);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -295,6 +361,7 @@ impl Monde {
                     attitude: alea.entre(-1, 1),
                     ..Habitant::default()
                 });
+                self.habitants.last_mut().unwrap().doter(theme);
             }
         }
     }

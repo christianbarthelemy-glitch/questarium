@@ -9,6 +9,53 @@ use std::collections::BTreeMap;
 pub const TOTAL_CARACS: i32 = 33;
 pub const TOTAL_COMPETENCES: i32 = 8;
 
+/// Pour les accords et pour les portraits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Genre {
+    Feminin,
+    Masculin,
+    #[default]
+    NonPrecise,
+}
+
+impl Genre {
+    pub const TOUS: [Genre; 3] = [Genre::Feminin, Genre::Masculin, Genre::NonPrecise];
+    /// Dans les fiches.
+    pub fn nom(self) -> &'static str {
+        match self {
+            Genre::Feminin => "Féminin",
+            Genre::Masculin => "Masculin",
+            Genre::NonPrecise => "Non précisé",
+        }
+    }
+    /// Pour l'IA.
+    pub fn mot(self) -> &'static str {
+        match self {
+            Genre::Feminin => "femme",
+            Genre::Masculin => "homme",
+            Genre::NonPrecise => "genre non précisé",
+        }
+    }
+    pub fn lire(s: &str) -> Option<Genre> {
+        let s = crate::libre::simplifier(s);
+        Genre::TOUS.into_iter().find(|g| crate::libre::simplifier(g.nom()) == s).or(match s.chars().next()? {
+            'f' => Some(Genre::Feminin),
+            'm' | 'h' => Some(Genre::Masculin),
+            _ => None,
+        })
+    }
+    /// « prêt » ou « prête ».
+    pub fn accorder<'a>(self, masculin: &'a str, feminin: &'a str) -> &'a str {
+        if self == Genre::Feminin { feminin } else { masculin }
+    }
+}
+
+/// Points de vie d'un personnage du groupe, sans le réglage de sa fiche.
+fn vie_de_base(constitution: i32) -> i32 {
+    12 + 2 * constitution
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Etat {
@@ -35,6 +82,11 @@ pub struct Personnage {
     pub armure: String,
     #[serde(default)]
     pub portrait: String,
+    #[serde(default)]
+    pub genre: Genre,
+    /// Écart voulu par le joueur, dans la fiche, avec la vie que donne la constitution.
+    #[serde(default)]
+    pub vie_bonus: i32,
 }
 
 /// Ce que le joueur choisit à la création.
@@ -42,6 +94,8 @@ pub struct Personnage {
 pub struct Fiche {
     pub nom: String,
     pub archetype: String,
+    #[serde(default)]
+    pub genre: Genre,
     #[serde(default)]
     pub description: String,
     /// Absents : ceux de l'archétype.
@@ -77,7 +131,7 @@ impl Personnage {
         }
         let mut p = Personnage {
             nom: nom.into(),
-            archetype: a.nom.clone(),
+            archetype: theme.accorder(&a.nom, f.genre),
             description: f.description.trim().into(),
             caracs,
             competences,
@@ -88,6 +142,8 @@ impl Personnage {
             arme: a.arme.clone(),
             armure: a.armure.clone(),
             portrait: String::new(),
+            genre: f.genre,
+            vie_bonus: 0,
         };
         p.pv = p.pv_max();
         p.energie = p.energie_max();
@@ -101,7 +157,11 @@ impl Personnage {
         self.competences.get(&c).copied().unwrap_or(0)
     }
     pub fn pv_max(&self) -> i32 {
-        12 + 2 * self.carac(Carac::Constitution)
+        (vie_de_base(self.carac(Carac::Constitution)) + self.vie_bonus).max(1)
+    }
+    pub fn regler_pv_max(&mut self, pv_max: i32) {
+        self.vie_bonus = pv_max.clamp(1, 200) - vie_de_base(self.carac(Carac::Constitution));
+        self.pv = self.pv.min(self.pv_max());
     }
     /// Nombre d'utilisations du pouvoir entre deux nuits de repos. Il faut l'avoir appris.
     pub fn energie_max(&self) -> i32 {

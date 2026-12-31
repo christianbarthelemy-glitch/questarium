@@ -190,7 +190,7 @@ impl Partie {
                 let avant = h.attitude;
                 h.attitude = (avant + if d.decision == "apprecier" { 1 } else { -1 }).clamp(-2, 2);
                 if h.attitude != avant {
-                    let a = recit::attitude(h.attitude);
+                    let a = recit::attitude(h.attitude, h.genre);
                     self.informer(format!("{nom} est maintenant {a}."));
                 }
             }
@@ -224,7 +224,7 @@ impl Partie {
                 if h.attitude > -2 {
                     h.attitude = (h.attitude - 1).max(-2);
                     if h.attitude > -2 {
-                        let a = recit::attitude(h.attitude);
+                        let a = recit::attitude(h.attitude, h.genre);
                         self.informer(format!("{nom} est maintenant {a}."));
                         return;
                     }
@@ -232,7 +232,7 @@ impl Partie {
                 h.suit = false;
                 self.combat_habitant = Some(i);
                 self.agresse = true;
-                self.engager(vec![Combattant::habitant(&nom, 14, 46)], false);
+                self.engager(vec![Combattant::habitant(&self.monde.habitants[i])], false);
             }
             _ => {}
         }

@@ -557,8 +557,8 @@ impl Partie {
                 v.push(self.offre(
                     Categorie::Parler,
                     format!("{verbe} {}", h.nom),
-                    format!("{}, {}, {}. {detail}", h.metier, h.temperament, recit::attitude(h.attitude)),
-                    self.acteurs(c, 10 * h.attitude + 10),
+                    format!("{}, {}, {}. {detail}", h.metier, h.temperament, recit::attitude(h.attitude, h.genre)),
+                    self.acteurs(c, h.modificateur_discussion()),
                     Action::Discuter { habitant: i, competence: c, personnage: 0 },
                 ));
             }
@@ -969,7 +969,7 @@ impl Partie {
         self.passer(45);
         let jour = self.jour();
         let h = self.monde.habitants[habitant].clone();
-        let i = self.essayer(qui, c, 10 * h.attitude + 10, |q, i| recit::discussion(q, &h.nom, c, i));
+        let i = self.essayer(qui, c, h.modificateur_discussion(), |q, i| recit::discussion(q, &h.nom, c, i));
         let change = match (c, i) {
             (Competence::Persuasion, Issue::Exceptionnelle) => 2,
             (Competence::Persuasion, Issue::Reussite) => 1,

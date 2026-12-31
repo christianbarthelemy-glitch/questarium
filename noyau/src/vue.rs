@@ -31,7 +31,7 @@ pub fn vue(p: &Partie) -> Value {
         "quetes": quetes(p),
         "habitants": p.presents().map(|(i, h)| json!({
             "numero": i, "portrait": h.portrait, "apparence": h.apparence, "suit": h.suit, "but": h.but,
-            "nom": h.nom, "metier": h.metier, "temperament": h.temperament, "attitude": if h.a_terre == Some(p.jour()) { "sans connaissance" } else { recit::attitude(h.attitude) }
+            "nom": h.nom, "genre": h.genre, "metier": h.metier, "temperament": h.temperament, "attitude": if h.a_terre == Some(p.jour()) { "sans connaissance" } else { recit::attitude(h.attitude, h.genre) }
         })).collect::<Vec<_>>(),
         "choix": p.choix(),
         "objets": p.objets,
@@ -50,7 +50,7 @@ fn groupe(p: &Partie) -> Vec<Value> {
         .map(|(i, h)| {
             json!({
                 "numero": i, "portrait": h.portrait,
-                "nom": h.nom, "archetype": h.archetype, "description": h.description, "etat": h.etat,
+                "nom": h.nom, "genre": h.genre, "archetype": h.archetype, "description": h.description, "etat": h.etat,
                 "pv": h.pv, "pv_max": h.pv_max(), "energie": h.energie, "energie_max": h.energie_max(),
                 "arme": t.arme(&h.arme).map(|a| format!("{} (dé {})", a.nom, a.de)),
                 "armure": t.armure(&h.armure).map(|a| format!("{} ({})", a.nom, a.protection)),

@@ -13,7 +13,15 @@ pub enum Carac {
     Charisme,
 }
 
+/// Nom technique, celui des fichiers.
+fn id(c: impl Serialize) -> String {
+    serde_json::to_value(c).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
+}
+
 impl Carac {
+    pub fn id(self) -> String {
+        id(self)
+    }
     pub const TOUTES: [Carac; 6] =
         [Carac::Force, Carac::Agilite, Carac::Constitution, Carac::Intelligence, Carac::Volonte, Carac::Charisme];
     pub fn nom(self) -> &'static str {
@@ -51,6 +59,9 @@ pub enum Competence {
 use Competence::*;
 
 impl Competence {
+    pub fn id(self) -> String {
+        id(self)
+    }
     pub const TOUTES: [Competence; 15] = [
         CombatRapproche, CombatDistance, Esquive, Athletisme, Discretion, Perception, Survie, Soins, Savoir, Artisanat,
         Persuasion, Intimidation, Tromperie, Commandement, Pouvoir,

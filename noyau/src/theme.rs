@@ -1,5 +1,6 @@
 //! Un thème est un fichier JSON : noms des compétences, équipement, adversaires et lieux.
 //! Les valeurs sont bornées à la lecture : un thème écrit par une IA ne peut pas casser les règles.
+use crate::personnage::Genre;
 use crate::regles::{Carac, Competence};
 use crate::{Erreur, Resultat};
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,15 @@ pub struct Theme {
     pub ambiances_grotte: Vec<String>,
     pub noms_forteresse: Vec<String>,
     pub noms_grotte: Vec<String>,
+    /// Ceux de `prenoms` qui sont féminins.
+    #[serde(default)]
+    pub prenoms_feminins: Vec<String>,
+    /// Forme féminine des métiers, tempéraments et archétypes qui en ont une.
+    #[serde(default)]
+    pub feminins: BTreeMap<String, String>,
+    /// Compétences que donne chaque métier, la principale d'abord.
+    #[serde(default)]
+    pub talents: BTreeMap<String, Vec<Competence>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -123,6 +133,20 @@ impl Theme {
 
     pub fn competence(&self, c: Competence) -> &str {
         self.competences.get(&c).map(String::as_str).unwrap_or("Compétence")
+    }
+    /// Accorde un nom de métier, de tempérament ou d'archétype. Un mot du joueur reste tel quel.
+    pub fn accorder(&self, mot: &str, genre: Genre) -> String {
+        let masculin = self.feminins.iter().find(|(_, f)| f.as_str() == mot).map_or(mot, |(m, _)| m.as_str());
+        if genre == Genre::Feminin { self.feminins.get(masculin).cloned().unwrap_or_else(|| mot.into()) } else { masculin.into() }
+    }
+    pub fn genre_du_prenom(&self, nom: &str) -> Genre {
+        if self.prenoms_feminins.iter().any(|p| nom.starts_with(p.as_str())) {
+            Genre::Feminin
+        } else if self.prenoms.iter().any(|p| nom.starts_with(p.as_str())) {
+            Genre::Masculin
+        } else {
+            Genre::NonPrecise
+        }
     }
     pub fn arme(&self, id: &str) -> Option<&Arme> {
         self.armes.iter().find(|a| a.id == id)

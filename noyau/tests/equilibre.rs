@@ -8,7 +8,7 @@ fn rencontres_a_la_mesure() {
     for n in [1, 2, 3, 4] {
         let g: Vec<Personnage> = ids[..n]
             .iter()
-            .map(|i| Personnage::creer(&t, &Fiche { nom: i.to_string(), archetype: i.to_string(), description: String::new(), caracs: None, competences: None }).unwrap())
+            .map(|i| Personnage::creer(&t, &Fiche { nom: i.to_string(), archetype: i.to_string(), genre: Default::default(), description: String::new(), caracs: None, competences: None }).unwrap())
             .collect();
         for d in Difficulte::TOUTES {
             for chef in [false, true] {

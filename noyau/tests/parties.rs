@@ -10,7 +10,7 @@ fn options(d: Difficulte, n: usize, mort: bool, graine: u64) -> Options {
         difficulte: d,
         mort_definitive: mort,
         debut: String::new(),
-        groupe: f[..n].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), description: String::new(), caracs: None, competences: None }).collect(),
+        groupe: f[..n].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), genre: Default::default(), description: String::new(), caracs: None, competences: None }).collect(),
         graine: Some(graine),
     }
 }

@@ -327,7 +327,7 @@ impl Partie {
                     h.attitude = (h.attitude + sens * if force == Force::Grande { 2 } else { 1 }).clamp(-2, 2);
                     h.rencontre = true;
                     if h.attitude != avant {
-                        let texte = format!("{} est maintenant {}.", h.nom, recit::attitude(h.attitude));
+                        let texte = format!("{} est maintenant {}.", h.nom, recit::attitude(h.attitude, h.genre));
                         self.informer(texte);
                     }
                 } else if sens > 0 && self.menace.take().is_some() {
@@ -560,8 +560,8 @@ impl Partie {
             GenreLieu::Village => 1,
             _ => 0,
         };
-        let mut a = vec![Combattant::habitant(&habitant.nom, 12, 42)];
-        a.extend((1..=gardes).map(|i| Combattant::habitant(&if gardes == 1 { "Garde".to_string() } else { format!("Garde {i}") }, 16, 52)));
+        let mut a = vec![Combattant::habitant(&habitant)];
+        a.extend((1..=gardes).map(|i| Combattant::garde(&if gardes == 1 { "Garde".to_string() } else { format!("Garde {i}") }, 16, 52)));
         self.combat_habitant = Some(h);
         self.engager(a, surprise);
     }

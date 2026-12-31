@@ -45,7 +45,8 @@ fn lire_partie(chemin: &Path) -> Resultat<Partie> {
     if p.version > VERSION {
         return Err(Erreur::Regle("Cette partie vient d'une version plus récente de Questarium.".into()));
     }
-    Theme::trouver(&p.theme)?;
+    let theme = Theme::trouver(&p.theme)?;
+    p.monde.habitants.iter_mut().for_each(|h| h.doter(&theme)); // parties d'avant la 0.4
     if p.version < 2 {
         p.racontee = p.derniere; // l'IA ne raconte pas tout le passé
     }
@@ -80,7 +81,7 @@ impl Session {
         fs::create_dir_all(dossier.join("partie/journal"))?;
         fs::create_dir(dossier.join("partie/sauvegardes"))?;
         roman::preparer(&dossier, &partie.titre)?;
-        let mut s = Session { dossier, partie, journal: vec![], actions: 0, roman: Suivi::default() };
+        let mut s = Session { dossier, partie, journal: vec![], actions: 0, roman: Suivi::neuf() };
         s.enregistrer()?;
         s.garder()?;
         Ok(s)
@@ -95,6 +96,7 @@ impl Session {
         }
         let mut s = Session { dossier: dossier.into(), partie, journal: vec![], actions: 0, roman: Suivi::lire(dossier) };
         s.lire_journal()?;
+        s.roman.completer_modeles(&s.dossier)?;
         s.relire_fiches()?;
         s.roman.mettre_a_jour(&s.dossier, &s.partie, &s.journal)?;
         Ok(s)
@@ -114,7 +116,21 @@ impl Session {
         let base = atelier_noyau::slug(legende);
         let nom = (1..).map(|k| if k == 1 { format!("{base}.{extension}") } else { format!("{base}-{k}.{extension}") }).find(|n| !medias.join(n).exists()).unwrap();
         ecrire_atomique(&medias.join(&nom), image)?;
-        self.partie.illustrer(sujet, legende, &format!("medias/{nom}"));
+        let chemin = format!("medias/{nom}");
+        self.partie.illustrer(sujet, legende, &chemin);
+        match sujet {
+            Sujet::Heros { numero } => self.roman.image_dessinee(&self.dossier, &format!("heros:{numero}"), "portrait", &chemin)?,
+            Sujet::Habitant { numero } => self.roman.image_dessinee(&self.dossier, &format!("habitant:{numero}"), "portrait", &chemin)?,
+            Sujet::Lieu { numero } => self.roman.image_dessinee(&self.dossier, &format!("lieu:{numero}"), "image", &chemin)?,
+            // Première image d'un lieu : elle va aussi dans sa fiche.
+            Sujet::Scene => {
+                let l = self.partie.lieu;
+                if self.partie.monde.lieux[l].image.is_empty() {
+                    self.partie.illustrer(Sujet::Lieu { numero: l }, legende, &chemin);
+                    self.roman.image_dessinee(&self.dossier, &format!("lieu:{l}"), "image", &chemin)?;
+                }
+            }
+        }
         self.enregistrer()
     }
 
@@ -167,6 +183,9 @@ impl Session {
             // Disque plein, dossier disparu : l'écran et le disque restent d'accord.
             self.partie = avant;
             return Err(e);
+        }
+        if avant.combat.is_some() && self.partie.combat.is_none() {
+            self.relire_fiches()?; // ce qui a été corrigé pendant le combat
         }
         self.actions += 1;
         // On garde un état de secours toutes les dix actions, hors combat.
@@ -257,7 +276,9 @@ impl Session {
         }
         ecrire_atomique(&self.dossier.join("partie/etat.json"), &serde_json::to_vec_pretty(&self.partie)?)?;
         self.actions = 0;
-        self.roman.mettre_a_jour(&self.dossier, &self.partie, &self.journal)
+        self.roman.oublier_habitants_perdus(&self.partie);
+        self.roman.mettre_a_jour(&self.dossier, &self.partie, &self.journal)?;
+        self.relire_fiches()
     }
 }
 
@@ -267,6 +288,7 @@ fn moderniser(dossier: &Path) -> Resultat<()> {
     if !dossier.join("etat.json").exists() || dossier.join("partie/etat.json").exists() {
         return Ok(());
     }
+    lire_partie(&dossier.join("etat.json"))?; // ne rien déplacer si ce n'est pas une partie
     fs::create_dir_all(dossier.join("partie"))?;
     for f in ["journal", "sauvegardes", "etat.json"] {
         if dossier.join(f).exists() && !dossier.join("partie").join(f).exists() {
@@ -295,7 +317,9 @@ pub struct Resume {
 pub fn lister(racine: &Path) -> Resultat<Vec<Resume>> {
     let mut v = vec![];
     let Ok(dir) = fs::read_dir(racine) else { return Ok(v) };
-    for d in dir.filter_map(Result::ok).map(|e| e.path()) {
+    // « .synchro » a lui aussi un etat.json, et « _modeles » n'est pas une partie.
+    let reserve = |e: &fs::DirEntry| e.file_name().to_string_lossy().starts_with(['.', '_']);
+    for d in dir.filter_map(Result::ok).filter(|e| !reserve(e)).map(|e| e.path()) {
         let mut etat = d.join("partie/etat.json");
         if !etat.exists() {
             etat = d.join("etat.json");

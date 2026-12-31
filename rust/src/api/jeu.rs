@@ -164,7 +164,7 @@ pub fn fiche_de(cle: String) -> Result<Option<String>, String> {
 
 /// Modèles de fiches de Questarium, pour un dossier de modèles encore vide.
 pub fn poser_modeles(dossier: String) -> Result<(), String> {
-    roman::poser_modeles(Path::new(&dossier)).map_err(texte)
+    roman::poser_modeles_communs(Path::new(&dossier)).map_err(texte)
 }
 
 pub fn renommer_partie(dossier: String, titre: String) -> Result<(), String> {

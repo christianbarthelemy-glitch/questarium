@@ -11,7 +11,7 @@ fn options() -> Options {
         difficulte: Difficulte::Tranquille,
         mort_definitive: false,
         debut: "Il pleuvait depuis *trois* jours.".into(),
-        groupe: ["guerrier", "mage"].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), description: String::new(), caracs: None, competences: None }).collect(),
+        groupe: ["guerrier", "mage"].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), genre: Default::default(), description: String::new(), caracs: None, competences: None }).collect(),
         graine: Some(8),
     }
 }
@@ -41,12 +41,12 @@ fn la_partie_est_un_roman() {
     let p = atelier_noyau::ouvrir_projet(&d).unwrap();
     assert_eq!((p.infos.titre.as_str(), p.chapitres.len(), p.chapitres[0].titre.as_str()), ("Le val d'or", 1, "Jour 1"));
     let types: Vec<_> = p.types_fiches.iter().map(|t| (t.id.as_str(), t.fiches.len())).collect();
-    assert_eq!(types[1].0, "personnages");
-    assert!(types.iter().all(|t| t.1 > 0), "{types:?}");
+    assert_eq!(types.iter().map(|t| t.0).collect::<Vec<_>>(), ["lieux", "objets", "personnages", "quetes"]);
+    assert!(types.iter().all(|t| t.1 > 0 || t.0 == "objets"), "{types:?}");
     let t = manuscrit(&d);
     assert!(t.contains("La pluie cesse enfin.") && !t.contains("trois") && !t.contains("PNJ"), "{t}");
     assert!(t.contains("*Je salue tout le monde.*") && t.contains("![La place du village](medias/la-place-du-village.png){fiche=fiches/lieux/"), "{t}");
-    let fiche = p.types_fiches[1].fiches.iter().find(|f| f.nom == habitant).unwrap().chemin.clone();
+    let fiche = p.types_fiches[2].fiches.iter().find(|f| f.nom == habitant).unwrap().chemin.clone();
     assert_eq!(atelier_noyau::lire_document(&d, &fiche).unwrap().meta["apparence"], "Une cicatrice au menton.");
     assert_eq!(atelier_noyau::relations::lister_relations(&p).unwrap().len(), 1);
 
@@ -120,4 +120,128 @@ fn parties_de_la_version_precedente() {
     assert_eq!(s.journal.len(), lignes.len());
     assert!(!d.join("etat.json").exists());
     assert!(manuscrit(&d).contains("*Je regarde autour de moi.*"));
+}
+
+/// Après une première synchronisation, « .synchro/etat.json » était pris pour une partie illisible.
+#[test]
+fn la_synchronisation_n_est_pas_une_partie() {
+    let dir = tempfile::tempdir().unwrap();
+    Session::creer(dir.path(), Partie::nouvelle(options(), 0).unwrap()).unwrap();
+    let suivi = dir.path().join(".synchro");
+    fs::create_dir(&suivi).unwrap();
+    fs::write(suivi.join("etat.json"), "{\n\"destination\": \"x\",\n\"fichiers\": {}\n}").unwrap();
+    let l = lister(dir.path()).unwrap();
+    assert!(l.len() == 1 && l[0].erreur.is_none(), "{:?}", l.iter().map(|r| (&r.dossier, &r.erreur)).collect::<Vec<_>>());
+    assert!(Session::ouvrir(&suivi).is_err());
+    assert!(suivi.join("etat.json").exists());
+}
+
+fn retoucher(d: &Path, chemin: &str, champs: &[(&str, serde_json::Value)]) {
+    let mut doc = atelier_noyau::lire_document(d, chemin).unwrap();
+    for (k, v) in champs {
+        doc.meta.insert(k.to_string(), v.clone());
+    }
+    atelier_noyau::ecrire_document(d, chemin, &doc).unwrap();
+}
+
+/// Le jeu utilise la fiche, la fiche suit le jeu.
+#[test]
+fn la_fiche_et_le_jeu_se_repondent() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = Session::creer(dir.path(), Partie::nouvelle(options(), 0).unwrap()).unwrap();
+    let d = s.dossier.clone();
+    let chemin = s.roman.fiche("heros:0").unwrap().to_string();
+    let lire = |k: &str| atelier_noyau::lire_document(&d, &chemin).unwrap().meta[k].clone();
+    assert_eq!((lire("pv"), lire("genre"), lire("metier")), (s.partie.groupe[0].pv.into(), "Non précisé".into(), "Guerrier".into()));
+    retoucher(&d, &chemin, &[("force", 14.into()), ("perception", 4.0.into()), ("pv_max", 50.into()), ("pv", 45.into()), ("genre", "Féminin".into()), ("arme", "Arc".into())]);
+    s.relire_fiches().unwrap();
+    let h = s.partie.groupe[0].clone();
+    assert_eq!((h.carac(Carac::Force), h.niveau(Competence::Perception), h.pv_max(), h.pv, h.archetype.as_str()), (10, 4, 50, 45, "Guerrière"));
+    // Hors des bornes : la fiche est remise d'accord avec le jeu.
+    assert_eq!((lire("force"), lire("metier")), (10.into(), "Guerrière".into()));
+    s.partie.groupe[0].blesser(5);
+    dire(&mut s, "Je souffle un peu.");
+    assert_eq!(lire("pv"), s.partie.groupe[0].pv);
+    let s = Session::ouvrir(&d).unwrap();
+    assert_eq!(s.partie.groupe[0].pv_max(), 50);
+}
+
+/// Un personnage écrit par le joueur vit dans le lieu de sa fiche, avec ses propres valeurs.
+#[test]
+fn un_personnage_du_joueur_entre_dans_le_monde() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = Session::creer(dir.path(), Partie::nouvelle(options(), 0).unwrap()).unwrap();
+    let d = s.dossier.clone();
+    let lieu = s.roman.fiche(&format!("lieu:{}", s.partie.lieu)).unwrap().to_string();
+    let chemin = atelier_noyau::creer_fiche(&d, "personnages", "Zélie").unwrap();
+    s.relire_fiches().unwrap();
+    assert!(!s.partie.monde.habitants.iter().any(|h| h.nom == "Zélie"));
+    retoucher(&d, &chemin, &[("lieu", lieu.into()), ("genre", "Féminin".into()), ("metier", "forgeron".into()), ("force", 9.into())]);
+    s.relire_fiches().unwrap();
+    let (_, h) = s.partie.presents().find(|(_, h)| h.nom == "Zélie").unwrap();
+    assert_eq!((h.metier.as_str(), h.carac(Carac::Force), h.niveau(Competence::Artisanat)), ("forgeronne", 9, 3));
+    // Un retour en arrière ne la fait pas disparaître, et ne la crée pas deux fois.
+    s.restaurer(0).unwrap();
+    assert_eq!(s.partie.monde.habitants.iter().filter(|h| h.nom == "Zélie").count(), 1);
+    assert_eq!(atelier_noyau::lire_document(&d, &chemin).unwrap().meta["force"], 9);
+}
+
+#[test]
+fn l_image_d_un_lieu_va_dans_sa_fiche() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = Session::creer(dir.path(), Partie::nouvelle(options(), 0).unwrap()).unwrap();
+    let d = s.dossier.clone();
+    let lieu = s.partie.lieu;
+    let cle = format!("lieu:{lieu}");
+    let image = |s: &Session| atelier_noyau::lire_document(&d, s.roman.fiche(&cle).unwrap()).unwrap().meta["image"].clone();
+    s.illustrer(Sujet::Scene, "La place", b"scene", "png").unwrap();
+    assert_eq!(image(&s), "medias/la-place.png");
+    // La fiche effacée renaît avec l'image.
+    fs::remove_file(d.join(s.roman.fiche(&cle).unwrap())).unwrap();
+    s.illustrer(Sujet::Lieu { numero: lieu }, "Le village", b"lieu", "png").unwrap();
+    assert_eq!(image(&s), "medias/le-village.png");
+}
+
+/// Les modèles d'une partie de la 0.3 gagnent une seule fois les nouveaux champs.
+#[test]
+fn modeles_de_la_version_precedente() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Session::creer(dir.path(), Partie::nouvelle(options(), 0).unwrap()).unwrap();
+    let d = s.dossier.clone();
+    let perso = d.join("modeles/personnages.schema.json");
+    fs::write(&perso, r#"{"title":"Gens","properties":{"nom":{"type":"string","title":"Nom"},"totem":{"type":"string","title":"Totem"}},"x-ordre":["nom","totem"]}"#).unwrap();
+    fs::remove_file(d.join("modeles/objets.schema.json")).unwrap();
+    let suivi = d.join("partie/roman.json");
+    fs::write(&suivi, fs::read_to_string(&suivi).unwrap().replace("\"modeles\": 2", "\"modeles\": 0")).unwrap();
+    // Les habitants d'alors n'avaient ni genre ni compétences.
+    let etat = d.join("partie/etat.json");
+    let mut v: serde_json::Value = serde_json::from_slice(&fs::read(&etat).unwrap()).unwrap();
+    for h in v["monde"]["habitants"].as_array_mut().unwrap() {
+        for k in ["genre", "caracs", "competences", "vie_bonus"] {
+            h.as_object_mut().unwrap().remove(k);
+        }
+    }
+    fs::write(&etat, v.to_string()).unwrap();
+    let ouverte = Session::ouvrir(&d).unwrap();
+    assert_eq!(ouverte.partie.monde.habitants, s.partie.monde.habitants);
+    let m: serde_json::Value = serde_json::from_slice(&fs::read(&perso).unwrap()).unwrap();
+    assert_eq!((m["title"].as_str(), m["x-ordre"][1].as_str(), m["x-ordre"][2].as_str()), (Some("Gens"), Some("genre"), Some("totem")));
+    assert!(m["properties"]["combat_rapproche"].is_object() && d.join("modeles/objets.schema.json").exists());
+    fs::remove_file(d.join("modeles/objets.schema.json")).unwrap();
+    Session::ouvrir(&d).unwrap();
+    assert!(!d.join("modeles/objets.schema.json").exists());
+}
+
+#[test]
+fn personnage_propose_par_l_ia() {
+    let mut o = options();
+    o.groupe[1] = Fiche { nom: String::new(), archetype: String::new(), genre: Default::default(), description: "Borgne.".into(), caracs: None, competences: None };
+    let m = questarium_noyau::ia::demande_personnage(&o, 1, "").unwrap();
+    assert!(m.last().unwrap().contenu.contains("Borgne."));
+    let r = r#"Voici : {"nom":"Ysolde","genre":"féminin","archetype":"Voleuse","description":"Elle est borgne et rusée.","caracs":{"force":9,"agilite":9,"constitution":9,"intelligence":9,"volonte":9,"charisme":9},"competences":{"discretion":7,"perception":3,"esquive":3,"savoir":3}}"#;
+    let f = questarium_noyau::ia::lire_personnage(&o, 1, r).unwrap();
+    assert_eq!((f.nom.as_str(), f.genre.nom()), ("Ysolde", "Féminin"));
+    o.groupe[1] = f;
+    let p = Partie::nouvelle(o, 0).unwrap();
+    assert_eq!(p.groupe[1].archetype, "Voleuse");
 }

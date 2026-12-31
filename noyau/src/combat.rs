@@ -101,7 +101,13 @@ impl Combattant {
     }
 
     /// Un habitant qui se défend.
-    pub fn habitant(nom: &str, pv: i32, attaque: i32) -> Combattant {
+    pub fn habitant(h: &crate::monde::Habitant) -> Combattant {
+        let mut c = Combattant::garde(&h.nom, h.pv_max(), h.attaque());
+        c.defense = h.defense();
+        c
+    }
+
+    pub fn garde(nom: &str, pv: i32, attaque: i32) -> Combattant {
         let t = TypeAdversaire {
             id: String::new(),
             nom: nom.into(),

@@ -6,8 +6,11 @@
 //! remplacé. La suite de l'histoire s'ajoute alors à la fin de la scène.
 use crate::monde::EtatQuete;
 use crate::partie::{Entree, GenreEntree, Partie};
-use crate::personnage::Etat;
+use crate::monde::Habitant;
+use crate::personnage::{Etat, Genre};
 use crate::recit;
+use crate::regles::{Carac, Competence, NIVEAU_MAX};
+use crate::theme::Theme;
 use crate::Resultat;
 use atelier_noyau as graphiarium;
 use graphiarium::Document;
@@ -19,6 +22,8 @@ use std::fs;
 use std::path::Path;
 
 const SUIVI: &str = "partie/roman.json";
+/// Modèles complétés une fois par la 0.4 : ce que le joueur enlève ensuite ne revient pas.
+const MODELES: u32 = 2;
 
 /// Ce que le programme a écrit dans le roman.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -32,6 +37,9 @@ pub struct Suivi {
     /// « lieu:3 » → fiche.
     #[serde(default)]
     fiches: BTreeMap<String, FicheSuivie>,
+    /// Version des modèles de fiches déjà proposée à cette partie.
+    #[serde(default)]
+    modeles: u32,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -51,6 +59,9 @@ struct FicheSuivie {
     chemin: String,
     /// Dernières valeurs écrites par le programme.
     champs: Map<String, Value>,
+    /// Fiche écrite par le joueur, qui a fait naître un habitant.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    du_joueur: bool,
 }
 
 fn empreinte(texte: &str) -> String {
@@ -63,20 +74,21 @@ pub fn modeles() -> Vec<(&'static str, Value)> {
     let long = |titre: &str| json!({ "type": "string", "format": "textarea", "title": titre });
     let image = |titre: &str| json!({ "type": "string", "format": "image", "title": titre });
     let lien = |titre: &str, vers: &str| json!({ "type": "string", "format": "fiche", "x-type-fiche": vers, "title": titre });
-    vec![
+    let mut v = vec![
         (
             "personnages",
             json!({
                 "title": "Personnages", "titleSingular": "Personnage", "type": "object",
                 "properties": {
                     "nom": texte("Nom"), "portrait": image("Portrait"),
+                    "genre": { "type": "string", "title": "Genre", "enum": Genre::TOUS.map(Genre::nom), "description": "Pour les accords dans le récit et pour le portrait" },
                     "role": { "type": "string", "title": "Rôle", "enum": ["Protagoniste", "Antagoniste", "Secondaire", "Figurant"] },
-                    "metier": texte("Métier"), "caractere": texte("Caractère"),
+                    "metier": texte("Métier ou archétype"), "caractere": texte("Caractère"),
                     "apparence": { "type": "string", "format": "textarea", "title": "Apparence", "description": "L'IA s'en sert pour raconter et pour dessiner" },
                     "voix": texte("Façon de parler"), "but": long("Ce qu'il veut"), "souvenirs": long("Ce qu'il retient"),
                     "lieu": lien("Lieu principal", "lieux"), "etat": texte("État")
                 },
-                "x-ordre": ["nom", "portrait", "role", "metier", "caractere", "apparence", "voix", "but", "souvenirs", "lieu", "etat"]
+                "x-ordre": ["nom", "portrait", "genre", "role", "metier", "caractere", "apparence", "voix", "but", "souvenirs", "lieu", "etat"]
             }),
         ),
         (
@@ -98,11 +110,84 @@ pub fn modeles() -> Vec<(&'static str, Value)> {
                 "x-ordre": ["nom", "etat", "donneur", "lieu", "description"]
             }),
         ),
-    ]
+        (
+            "objets",
+            json!({
+                "title": "Objets", "titleSingular": "Objet", "type": "object",
+                "properties": {
+                    "nom": texte("Nom"), "image": image("Image"), "sorte": texte("Sorte"),
+                    "description": { "type": "string", "format": "textarea", "title": "Description", "description": "L'IA s'en sert pour dessiner l'objet" },
+                    "usage": long("Usage ou pouvoir"), "histoire": long("Histoire"),
+                    "possesseur": lien("Possesseur", "personnages"), "lieu": lien("Lieu", "lieux"), "etat": texte("État")
+                },
+                "x-ordre": ["nom", "image", "sorte", "description", "usage", "histoire", "possesseur", "lieu", "etat"]
+            }),
+        ),
+    ];
+    let p = &mut v[0].1;
+    p["x-onglets"] = json!(["Identité", ONGLET_JEU]);
+    for (cle, champ) in champs_de_jeu() {
+        p["x-ordre"].as_array_mut().unwrap().push(cle.clone().into());
+        p["properties"][cle] = champ;
+    }
+    v
+}
+
+const ONGLET_JEU: &str = "Jeu";
+
+/// Ce que les règles utilisent, dans la fiche d'un personnage.
+fn champs_de_jeu() -> Vec<(String, Value)> {
+    let t = Theme::integres().remove(0);
+    let nombre = |titre: &str, aide: &str| json!({ "type": "number", "title": titre, "description": aide, "x-onglet": ONGLET_JEU });
+    let choix = |titre: &str, noms: Vec<&str>| json!({ "type": "string", "title": titre, "enum": noms, "description": "Pour les personnages du groupe", "x-onglet": ONGLET_JEU });
+    let mut v = vec![
+        ("pv".into(), nombre("Points de vie", "Pour les personnages du groupe")),
+        ("pv_max".into(), nombre("Points de vie au maximum", "")),
+        ("energie".into(), nombre("Énergie", "Utilisations du pouvoir jusqu'à la prochaine nuit de repos")),
+        ("arme".into(), choix("Arme", t.armes.iter().map(|a| a.nom.as_str()).collect())),
+        ("armure".into(), choix("Armure", t.armures.iter().map(|a| a.nom.as_str()).collect())),
+    ];
+    v.extend(Carac::TOUTES.iter().map(|c| (c.id(), nombre(c.nom(), "De 1 à 10"))));
+    v.extend(Competence::TOUTES.iter().map(|c| (c.id(), nombre(t.competence(*c), "Compétence, de 0 à 5"))));
+    v
+}
+
+/// Ajoute aux modèles d'une version précédente ce qui leur manque : genre et champs de jeu
+/// des personnages, fiche d'objet. Le reste, que le joueur a pu changer, ne bouge pas.
+fn completer_modeles(dossier: &Path) -> Resultat<()> {
+    let tous = modeles();
+    let objets = dossier.join("objets.schema.json");
+    if !objets.exists() {
+        crate::sauvegarde::ecrire_atomique(&objets, serde_json::to_string_pretty(&tous.iter().find(|m| m.0 == "objets").unwrap().1)?.as_bytes())?;
+    }
+    let f = dossier.join("personnages.schema.json");
+    let Some(mut m) = fs::read(&f).ok().and_then(|t| serde_json::from_slice::<Value>(&t).ok()) else { return Ok(()) };
+    if !m["properties"].is_object() {
+        return Ok(());
+    }
+    let neuf = &tous[0].1;
+    let mut onglets: Vec<Value> = m["x-onglets"].as_array().cloned().unwrap_or_default();
+    if onglets.is_empty() {
+        onglets.push("Identité".into());
+    }
+    if !onglets.iter().any(|o| o == ONGLET_JEU) {
+        onglets.push(ONGLET_JEU.into());
+    }
+    m["x-onglets"] = onglets.into();
+    let mut ordre: Vec<Value> = m["x-ordre"].as_array().cloned().unwrap_or_else(|| m["properties"].as_object().unwrap().keys().map(|k| k.clone().into()).collect());
+    for k in std::iter::once("genre".to_string()).chain(champs_de_jeu().into_iter().map(|c| c.0)) {
+        if m["properties"].get(&k).is_none() {
+            m["properties"][&k] = neuf["properties"][&k].clone();
+            let place = if k == "genre" { ordre.iter().position(|o| o == "nom").map_or(0, |i| i + 1) } else { ordre.len() };
+            ordre.insert(place, k.into());
+        }
+    }
+    m["x-ordre"] = ordre.into();
+    crate::sauvegarde::ecrire_atomique(&f, serde_json::to_string_pretty(&m)?.as_bytes())
 }
 
 /// Pose les modèles de Questarium dans un dossier, sans toucher à ceux qui y sont déjà.
-/// Le modèle « quetes » n'est ajouté qu'à un dossier neuf : le joueur a pu le supprimer.
+/// Un modèle n'est ajouté qu'à un dossier neuf : le joueur a pu le supprimer.
 pub fn poser_modeles(dossier: &Path) -> Resultat<()> {
     fs::create_dir_all(dossier)?;
     let deja = fs::read_dir(dossier)?.filter_map(Result::ok).any(|e| e.file_name().to_string_lossy().ends_with(".schema.json"));
@@ -110,6 +195,18 @@ pub fn poser_modeles(dossier: &Path) -> Resultat<()> {
         for (id, m) in modeles() {
             crate::sauvegarde::ecrire_atomique(&dossier.join(format!("{id}.schema.json")), serde_json::to_string_pretty(&m)?.as_bytes())?;
         }
+    }
+    Ok(())
+}
+
+/// Les modèles communs à toutes les parties, complétés une seule fois à chaque version.
+pub fn poser_modeles_communs(dossier: &Path) -> Resultat<()> {
+    poser_modeles(dossier)?;
+    let repere = dossier.join("questarium.json");
+    let vu = fs::read(&repere).ok().and_then(|t| serde_json::from_slice::<Value>(&t).ok()).and_then(|v| v["modeles"].as_u64()).unwrap_or(0);
+    if vu < u64::from(MODELES) {
+        completer_modeles(dossier)?;
+        crate::sauvegarde::ecrire_atomique(&repere, json!({ "modeles": MODELES }).to_string().as_bytes())?;
     }
     Ok(())
 }
@@ -224,7 +321,22 @@ struct Voulue {
     relations: Vec<(String, &'static str)>,
 }
 
-fn fiches_voulues(p: &Partie) -> Vec<Voulue> {
+fn stats(caracs: impl Fn(Carac) -> i32, niveau: impl Fn(Competence) -> u8, pv_max: i32) -> Map<String, Value> {
+    let mut m = Map::new();
+    m.insert("pv_max".into(), pv_max.into());
+    m.extend(Carac::TOUTES.iter().map(|c| (c.id(), caracs(*c).into())));
+    m.extend(Competence::TOUTES.iter().map(|c| (c.id(), niveau(*c).into())));
+    m
+}
+
+/// Un nombre, même écrit « 5.0 » ou « 5 » entre guillemets.
+fn entier(v: Option<&Value>) -> Option<i32> {
+    let v = v?;
+    v.as_f64().or_else(|| v.as_str()?.trim().replace(',', ".").parse().ok()).map(|x| x.round() as i32)
+}
+
+fn fiches_voulues(p: &Partie, objets: bool) -> Vec<Voulue> {
+    let t = p.theme();
     let texte = |paires: &[(&str, &str)]| -> Map<String, Value> { paires.iter().filter(|(_, v)| !v.trim().is_empty()).map(|(k, v)| (k.to_string(), Value::String(v.trim().into()))).collect() };
     let mut v = vec![];
     for (i, l) in p.monde.lieux.iter().enumerate().filter(|(_, l)| l.connu) {
@@ -238,25 +350,31 @@ fn fiches_voulues(p: &Partie) -> Vec<Voulue> {
     }
     for (i, h) in p.groupe.iter().enumerate() {
         let etat = match h.etat {
-            Etat::Mort => "Mort",
+            Etat::Mort => h.genre.accorder("Mort", "Morte"),
             _ => "",
         };
+        let arme = t.arme(&h.arme).map_or("", |a| a.nom.as_str());
+        let armure = t.armure(&h.armure).map_or("", |a| a.nom.as_str());
+        let mut champs = texte(&[
+            ("nom", &h.nom), ("portrait", &h.portrait), ("genre", h.genre.nom()), ("role", "Protagoniste"), ("metier", &h.archetype), ("apparence", &h.description), ("etat", etat), ("arme", arme), ("armure", armure),
+        ]);
+        champs.insert("pv".into(), h.pv.into());
+        champs.insert("energie".into(), h.energie.into());
+        champs.extend(stats(|c| h.carac(c), |c| h.niveau(c), h.pv_max()));
         v.push(Voulue {
             cle: cle("heros", i),
             genre: "personnages",
-            champs: texte(&[("nom", &h.nom), ("portrait", &h.portrait), ("role", "Protagoniste"), ("metier", &h.archetype), ("apparence", &h.description), ("etat", etat)]),
+            champs,
             liens: vec![],
             relations: (0..i).map(|j| (cle("heros", j), "ami de")).collect(),
         });
     }
     let donneur = |h: usize| p.monde.quetes.iter().any(|q| q.donneur == h && q.etat != EtatQuete::Cachee);
     for (i, h) in p.monde.habitants.iter().enumerate().filter(|(i, h)| (h.rencontre || donneur(*i)) && p.monde.lieux[h.lieu].connu) {
-        let etat = if h.mort { "Mort".into() } else { format!("{} envers le groupe", recit::attitude(h.attitude)) };
-        v.push(Voulue {
-            cle: cle("habitant", i),
-            genre: "personnages",
-            champs: texte(&[
+        let etat = if h.mort { h.genre.accorder("Mort", "Morte").to_string() } else { format!("{} envers le groupe", recit::attitude(h.attitude, h.genre)) };
+        let mut champs = texte(&[
                 ("nom", &h.nom),
+                ("genre", h.genre.nom()),
                 ("portrait", &h.portrait),
                 ("role", "Secondaire"),
                 ("metier", &h.metier),
@@ -266,7 +384,12 @@ fn fiches_voulues(p: &Partie) -> Vec<Voulue> {
                 ("but", &h.but),
                 ("souvenirs", &h.memoire.join("\n")),
                 ("etat", &etat),
-            ]),
+        ]);
+        champs.extend(stats(|c| h.carac(c), |c| h.niveau(c), h.pv_max()));
+        v.push(Voulue {
+            cle: cle("habitant", i),
+            genre: "personnages",
+            champs,
             liens: vec![("lieu", cle("lieu", h.lieu))],
             relations: vec![],
         });
@@ -287,12 +410,52 @@ fn fiches_voulues(p: &Partie) -> Vec<Voulue> {
             relations: vec![],
         });
     }
+    if objets {
+        for o in &p.objets {
+            v.push(Voulue { cle: format!("objet:{o}"), genre: "objets", champs: texte(&[("nom", o), ("etat", "En possession du groupe")]), liens: vec![], relations: vec![] });
+        }
+    }
     v
 }
 
 impl Suivi {
     pub fn lire(dossier: &Path) -> Suivi {
         fs::read(dossier.join(SUIVI)).ok().and_then(|t| serde_json::from_slice(&t).ok()).unwrap_or_default()
+    }
+
+    /// Pour une partie neuve, dont les modèles viennent d'être posés.
+    pub fn neuf() -> Suivi {
+        Suivi { modeles: MODELES, ..Suivi::default() }
+    }
+
+    /// Ajoute une fois aux modèles d'une partie plus ancienne les champs apparus depuis.
+    pub fn completer_modeles(&mut self, dossier: &Path) -> Resultat<()> {
+        if self.modeles < MODELES {
+            completer_modeles(&dossier.join("modeles"))?;
+            self.modeles = MODELES;
+            crate::sauvegarde::ecrire_atomique(&dossier.join(SUIVI), &serde_json::to_vec_pretty(self)?)?;
+        }
+        Ok(())
+    }
+
+    /// Une image qu'on vient de dessiner va dans la fiche, même si le joueur en avait mis une autre.
+    /// La fiche d'un lieu effacée est recréée pour la recevoir.
+    pub fn image_dessinee(&mut self, dossier: &Path, cle: &str, champ: &str, image: &str) -> Resultat<()> {
+        let Some(suivie) = self.fiches.get_mut(cle) else { return Ok(()) };
+        if !dossier.join(&suivie.chemin).exists() {
+            self.fiches.remove(cle);
+            return Ok(());
+        }
+        let mut doc = graphiarium::lire_document(dossier, &suivie.chemin)?;
+        doc.meta.insert(champ.into(), image.into());
+        graphiarium::ecrire_document(dossier, &suivie.chemin, &doc)?;
+        suivie.champs.insert(champ.into(), image.into());
+        Ok(())
+    }
+
+    /// Les habitants nés d'une fiche du joueur et perdus par un retour en arrière renaîtront.
+    pub fn oublier_habitants_perdus(&mut self, p: &Partie) {
+        self.fiches.retain(|c, f| !f.du_joueur || c.strip_prefix("habitant:").and_then(|i| i.parse::<usize>().ok()).is_some_and(|i| p.monde.habitants.get(i).is_some_and(|h| Some(h.nom.as_str()) == f.champs.get("nom").and_then(Value::as_str))));
     }
 
     /// Met le roman à jour avec tout ce qui vient d'arriver.
@@ -307,11 +470,11 @@ impl Suivi {
     }
 
     fn fiches(&mut self, dossier: &Path, p: &Partie) -> Resultat<()> {
-        let voulues = fiches_voulues(p);
+        let voulues = fiches_voulues(p, dossier.join("modeles/objets.schema.json").exists());
         for f in &voulues {
             if !self.fiches.contains_key(&f.cle) {
                 let chemin = graphiarium::creer_fiche(dossier, f.genre, f.champs["nom"].as_str().unwrap_or("Sans nom"))?;
-                self.fiches.insert(f.cle.clone(), FicheSuivie { chemin, champs: Map::new() });
+                self.fiches.insert(f.cle.clone(), FicheSuivie { chemin, ..FicheSuivie::default() });
             }
         }
         for f in voulues {
@@ -353,7 +516,8 @@ impl Suivi {
     /// Ce que le joueur a corrigé dans les fiches entre dans la partie : l'IA en tiendra compte.
     /// Renvoie vrai si quelque chose a changé.
     pub fn relire_fiches(&mut self, dossier: &Path, p: &mut Partie) -> Resultat<bool> {
-        let mut change = false;
+        let t = p.theme();
+        let mut change = self.accueillir_habitants(dossier, p)?;
         for (cle, suivie) in &mut self.fiches {
             let Ok(doc) = graphiarium::lire_document(dossier, &suivie.chemin) else { continue };
             let (genre, i) = cle.split_once(':').unwrap_or_default();
@@ -367,17 +531,26 @@ impl Suivi {
                     change = true;
                 }
             }
+            if p.combat.is_none() {
+                change |= relire_jeu(&t, &doc, suivie, p, genre, i);
+            }
+            let sexe = match genre {
+                "heros" => p.groupe.get(i).map(|h| h.genre),
+                "habitant" => p.monde.habitants.get(i).map(|h| h.genre),
+                _ => None,
+            }
+            .unwrap_or_default();
             let champs: Vec<(&str, &mut String)> = match genre {
                 "lieu" => match p.monde.lieux.get_mut(i) {
                     Some(l) => vec![("description", &mut l.description), ("image", &mut l.image)],
                     None => continue,
                 },
                 "heros" => match p.groupe.get_mut(i) {
-                    Some(h) => vec![("apparence", &mut h.description), ("portrait", &mut h.portrait)],
+                    Some(h) => vec![("apparence", &mut h.description), ("portrait", &mut h.portrait), ("metier", &mut h.archetype)],
                     None => continue,
                 },
                 "habitant" => match p.monde.habitants.get_mut(i) {
-                    Some(h) => vec![("apparence", &mut h.apparence), ("voix", &mut h.voix), ("but", &mut h.but), ("caractere", &mut h.temperament), ("portrait", &mut h.portrait)],
+                    Some(h) => vec![("apparence", &mut h.apparence), ("voix", &mut h.voix), ("but", &mut h.but), ("caractere", &mut h.temperament), ("portrait", &mut h.portrait), ("metier", &mut h.metier)],
                     None => continue,
                 },
                 _ => continue,
@@ -388,10 +561,58 @@ impl Suivi {
                 // Seule une vraie correction compte ; un lieu pas encore visité n'a pas sa description.
                 if lu != ecrit && lu != *valeur && !(lu.is_empty() && k != "portrait" && k != "image") {
                     *valeur = lu.chars().take(2000).collect();
+                    if k == "metier" || k == "caractere" {
+                        *valeur = t.accorder(valeur, sexe);
+                    }
                     suivie.champs.insert(k.into(), lu.into());
                     change = true;
                 }
             }
+        }
+        Ok(change)
+    }
+
+    /// Un personnage que le joueur a créé et rattaché à un lieu connu se met à y vivre.
+    fn accueillir_habitants(&mut self, dossier: &Path, p: &mut Partie) -> Resultat<bool> {
+        let t = p.theme();
+        let connues: std::collections::BTreeSet<&str> = self.fiches.values().map(|f| f.chemin.as_str()).collect();
+        let mut nouvelles: Vec<String> = fs::read_dir(dossier.join("fiches/personnages"))
+            .into_iter()
+            .flatten()
+            .filter_map(|e| Some(format!("fiches/personnages/{}", e.ok()?.file_name().to_str()?)))
+            .filter(|c| c.ends_with(".md") && !c.contains("/.") && !connues.contains(c.as_str()))
+            .collect();
+        nouvelles.sort();
+        let mut change = false;
+        for chemin in nouvelles {
+            let Ok(doc) = graphiarium::lire_document(dossier, &chemin) else { continue };
+            let lu = |k: &str| -> String { doc.meta.get(k).and_then(Value::as_str).unwrap_or_default().trim().chars().take(2000).collect() };
+            let nom: String = lu("nom").chars().take(40).collect();
+            let vers = lu("lieu");
+            let lieu = self.fiches.iter().find(|(c, f)| c.starts_with("lieu:") && !vers.is_empty() && f.chemin == vers).and_then(|(c, _)| c[5..].parse::<usize>().ok()).filter(|l| *l < p.monde.lieux.len());
+            let (Some(lieu), false) = (lieu, nom.is_empty() || p.groupe.iter().any(|h| h.nom == nom) || p.monde.habitants.iter().any(|h| h.nom == nom)) else { continue };
+            let ou = |s: String, defaut: &str| if s.is_empty() { defaut.to_string() } else { s };
+            let mut h = Habitant {
+                nom: nom.clone(),
+                metier: ou(lu("metier"), "habitant"),
+                temperament: ou(lu("caractere"), "réservé"),
+                genre: Genre::lire(&lu("genre")).unwrap_or_default(),
+                apparence: lu("apparence"),
+                voix: lu("voix"),
+                but: lu("but"),
+                portrait: lu("portrait"),
+                lieu,
+                rencontre: true,
+                ..Habitant::default()
+            };
+            h.doter(&t);
+            p.monde.habitants.push(h);
+            let i = p.monde.habitants.len() - 1;
+            let mut suivie = FicheSuivie { chemin, du_joueur: true, ..FicheSuivie::default() };
+            suivie.champs.insert("nom".into(), nom.into());
+            relire_jeu(&t, &doc, &mut suivie, p, "habitant", i);
+            self.fiches.insert(cle("habitant", i), suivie);
+            change = true;
         }
         Ok(change)
     }
@@ -506,6 +727,67 @@ impl Suivi {
     pub fn fiche(&self, cle: &str) -> Option<&str> {
         self.fiches.get(cle).map(|f| f.chemin.as_str())
     }
+}
+
+/// Genre, caractéristiques, compétences, vie et équipement corrigés dans une fiche.
+/// Une valeur hors des règles est ramenée dans les bornes, puis réécrite dans la fiche.
+fn relire_jeu(t: &Theme, doc: &Document, suivie: &mut FicheSuivie, p: &mut Partie, genre: &str, i: usize) -> bool {
+    let mut change = false;
+    let mut nouveau = |k: &str| -> Option<Value> {
+        let v = doc.meta.get(k).filter(|v| !vide(v) && Some(*v) != suivie.champs.get(k))?;
+        // « 5.0 » écrit par un éditeur n'est pas une correction.
+        let pareil = entier(Some(v)).is_some() && entier(Some(v)) == entier(suivie.champs.get(k));
+        suivie.champs.insert(k.into(), v.clone());
+        change |= !pareil;
+        (!pareil).then(|| v.clone())
+    };
+    let sexe = nouveau("genre").and_then(|v| Genre::lire(v.as_str()?));
+    let caracs: Vec<(Carac, i32)> = Carac::TOUTES.iter().filter_map(|c| Some((*c, entier(Some(&nouveau(&c.id())?))?.clamp(1, 10)))).collect();
+    let niveaux: Vec<(Competence, u8)> = Competence::TOUTES.iter().filter_map(|c| Some((*c, entier(Some(&nouveau(&c.id())?))?.clamp(0, i32::from(NIVEAU_MAX)) as u8))).collect();
+    let pv_max = nouveau("pv_max").and_then(|v| entier(Some(&v)));
+    match genre {
+        "heros" => {
+            let Some(h) = p.groupe.get_mut(i) else { return false };
+            if let Some(g) = sexe {
+                h.genre = g;
+                h.archetype = t.accorder(&h.archetype, g);
+            }
+            h.caracs.extend(caracs);
+            h.competences.extend(niveaux);
+            if let Some(n) = pv_max {
+                h.regler_pv_max(n);
+            }
+            h.pv = h.pv.min(h.pv_max());
+            if let Some(n) = nouveau("pv").and_then(|v| entier(Some(&v)))
+                && h.vivant()
+            {
+                h.pv = n.clamp(1, h.pv_max());
+                h.etat = Etat::Debout;
+            }
+            h.energie = nouveau("energie").and_then(|v| entier(Some(&v))).unwrap_or(h.energie).clamp(0, h.energie_max());
+            if let Some(a) = nouveau("arme").and_then(|v| t.armes.iter().find(|a| Some(a.nom.as_str()) == v.as_str())) {
+                h.arme = a.id.clone();
+            }
+            if let Some(a) = nouveau("armure").and_then(|v| t.armures.iter().find(|a| Some(a.nom.as_str()) == v.as_str())) {
+                h.armure = a.id.clone();
+            }
+        }
+        "habitant" => {
+            let Some(h) = p.monde.habitants.get_mut(i) else { return false };
+            if let Some(g) = sexe {
+                h.genre = g;
+                h.metier = t.accorder(&h.metier, g);
+                h.temperament = t.accorder(&h.temperament, g);
+            }
+            h.caracs.extend(caracs);
+            h.competences.extend(niveaux);
+            if let Some(n) = pv_max {
+                h.regler_pv_max(n);
+            }
+        }
+        _ => return false,
+    }
+    change
 }
 
 fn vide(v: &Value) -> bool {
