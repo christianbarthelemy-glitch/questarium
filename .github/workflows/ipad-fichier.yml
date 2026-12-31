@@ -53,12 +53,20 @@ jobs:
           /usr/libexec/PlistBuddy -c Print Payload/Runner.app/Info.plist
           du -sh Payload/Runner.app
           zip -qry ../questarium-ipad-non-signe.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ipad-non-signe
-          path: build/questarium-ipad-non-signe.ipa
       - name: Ajouter à la version publiée
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-        run: gh release upload "$TAG" build/questarium-ipad-non-signe.ipa --clobber
+        # Le réseau des Mac de GitHub a des ratés : vingt minutes de travail ne se perdent pas pour ça.
+        run: |
+          for n in 1 2 3 4 5 6; do
+            gh release upload "$TAG" build/questarium-ipad-non-signe.ipa --clobber && exit 0
+            sleep $((n * 20))
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: ipad-non-signe
+          path: build/questarium-ipad-non-signe.ipa
