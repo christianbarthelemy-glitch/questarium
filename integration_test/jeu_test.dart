@@ -111,14 +111,18 @@ void main() {
     expect(fichier.readAsStringSync(), allOf(contains('ink wash'), contains('La magie est interdite.')));
 
     // Des choix au hasard : l'écran doit suivre partout, combats et donjons compris.
+    // Sans se séparer de personne, et en allant au donjon de la quête quand un choix y mène.
     final hasard = Random(7);
+    final donjon = (listeDe(jeu.vue!['quetes']).first['titre'] as String).split(' : ').last;
     var combats = 0, donjons = 0;
     for (var i = 0; i < 600 && (i < 100 || combats == 0 || donjons == 0) && jeu.vue!['perdue'] != true; i++) {
-      final choix = listeDe(jeu.vue!['choix']);
+      final choix = listeDe(jeu.vue!['choix']).where((c) => c['categorie'] != 'groupe').toList();
       final entrer = choix.where((c) => (c['action'] as Json)['type'] == 'entrer_donjon').toList();
       final bouger = choix.where((c) => c['categorie'] == 'voyager' || c['categorie'] == 'avancer').toList();
       final c = entrer.isNotEmpty && donjons == 0
           ? entrer.first
+          : donjons == 0 && bouger.any((c) => '${c['libelle']}'.contains(donjon))
+          ? bouger.firstWhere((c) => '${c['libelle']}'.contains(donjon))
           : bouger.isNotEmpty && hasard.nextBool()
               ? bouger[hasard.nextInt(bouger.length)]
               : choix[hasard.nextInt(choix.length)];
@@ -138,8 +142,7 @@ void main() {
       }
       if (jeu.vue!['donjon'] != null) donjons++;
     }
-    expect(combats, greaterThan(0));
-    expect(donjons, greaterThan(0));
+    expect(combats > 0 && donjons > 0, isTrue, reason: '$combats combats, $donjons donjons,'  'perdue : ${jeu.vue!['perdue']}, jour ${jeu.vue!['jour']}, $donjon');
     await t.pumpAndSettle();
     final jour = jeu.vue!['jour'], titre = jeu.vue!['titre'] as String;
     await t.tap(find.byType(BackButton));
