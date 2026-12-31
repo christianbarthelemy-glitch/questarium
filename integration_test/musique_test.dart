@@ -231,6 +231,7 @@ void main() {
     // Une musique propre à cette partie, depuis les réglages.
     await t.tap(find.text('Réglages de la musique'));
     await t.pumpAndSettle();
+    await jusqua(t, () => find.byKey(const Key('propre-musique')).evaluate().isNotEmpty, 'réglages'); // le dossier est lu à part
     await t.ensureVisible(find.byKey(const Key('propre-musique')).last);
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('propre-musique')).last);

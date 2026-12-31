@@ -71,6 +71,7 @@ void main() {
     final r = Reglages.instance;
     await t.tap(find.byIcon(Icons.settings_outlined).first);
     await t.pumpAndSettle();
+    await jusqua(t, () => find.byKey(const Key('monde')).evaluate().isNotEmpty);
     await t.enterText(find.byKey(const Key('monde')), 'La magie est interdite.');
     await t.ensureVisible(find.byKey(const Key('propre-images')));
     await t.pumpAndSettle();
