@@ -114,7 +114,8 @@ void main() {
     for (var i = 0; i < 600 && !vrai(); i++) {
       await t.pump(const Duration(milliseconds: 50));
     }
-    expect(vrai(), isTrue, reason: 'erreur IA : ${Jeu.instance.erreurIa}, travail : ${Jeu.instance.travailIa}');
+    expect(vrai(), isTrue, reason: 'erreur IA : ${Jeu.instance.erreurIa}, travail : ${Jeu.instance.travailIa}, '
+        'journal : ${[for (final e in listeDe(Jeu.instance.vue?['journal'])) '${e['genre']} ${e['texte']}']}');
     await t.pump(const Duration(milliseconds: 400));
     expect(t.takeException(), isNull);
   }
@@ -273,7 +274,7 @@ void main() {
     await t.tap(find.text('Nouvelle partie'));
     await t.pumpAndSettle();
     claude.repondre = (s, _) => s.contains('Tu crées un personnage')
-        ? '{"nom":"Ysolde","genre":"feminin","archetype":"rodeur","description":"Une chasseuse discrète, vêtue de vert.","caracs":{"force":9,"agilite":9},"competences":{"perception":3}}'
+        ? '{"nom":"Ysaline","genre":"feminin","archetype":"rodeur","description":"Une chasseuse discrète, vêtue de vert.","caracs":{"force":9,"agilite":9},"competences":{"perception":3}}'
         : 'ERREUR';
     final inventer = find.text("Créer ou compléter avec l'IA").first;
     await t.ensureVisible(inventer);
@@ -284,7 +285,7 @@ void main() {
     if (find.byType(AlertDialog).evaluate().isNotEmpty) {
       await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
     }
-    await jusqua(t, () => find.text('Ysolde').evaluate().isNotEmpty);
+    await jusqua(t, () => find.text('Ysaline').evaluate().isNotEmpty);
     expect(find.text('Une chasseuse discrète, vêtue de vert.'), findsOneWidget);
     claude.repondre = (s, _) => s.contains('débuts') ? '$debut\n---\nDeux $debut\n---\nTrois $debut' : 'La pluie cesse enfin. Le premier récit commence ici.';
     await t.ensureVisible(find.text("Demander trois débuts à l'IA"));
@@ -303,9 +304,9 @@ void main() {
 
     // Texte libre : compris, joué, raconté.
     final heros = listeDe(jeu.vue!['groupe']).first['nom'] as String;
-    expect(heros, 'Ysolde');
+    expect(heros, 'Ysaline');
     expect(listeDe(jeu.vue!['groupe']).first['genre'], 'feminin');
-    expect(jsonEncode(claude.demandes.last), contains('Ysolde, femme, humaine, rôdeuse')); // le conteur sait accorder
+    expect(jsonEncode(claude.demandes.last), contains('Ysaline, femme, humaine, rôdeuse')); // le conteur sait accorder
     claude.repondre = (s, texte) {
       if (!s.contains('arbitre')) return 'Votre chanson monte dans le soir, et quelqu\'un rit derrière une fenêtre.';
       if (!texte.contains('Je chante sur la place')) return 'texte absent';
@@ -461,15 +462,17 @@ void main() {
     // Un récit qui répète le précédent : redemandé une fois, puis laissé de côté.
     const redite = 'Le vent tourne sur la place et les volets claquent un à un, tandis que le forgeron range ses outils sans un mot.';
     var recits = 0;
-    claude.repondre = (_, _) {
+    claude.repondre = (s, _) {
+      if (s.contains('arbitre')) {
+        return '{"choix":0,"personnage":"Marguerite","competence":"perception","epreuve":"sans","duree":10,"reussite":[],"echec":[],"souvenir_reussite":"","souvenir_echec":""}';
+      }
       recits++;
       return redite;
     };
-    Json parler() => listeDe(jeu.vue!['choix']).map((c) => c['action'] as Json).firstWhere((a) => a['type'] == 'discuter');
-    expect(await jeu.agir(parler()), isNull);
+    expect(await jeu.dire('Je regarde autour de nous'), isNull);
     await jusqua(t, () => !jeu.occupe && jeu.travailIa == null);
     expect(recits, 1);
-    expect(await jeu.agir(parler()), isNull);
+    expect(await jeu.dire('Je regarde autour de nous'), isNull);
     await jusqua(t, () => !jeu.occupe && jeu.travailIa == null);
     expect(recits, 3);
     expect(listeDe(jeu.vue!['journal']).where((e) => (e['texte'] as String).contains('les volets claquent')), hasLength(1));
