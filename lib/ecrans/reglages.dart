@@ -11,13 +11,14 @@ import 'choix_dossier.dart';
 import 'donnees_appli.dart';
 import 'liste_centree.dart';
 import 'modeles.dart';
+import 'musique.dart';
 import 'reglages_ia.dart';
 import 'reglages_images.dart';
 import 'types_relations.dart';
 
 const _pages = <int?>[null, 0xFFFFFFFF, 0xFFFFFDF7, 0xFFFAF3E3, 0xFFF1F4F0, 0xFFF4F1EA, 0xFF2A2A2A, 0xFF1F1B16];
 
-enum OngletReglages { apparence, dictee, univers, assistant, images, sauvegarde, modeles, relations }
+enum OngletReglages { apparence, dictee, univers, assistant, images, musique, sauvegarde, modeles, relations }
 
 class EcranReglages extends StatelessWidget {
   const EcranReglages({super.key, this.projet, this.onglet = OngletReglages.apparence});
@@ -45,6 +46,7 @@ class EcranReglages extends StatelessWidget {
                 Tab(icon: Icon(Icons.public), text: 'Univers'),
                 Tab(icon: Icon(Icons.auto_awesome_outlined), text: 'Assistance IA'),
                 Tab(icon: Icon(Icons.brush_outlined), text: 'Images'),
+                Tab(icon: Icon(Icons.music_note_outlined), text: 'Musique'),
                 Tab(icon: Icon(Icons.save_outlined), text: 'Sauvegarde'),
                 Tab(icon: Icon(Icons.badge_outlined), text: 'Modèles de fiches'),
                 Tab(icon: Icon(Icons.hub_outlined), text: 'Types de relations'),
@@ -65,6 +67,7 @@ class EcranReglages extends StatelessWidget {
                 _Univers(),
                 const ReglagesIa(),
                 const ReglagesImages(),
+                const EcranMusique(),
                 // ignore: prefer_const_constructors
                 _Sauvegarde(),
                 EditeurModeles(projet: projet),

@@ -72,6 +72,13 @@
 	<string>Le micro sert à dicter ce que font vos personnages.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>La reconnaissance vocale transforme votre voix en texte.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsForMedia</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

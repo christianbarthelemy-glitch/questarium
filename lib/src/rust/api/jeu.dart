@@ -82,6 +82,19 @@ Future<String> relireFiches() => RustLib.instance.api.crateApiJeuRelireFiches();
 Future<String?> demandeImage({required String sujet}) =>
     RustLib.instance.api.crateApiJeuDemandeImage(sujet: sujet);
 
+/// La même chose pour une fiche quelconque de la partie : objet, créature…
+Future<String> demandeImageFiche({
+  required String typeFiche,
+  required String sorte,
+  required String nom,
+  required String description,
+}) => RustLib.instance.api.crateApiJeuDemandeImageFiche(
+  typeFiche: typeFiche,
+  sorte: sorte,
+  nom: nom,
+  description: description,
+);
+
 String? nettoyerDescription({required String reponse}) =>
     RustLib.instance.api.crateApiJeuNettoyerDescription(reponse: reponse);
 
@@ -135,6 +148,28 @@ Future<String> sauvegardes() => RustLib.instance.api.crateApiJeuSauvegardes();
 
 Future<String> restaurer({required int numero}) =>
     RustLib.instance.api.crateApiJeuRestaurer(numero: numero);
+
+/// Messages pour que l'IA invente ou complète le personnage `numero` d'une nouvelle partie (JSON).
+Future<String> demandePersonnage({
+  required String options,
+  required int numero,
+  required String idee,
+}) => RustLib.instance.api.crateApiJeuDemandePersonnage(
+  options: options,
+  numero: numero,
+  idee: idee,
+);
+
+/// Le personnage proposé, ramené dans les règles (JSON), ou `None` si la réponse est illisible.
+Future<String?> lirePersonnage({
+  required String options,
+  required int numero,
+  required String reponse,
+}) => RustLib.instance.api.crateApiJeuLirePersonnage(
+  options: options,
+  numero: numero,
+  reponse: reponse,
+);
 
 /// Le terrain de la contrée où se trouve le groupe.
 class Terrain {

@@ -26,6 +26,7 @@ class AssistantIa {
 
   String? _cheminCharge;
   int _contexteCharge = 0;
+  bool _voit = false;
 
   FichierModele? get choisi {
     final j = Reglages.instance.iaModele;
@@ -45,13 +46,29 @@ class AssistantIa {
     return m != null && await File(m.chemin(await dossierModelesIa())).exists();
   }
 
-  Future<void> _preparerLocal() async {
+  /// L'IA choisie peut-elle regarder une image ?
+  Future<bool> voit() async {
+    if (doublure != null) return true;
+    if (!await pret()) return false;
+    if (Reglages.instance.iaEnLigne) return true;
+    final p = _projection(choisi!, await dossierModelesIa());
+    return p != null && await projectionUtilisable(p);
+  }
+
+  static String? _projection(FichierModele m, String racine) => (avecProjection(m) ?? m).cheminProjection(racine);
+
+  /// [voir] : charge aussi de quoi lire une image, ce qui prend plus de mémoire.
+  Future<void> _preparerLocal({bool voir = false}) async {
     final m = choisi;
     if (m == null) throw const IaException("Aucun modèle choisi : ouvrez les réglages de l'IA pour en installer un.");
     final chemin = m.chemin(await dossierModelesIa());
     if (!await File(chemin).exists()) throw const IaException("Le modèle choisi n'est pas téléchargé : ouvrez les réglages de l'IA.");
     final contexte = Reglages.instance.iaContexte;
-    if (_cheminCharge == chemin && _contexteCharge == contexte) return;
+    if (_cheminCharge == chemin && _contexteCharge == contexte && _voit == voir) return;
+    final projection = voir ? _projection(m, await dossierModelesIa()) : null;
+    if (voir && (projection == null || !await projectionUtilisable(projection))) {
+      throw const IaException("Ce modèle ne sait pas encore lire les images : dans les réglages de l'IA, ajoutez-lui la lecture des images.");
+    }
     // Le moteur (llama.cpp) arrête tout le programme sur certaines erreurs : une trace est
     // laissée avant de charger ou de générer. Si elle est encore là au lancement suivant,
     // le modèle a fait fermer Questarium, et on ne recommence pas sans le dire.
@@ -66,10 +83,11 @@ class AssistantIa {
     try {
       _cheminCharge = null;
       await _poserTraceIa(chemin, 'se chargeait');
-      await chargerModeleIa(modele: chemin, contexte: contexte);
+      await chargerModeleIa(modele: chemin, projection: projection, contexte: contexte);
       await effacerTraceIa();
       _cheminCharge = chemin;
       _contexteCharge = contexte;
+      _voit = voir;
     } catch (e) {
       await effacerTraceIa();
       throw IaException('$e');
@@ -95,16 +113,16 @@ class AssistantIa {
   }
 
   /// Envoie une conversation ; le texte arrive par morceaux.
-  Stream<String> generer(List<MessageIa> messages, {int maxJetons = 700, double temperature = 0.8}) async* {
+  Stream<String> generer(List<MessageIa> messages, {String? image, int maxJetons = 700, double temperature = 0.8}) async* {
     final finir = await prendreSonTour();
     try {
-      yield* _generer(messages, maxJetons, temperature);
+      yield* _generer(messages, image, maxJetons, temperature);
     } finally {
       finir();
     }
   }
 
-  Stream<String> _generer(List<MessageIa> messages, int maxJetons, double temperature) async* {
+  Stream<String> _generer(List<MessageIa> messages, String? image, int maxJetons, double temperature) async* {
     if (doublure != null) {
       yield* doublure!(messages);
       return;
@@ -114,14 +132,14 @@ class AssistantIa {
       if (!await IaEnLigne.instance.pret()) {
         throw const IaException("L'IA en ligne n'est pas configurée (clé d'accès ou modèle manquant) : ouvrez les réglages de l'IA.");
       }
-      yield* IaEnLigne.instance.generer(messages, maxJetons: maxJetons, temperature: temperature);
+      yield* IaEnLigne.instance.generer(messages, image: image, maxJetons: maxJetons, temperature: temperature);
       return;
     }
     await DessinLocal.instance.liberer();
-    await _preparerLocal();
+    await _preparerLocal(voir: image != null);
     await _poserTraceIa(_cheminCharge!, 'rédigeait une réponse');
     try {
-      await for (final f in genererIa(messages: messages, maxJetons: maxJetons, temperature: temperature)) {
+      await for (final f in genererIa(messages: messages, image: image, maxJetons: maxJetons, temperature: temperature)) {
         if (f.erreur != null) throw IaException(f.erreur!);
         if (f.fini) break;
         if (f.texte.isNotEmpty) yield f.texte;
@@ -131,8 +149,8 @@ class AssistantIa {
     }
   }
 
-  Future<String> completer(List<MessageIa> messages, {int maxJetons = 700, double temperature = 0.8}) =>
-      generer(messages, maxJetons: maxJetons, temperature: temperature).join();
+  Future<String> completer(List<MessageIa> messages, {String? image, int maxJetons = 700, double temperature = 0.8}) =>
+      generer(messages, image: image, maxJetons: maxJetons, temperature: temperature).join();
 
   void arreter() => Reglages.instance.iaEnLigne ? IaEnLigne.instance.arreter() : annulerIa();
 }

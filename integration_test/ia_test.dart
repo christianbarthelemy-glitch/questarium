@@ -30,7 +30,7 @@ class FauxClaude {
       final corps = jsonDecode(await utf8.decodeStream(r)) as Map<String, dynamic>;
       demandes.add(corps);
       final cle = r.headers.value('x-api-key'), version = r.headers.value('anthropic-version');
-      final o = cle != 'cle-essai' || version == null ? 401 : repondre((corps['system'] ?? '') as String, ((corps['messages'] as List).last as Map)['content'] as String);
+      final o = cle != 'cle-essai' || version == null ? 401 : repondre((corps['system'] ?? '') as String, _texte(((corps['messages'] as List).last as Map)['content']));
       if (o is int) {
         r.response.statusCode = o;
         r.response.write(jsonEncode({'type': 'error', 'error': {'type': 'x', 'message': 'panne simulée'}}));
@@ -49,6 +49,9 @@ class FauxClaude {
     });
   }
 }
+
+/// Le texte d'un message, qu'il soit seul ou accompagné d'une image.
+String _texte(Object? contenu) => contenu is String ? contenu : ((contenu as List).firstWhere((p) => p['type'] == 'text') as Map)['text'] as String;
 
 /// Faux services d'images : chacun répond dans sa propre forme.
 class FauxDessinateur {
@@ -86,6 +89,16 @@ class FauxDessinateur {
 
 void main() {
   final liaison = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  /// Remonte en haut de la fiche : ce qui est hors de l'écran n'existe pas.
+  Future<void> enHaut(WidgetTester t) async {
+    for (final e in find.byType(ListView).evaluate()) {
+      final s = find.descendant(of: find.byWidget(e.widget), matching: find.byType(Scrollable));
+      final p = t.state<ScrollableState>(s.first).position;
+      if (p.axis == Axis.vertical) p.jumpTo(0);
+    }
+    await t.pumpAndSettle();
+  }
 
   /// Sans passer par le clavier du système, qui se dispute la zone de texte avec celui des essais.
   Future<void> ecrire(WidgetTester t, String texte) async {
@@ -183,7 +196,10 @@ void main() {
     expect((await architecturesPrisesEnCharge()), contains('gemma3'));
 
     // Réglages : le service proposé est Claude ; la clé suffit.
-    await t.tap(find.text("Configurer l'IA"));
+    expect(find.text("Configurer l'IA"), findsNothing);
+    await t.tap(find.byTooltip('Réglages'));
+    await t.pumpAndSettle();
+    DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(OngletReglages.assistant.index);
     await t.pumpAndSettle();
     expect(find.text('Anthropic (Claude)'), findsOneWidget);
     await Reglages.instance.modifier((r) => r.iaUrlEnLigne = {'anthropic': 'http://127.0.0.1:${claude.serveur.port}'});
@@ -204,15 +220,38 @@ void main() {
       expect(t.takeException(), isNull, reason: o.name);
       if (o != OngletReglages.assistant) await capturer(t, 'reglages-${o.name}');
     }
+    // Images : choisir une autre source change l'écran tout de suite.
+    DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(OngletReglages.images.index);
+    await t.pumpAndSettle();
+    await t.tap(find.text(Platform.isIOS ? 'Sur cet iPad' : 'Un autre ordinateur'));
+    await t.pumpAndSettle();
+    expect(find.text(Platform.isIOS ? 'Un modèle que vous avez déjà' : 'Adresse'), findsOneWidget);
+    await t.tap(find.text('Aucune'));
+    await t.pumpAndSettle();
     await t.tap(find.byType(BackButton));
     await t.pumpAndSettle();
     expect(jeu.iaPrete, isTrue);
 
-    // Création : trois débuts, on en choisit un.
+    // Création : l'IA invente l'héroïne, puis propose trois débuts.
     const debut = 'Vous marchez depuis trois jours sous une pluie fine, liés par une promesse que personne n\'ose rappeler.';
     claude.repondre = (s, _) => s.contains('débuts') ? '$debut\n---\nDeux $debut\n---\nTrois $debut' : 'La pluie cesse enfin. Le premier récit commence ici.';
     await t.tap(find.text('Nouvelle partie'));
     await t.pumpAndSettle();
+    claude.repondre = (s, _) => s.contains('Tu crées un personnage')
+        ? '{"nom":"Ysolde","genre":"feminin","archetype":"rodeur","description":"Une chasseuse discrète, vêtue de vert.","caracs":{"force":9,"agilite":9},"competences":{"perception":3}}'
+        : 'ERREUR';
+    final inventer = find.text("Créer ou compléter avec l'IA").first;
+    await t.ensureVisible(inventer);
+    await t.pumpAndSettle();
+    await t.tap(inventer);
+    await t.pumpAndSettle();
+    await capturer(t, 'inventer');
+    if (find.byType(AlertDialog).evaluate().isNotEmpty) {
+      await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.byType(FilledButton)));
+    }
+    await jusqua(t, () => find.text('Ysolde').evaluate().isNotEmpty);
+    expect(find.text('Une chasseuse discrète, vêtue de vert.'), findsOneWidget);
+    claude.repondre = (s, _) => s.contains('débuts') ? '$debut\n---\nDeux $debut\n---\nTrois $debut' : 'La pluie cesse enfin. Le premier récit commence ici.';
     await t.ensureVisible(find.text("Demander trois débuts à l'IA"));
     await t.pumpAndSettle();
     await t.tap(find.text("Demander trois débuts à l'IA"));
@@ -226,6 +265,9 @@ void main() {
 
     // Texte libre : compris, joué, raconté.
     final heros = listeDe(jeu.vue!['groupe']).first['nom'] as String;
+    expect(heros, 'Ysolde');
+    expect(listeDe(jeu.vue!['groupe']).first['genre'], 'feminin');
+    expect(jsonEncode(claude.demandes.last), contains('Ysolde, femme, rôdeuse')); // le conteur sait accorder
     claude.repondre = (s, texte) {
       if (!s.contains('arbitre')) return 'Votre chanson monte dans le soir, et quelqu\'un rit derrière une fenêtre.';
       if (!texte.contains('Je chante sur la place')) return 'texte absent';
@@ -308,6 +350,43 @@ void main() {
     await t.pumpAndSettle();
     await jusqua(t, () => find.widgetWithText(TextField, heros).evaluate().isNotEmpty);
     await capturer(t, 'fiche');
+    // L'IA lit le portrait et le décrit, complète la fiche, puis redessine.
+    claude.repondre = (s, _) => 'Une femme au regard clair, une mèche blanche.';
+    await t.ensureVisible(find.text("Décrire avec l'IA"));
+    await t.pumpAndSettle();
+    await t.tap(find.text("Décrire avec l'IA"));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Décrire'));
+    await jusqua(t, () => find.textContaining('mèche blanche').evaluate().isNotEmpty);
+    expect(jsonEncode(claude.demandes.last['messages']), contains('"media_type":"image/png"'));
+    await capturer(t, 'decrire');
+    await t.tap(find.text(find.text('Remplacer').evaluate().isEmpty ? 'Mettre dans la fiche' : 'Remplacer'));
+    await t.pumpAndSettle();
+    claude.repondre = (s, _) => '```json\n{"nom":"Autre","voix":"Basse et lente.","but":"Retrouver sa sœur.","inconnu":1}\n```';
+    await enHaut(t);
+    await t.tap(find.text('Générer / compléter'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Compléter'));
+    await jusqua(t, () => find.text('Remplir la fiche').evaluate().isNotEmpty);
+    await capturer(t, 'completer');
+    await t.tap(find.text('Remplir la fiche'));
+    await t.pumpAndSettle();
+    claude.repondre = (s, _) => s.contains('image generator') ? 'A woman with a white lock of hair.' : 'ERREUR';
+    final dessins = dessin.demandes.length;
+    await enHaut(t);
+    await t.ensureVisible(find.text('Redessiner'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Redessiner'));
+    await jusqua(t, () => jeu.dessin == null && dessin.demandes.length > dessins);
+    expect(jeu.erreurImage, isNull);
+    await enHaut(t);
+    await t.tap(find.text('Jeu'));
+    await t.pumpAndSettle();
+    await capturer(t, 'fiche-jeu');
+    await enHaut(t);
+    await t.tap(find.byType(Tab).first);
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.widgetWithText(TextField, heros).first);
     await t.enterText(find.widgetWithText(TextField, heros).first, 'Marguerite');
     await t.pump(const Duration(seconds: 2));
     await t.tap(find.byType(BackButton).last);
@@ -316,6 +395,7 @@ void main() {
     await t.pumpAndSettle();
     await jusqua(t, () => listeDe(jeu.vue!['groupe']).first['nom'] == 'Marguerite');
     expect(find.byType(TextField), findsOneWidget);
+    expect(listeDe(jeu.vue!['groupe']).first['description'], contains('mèche blanche'));
 
     // Raconter autrement : le nouveau récit remplace l'ancien.
     claude.repondre = (_, texte) => texte.contains('emboîte le pas') ? 'Autre version de la rencontre.' : 'ERREUR';

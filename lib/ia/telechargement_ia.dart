@@ -6,7 +6,65 @@ import 'package:material_ui/material_ui.dart';
 
 import '../reglages.dart';
 import '../src/rust/api/ia.dart';
+import 'assistant.dart' show IaException;
 import 'modeles.dart';
+
+bool _interrompu = false;
+
+/// Arrête le téléchargement en cours ; ce qui est reçu est gardé pour la reprise.
+void interrompreTelechargement() {
+  _interrompu = true;
+  annulerTelechargementIa();
+}
+
+/// Télécharge un fichier en reprenant là où il s'était arrêté. Une coupure (tablette en
+/// veille, réseau perdu) est rattrapée toute seule tant que quelque chose arrive encore.
+Future<void> telechargerFichier(String url, String destination, {int taille = 0, required void Function(int recus, int total) avance}) async {
+  _interrompu = false;
+  final partiel = File('$destination.partiel');
+  // Tout était reçu, mais l'application a été fermée juste avant la fin.
+  if (taille > 0 && await partiel.exists()) {
+    final l = await partiel.length();
+    if (l == taille) {
+      await partiel.rename(destination);
+      return;
+    }
+    if (l > taille) await partiel.delete();
+  }
+  var echecs = 0, record = 0, avance1 = false;
+  while (true) {
+    String? erreur;
+    try {
+      await for (final a in telechargerModeleIa(url: url, destination: destination).timeout(attenteReseau)) {
+        if (a.fini) {
+          erreur = a.erreur;
+          if (erreur == null) return;
+          break;
+        }
+        final recus = a.recus.toInt();
+        if (recus > record) {
+          if (record > 0) {
+            avance1 = true;
+            echecs = 0;
+          }
+          record = recus;
+        }
+        avance(recus, a.total.toInt());
+      }
+      erreur ??= 'la connexion a été coupée';
+    } on TimeoutException {
+      annulerTelechargementIa();
+      erreur = 'le serveur ne répond plus';
+    }
+    if (_interrompu) throw const IaException('téléchargement interrompu');
+    if (!avance1 || ++echecs > 4 || erreur.contains('http status: 4')) throw IaException(erreur);
+    await Future<void>.delayed(Duration(seconds: 2 * echecs));
+    if (_interrompu) throw const IaException('téléchargement interrompu');
+  }
+}
+
+/// Sans aucune donnée pendant ce temps, la connexion est considérée comme perdue.
+Duration attenteReseau = const Duration(seconds: 60);
 
 class TelechargementIa {
   TelechargementIa(this.modele);
@@ -108,23 +166,29 @@ class TelechargementsIa extends ChangeNotifier {
   Future<bool> estInstalle(FichierModele m) async => File(m.chemin(await dossierModelesIa())).exists();
 
   Future<void> installer(FichierModele m) async {
-    if (enCours.containsKey(m.cle)) return;
+    // Un téléchargement échoué reste dans la liste pour montrer son erreur : on peut le reprendre.
+    if (actif) return;
     final t = TelechargementIa(m);
     enCours[m.cle] = t;
     notifyListeners();
-    final racine = await dossierModelesIa();
+    // Retenu dans les réglages : la reprise reste proposée après une fermeture de l'application.
+    await _retenir(m, true);
     try {
-      await for (final a in telechargerModeleIa(
-        url: m.url,
-        destination: m.chemin(racine),
-      )) {
-        if (a.fini) {
-          t.erreur = a.erreur;
-          break;
+      final racine = await dossierModelesIa();
+      var avant = 0;
+      t.total = m.taille + m.tailleProjection;
+      for (final (url, chemin, taille) in [
+        (m.url, m.chemin(racine), m.taille),
+        if (m.urlProjection != null) (m.urlProjection!, m.cheminProjection(racine)!, m.tailleProjection),
+      ]) {
+        if (!await File(chemin).exists()) {
+          await telechargerFichier(url, chemin, taille: taille, avance: (recus, total) {
+            if (m.taille == 0) t.total = total;
+            t.mesurer(avant + recus);
+            notifyListeners();
+          });
         }
-        t.mesurer(a.recus.toInt());
-        t.total = m.taille > 0 ? m.taille : a.total.toInt();
-        notifyListeners();
+        avant += taille;
       }
     } catch (e) {
       t.erreur = '$e';
@@ -132,9 +196,10 @@ class TelechargementsIa extends ChangeNotifier {
     t.fini = true;
     enCours.remove(m.cle);
     if (t.erreur == null) {
+      await _retenir(m, false);
       await Reglages.instance.modifier((r) {
         r.iaInstalles = [...r.iaInstalles.where((j) => FichierModele.depuisJson(j).cle != m.cle), m.versJson()];
-        r.iaModele ??= m.versJson();
+        if (r.iaModele == null || FichierModele.depuisJson(r.iaModele!).cle == m.cle) r.iaModele = m.versJson();
       });
     } else {
       enCours[m.cle] = t; // garde l'erreur affichée
@@ -144,22 +209,31 @@ class TelechargementsIa extends ChangeNotifier {
 
   bool get actif => enCours.values.any((t) => !t.fini);
 
-  void annuler() => annulerTelechargementIa();
+  void annuler() => interrompreTelechargement();
 
-  void oublierErreur(FichierModele m) {
-    enCours.remove(m.cle);
-    notifyListeners();
-  }
+  /// Téléchargements commencés et pas finis, à reprendre.
+  List<FichierModele> get aReprendre => [
+        for (final j in Reglages.instance.iaInterrompus)
+          if (FichierModele.depuisJson(j) case final m when enCours[m.cle]?.fini ?? true) m,
+      ];
+
+  Future<void> _retenir(FichierModele m, bool oui) => Reglages.instance.modifier((r) => r.iaInterrompus = [
+        ...r.iaInterrompus.where((j) => FichierModele.depuisJson(j).cle != m.cle),
+        if (oui) m.versJson(),
+      ]);
 
   /// Supprime les fichiers d'un modèle téléchargé (un modèle importé n'est que retiré de la liste).
   Future<void> supprimer(FichierModele m) async {
     final racine = await dossierModelesIa();
     if (!m.local) {
-      final c = m.chemin(racine);
-      for (final f in [File(c), File('$c.partiel')]) {
-        if (await f.exists()) await f.delete();
+      for (final c in [m.chemin(racine), ?m.cheminProjection(racine)]) {
+        for (final f in [File(c), File('$c.partiel')]) {
+          if (await f.exists()) await f.delete();
+        }
       }
     }
+    enCours.remove(m.cle);
+    await _retenir(m, false);
     await Reglages.instance.modifier((r) {
       r.iaInstalles = r.iaInstalles.where((j) => FichierModele.depuisJson(j).cle != m.cle).toList();
       if (r.iaModele != null && FichierModele.depuisJson(r.iaModele!).cle == m.cle) r.iaModele = null;
@@ -179,7 +253,7 @@ class TelechargementsIa extends ChangeNotifier {
       if (e is! File) continue;
       final nom = e.path.split(Platform.pathSeparator).last;
       final partiel = nom.endsWith('.partiel');
-      final modele = connus.where((m) => n(m.chemin(racine.path)) == n(e.path)).firstOrNull;
+      final modele = connus.where((m) => n(m.chemin(racine.path)) == n(e.path) || n(m.cheminProjection(racine.path)) == n(e.path)).firstOrNull;
       sortie.add(FichierSurDisque(
         chemin: e.path,
         nom: nom.replaceAll('.partiel', ''),

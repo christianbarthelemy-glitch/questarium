@@ -246,12 +246,14 @@ class IaEnLigne {
   final Set<String> _sansEffort = {};
 
   /// Envoie la conversation ; le texte arrive par morceaux.
-  Stream<String> generer(List<MessageIa> messages, {int maxJetons = 1024, double temperature = 0.7}) async* {
+  Stream<String> generer(List<MessageIa> messages, {String? image, int maxJetons = 1024, double temperature = 0.7}) async* {
     if (modele.isEmpty) throw const IaEnLigneException("Aucun modèle choisi : ouvrez les réglages de l'IA.");
     final anthropic = fournisseur.protocole == Protocole.anthropic;
+    // L'image est toujours un PNG réduit (voir image_lue.dart).
+    final png = image == null ? null : base64Encode(await File(image).readAsBytes());
     Map<String, dynamic> corps() => anthropic
-        ? _corpsAnthropic(messages, maxJetons)
-        : _corpsOpenAi(messages, maxJetons, temperature);
+        ? _corpsAnthropic(messages, png, maxJetons)
+        : _corpsOpenAi(messages, png, maxJetons, temperature);
     final chemin = anthropic ? '/messages' : '/chat/completions';
     HttpClientResponse reponse;
     try {
@@ -304,7 +306,7 @@ class IaEnLigne {
     _client = null;
   }
 
-  Map<String, dynamic> _corpsOpenAi(List<MessageIa> messages, int maxJetons, double temperature) {
+  Map<String, dynamic> _corpsOpenAi(List<MessageIa> messages, String? png, int maxJetons, double temperature) {
     // Les modèles récents d'OpenAI refusent max_tokens et une température autre que 1.
     // Leur réflexion compte dans la limite : on lui laisse de la place.
     final openai = fournisseur.id == 'openai';
@@ -313,11 +315,25 @@ class IaEnLigne {
       'stream': true,
       if (openai) 'max_completion_tokens': maxJetons + 8000 else 'max_tokens': maxJetons + (fournisseur.id == 'ollama' ? 0 : 4000),
       if (!openai && !_sansTemperature.contains('${fournisseur.id}/$modele')) 'temperature': temperature,
-      'messages': [for (final m in messages) {'role': m.role, 'content': m.contenu}],
+      'messages': [
+        for (final m in messages)
+          {
+            'role': m.role,
+            'content': png == null || m != messages.last
+                ? m.contenu
+                : [
+                    {
+                      'type': 'image_url',
+                      'image_url': {'url': 'data:image/png;base64,$png'},
+                    },
+                    {'type': 'text', 'text': m.contenu},
+                  ],
+          },
+      ],
     };
   }
 
-  Map<String, dynamic> _corpsAnthropic(List<MessageIa> messages, int maxJetons) {
+  Map<String, dynamic> _corpsAnthropic(List<MessageIa> messages, String? png, int maxJetons) {
     final systeme = messages.where((m) => m.role == 'system').map((m) => m.contenu).join('\n\n');
     return {
       'model': modele,
@@ -329,7 +345,19 @@ class IaEnLigne {
       if (systeme.isNotEmpty) 'system': systeme,
       'messages': [
         for (final m in messages)
-          if (m.role != 'system') {'role': m.role == 'assistant' ? 'assistant' : 'user', 'content': m.contenu},
+          if (m.role != 'system')
+            {
+              'role': m.role == 'assistant' ? 'assistant' : 'user',
+              'content': png == null || m != messages.last
+                  ? m.contenu
+                  : [
+                      {
+                        'type': 'image',
+                        'source': {'type': 'base64', 'media_type': 'image/png', 'data': png},
+                      },
+                      {'type': 'text', 'text': m.contenu},
+                    ],
+            },
       ],
     };
   }

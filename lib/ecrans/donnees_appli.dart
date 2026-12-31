@@ -24,6 +24,7 @@ class _Categorie {
 
 const _categories = [
   _Categorie("Modèles d'IA", "Téléchargés pour raconter et pour dessiner sur l'appareil.", ['modeles-ia', 'modeles-images']),
+  _Categorie('Musiques en ligne', 'Copies gardées pour les rejouer sans attendre. Vos propres fichiers ne sont jamais touchés.', ['musiques']),
   _Categorie('Dictée (Whisper)', 'Modèles de reconnaissance vocale hors ligne.', ['dictee']),
   _Categorie(
     'Corbeille et versions mises de côté',

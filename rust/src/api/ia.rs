@@ -6,9 +6,12 @@ use crate::frb_generated::StreamSink;
 use crate::ia_moteur::{travailleur, Tache, ANNULER};
 use atelier_noyau::telechargement;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::channel;
 static ANNULER_TELECHARGEMENT: AtomicBool = AtomicBool::new(false);
+/// Numéro du téléchargement en cours : un ancien, resté bloqué sur une connexion morte,
+/// s'arrête sans rien écrire s'il se réveille après une reprise.
+static TELECHARGEMENT: AtomicU64 = AtomicU64::new(0);
 
 /// Mémoire et processeur de l'appareil, pour juger si un modèle peut tourner.
 pub struct InfosMateriel {
@@ -46,6 +49,8 @@ pub struct InfosGguf {
     pub nom: String,
     /// Nombre de morceaux (`split.count`) : 1 pour un fichier entier.
     pub morceaux: u32,
+    /// Type de projection d'images (`clip.projector_type`), vide sinon.
+    pub projection: String,
 }
 
 /// Lit l'en-tête d'un fichier GGUF (familles, nom, découpage) sans le charger.
@@ -116,7 +121,7 @@ fn lire_en_tete_gguf(chemin: &Path) -> std::io::Result<InfosGguf> {
     }
     let _tenseurs = u64_(&mut f)?;
     let paires = u64_(&mut f)?;
-    let mut infos = InfosGguf { architecture: String::new(), nom: String::new(), morceaux: 1 };
+    let mut infos = InfosGguf { architecture: String::new(), nom: String::new(), morceaux: 1, projection: String::new() };
     for _ in 0..paires {
         let cle = chaine(&mut f)?;
         let t = u32_(&mut f)?;
@@ -145,6 +150,9 @@ fn lire_en_tete_gguf(chemin: &Path) -> std::io::Result<InfosGguf> {
         match cle.as_str() {
             "general.architecture" => infos.architecture = texte.unwrap_or_default(),
             "general.name" => infos.nom = texte.unwrap_or_default(),
+            "clip.projector_type" | "clip.vision.projector_type" if infos.projection.is_empty() => {
+                infos.projection = texte.unwrap_or_default()
+            }
             "split.count" => infos.morceaux = entier.unwrap_or(1) as u32,
             _ => {}
         }
@@ -160,6 +168,8 @@ pub struct InfosModele {
     pub contexte_entrainement: u32,
     /// Contexte utilisé (en jetons).
     pub contexte: u32,
+    /// Le modèle sait lire des images (fichier de projection chargé).
+    pub vision: bool,
 }
 
 /// Un message de la conversation : rôle « system », « user » ou « assistant ».
@@ -179,14 +189,19 @@ pub struct FragmentIa {
 
 // ------------------------------------------------------------------ API
 
-/// Charge un modèle GGUF.
+/// Types de projection d'images (fichiers « mmproj ») que cette version sait lire.
+pub fn projections_prises_en_charge() -> Vec<String> {
+    include_str!("../../projections.txt").lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).map(String::from).collect()
+}
+
+/// Charge un modèle GGUF (et sa projection d'images « mmproj » s'il y en a une).
 /// `contexte` : mémoire de lecture, en jetons (4096, 8192…).
-pub fn charger_modele_ia(modele: String, contexte: u32) -> Result<InfosModele, String> {
+pub fn charger_modele_ia(modele: String, projection: Option<String>, contexte: u32) -> Result<InfosModele, String> {
     let (tx, rx) = channel();
     travailleur()
         .lock()
         .map_err(|e| e.to_string())?
-        .send(Tache::Charger { modele, contexte, reponse: tx })
+        .send(Tache::Charger { modele, projection, contexte, reponse: tx })
         .map_err(|e| e.to_string())?;
     rx.recv().map_err(|e| e.to_string())?
 }
@@ -201,6 +216,7 @@ pub fn decharger_modele_ia() {
 /// Lance une génération ; la réponse arrive par morceaux dans `sortie`.
 pub fn generer_ia(
     messages: Vec<MessageIa>,
+    image: Option<String>,
     max_jetons: u32,
     temperature: f32,
     sortie: StreamSink<FragmentIa>,
@@ -208,7 +224,7 @@ pub fn generer_ia(
     travailleur()
         .lock()
         .map_err(|e| e.to_string())?
-        .send(Tache::Generer { messages, max_jetons, temperature, sortie })
+        .send(Tache::Generer { messages, image, max_jetons, temperature, sortie })
         .map_err(|e| e.to_string())
 }
 
@@ -228,9 +244,10 @@ pub struct AvancementModele {
 /// Télécharge un modèle. Reprend un téléchargement interrompu.
 pub fn telecharger_modele_ia(url: String, destination: String, avancement: StreamSink<AvancementModele>) -> Result<(), String> {
     ANNULER_TELECHARGEMENT.store(false, Ordering::SeqCst);
+    let numero = TELECHARGEMENT.fetch_add(1, Ordering::SeqCst) + 1;
     let mut signaler = |recus: u64, total: u64| {
         let _ = avancement.add(AvancementModele { recus, total, fini: false, erreur: None });
-        !ANNULER_TELECHARGEMENT.load(Ordering::SeqCst)
+        !ANNULER_TELECHARGEMENT.load(Ordering::SeqCst) && TELECHARGEMENT.load(Ordering::SeqCst) == numero
     };
     let resultat = telechargement::telecharger_avec_reprise(&url, Path::new(&destination), &mut signaler);
     let erreur = resultat.err().map(|e| if ANNULER_TELECHARGEMENT.load(Ordering::SeqCst) { "téléchargement interrompu".to_string() } else { e.to_string() });

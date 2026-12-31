@@ -126,6 +126,11 @@ pub fn demande_image(sujet: String) -> Result<Option<String>, String> {
     lire(|s| Ok(image::demande_image(&s.partie, &s.journal, sujet).map(|d| json!(d).to_string())))
 }
 
+/// La même chose pour une fiche quelconque de la partie : objet, créature…
+pub fn demande_image_fiche(type_fiche: String, sorte: String, nom: String, description: String) -> Result<String, String> {
+    lire(|s| Ok(json!(image::demande_fiche(&s.partie, &type_fiche, &sorte, &nom, &description)).to_string()))
+}
+
 #[frb(sync)]
 pub fn nettoyer_description(reponse: String) -> Option<String> {
     image::nettoyer_description(&reponse)
@@ -207,4 +212,16 @@ pub fn sauvegardes() -> Result<String, String> {
 
 pub fn restaurer(numero: u32) -> Result<String, String> {
     avec(|s| s.restaurer(numero as usize).map_err(texte))
+}
+
+/// Messages pour que l'IA invente ou complète le personnage `numero` d'une nouvelle partie (JSON).
+pub fn demande_personnage(options: String, numero: u32, idee: String) -> Result<String, String> {
+    let o: Options = serde_json::from_str(&options).map_err(texte)?;
+    Ok(json!(ia::demande_personnage(&o, numero as usize, &idee).ok_or("Personnage inconnu.")?).to_string())
+}
+
+/// Le personnage proposé, ramené dans les règles (JSON), ou `None` si la réponse est illisible.
+pub fn lire_personnage(options: String, numero: u32, reponse: String) -> Result<Option<String>, String> {
+    let o: Options = serde_json::from_str(&options).map_err(texte)?;
+    Ok(ia::lire_personnage(&o, numero as usize, &reponse).map(|f| json!(f).to_string()))
 }

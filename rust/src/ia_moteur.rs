@@ -7,7 +7,9 @@ use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::params::LlamaModelParams;
 use llama_cpp_2::model::{LlamaChatMessage, LlamaModel};
+use llama_cpp_2::mtmd::{MtmdBitmap, MtmdContext, MtmdContextParams, MtmdInputText};
 use llama_cpp_2::sampling::LlamaSampler;
+use std::ffi::CString;
 use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,11 +21,13 @@ pub static ANNULER: AtomicBool = AtomicBool::new(false);
 pub enum Tache {
     Charger {
         modele: String,
+        projection: Option<String>,
         contexte: u32,
         reponse: Sender<Result<InfosModele, String>>,
     },
     Generer {
         messages: Vec<MessageIa>,
+        image: Option<String>,
         max_jetons: u32,
         temperature: f32,
         sortie: StreamSink<FragmentIa>,
@@ -47,9 +51,9 @@ pub fn travailleur() -> &'static Mutex<Sender<Tache>> {
                 let mut charge: Option<Charge> = None;
                 for tache in rx {
                     match tache {
-                        Tache::Charger { modele, contexte, reponse } => {
+                        Tache::Charger { modele, projection, contexte, reponse } => {
                             charge = None; // libère l'ancien modèle avant d'en charger un autre
-                            match charger(&backend, &modele, contexte) {
+                            match charger(&backend, &modele, projection.as_deref(), contexte) {
                                 Ok(c) => {
                                     let infos = c.infos();
                                     charge = Some(c);
@@ -60,9 +64,9 @@ pub fn travailleur() -> &'static Mutex<Sender<Tache>> {
                                 }
                             }
                         }
-                        Tache::Generer { messages, max_jetons, temperature, sortie } => {
+                        Tache::Generer { messages, image, max_jetons, temperature, sortie } => {
                             let resultat = match &mut charge {
-                                Some(c) => c.generer(&backend, &messages, max_jetons, temperature, &mut |f| {
+                                Some(c) => c.generer(&backend, &messages, image.as_deref(), max_jetons, temperature, &mut |f| {
                                     let _ = sortie.add(f);
                                 }),
                                 None => Err("aucun modèle chargé".into()),
@@ -80,23 +84,38 @@ pub fn travailleur() -> &'static Mutex<Sender<Tache>> {
 
 pub struct Charge {
     model: LlamaModel,
+    mtmd: Option<MtmdContext>,
     nom: String,
     contexte: u32,
     gabarit: Option<String>,
 }
 
-pub fn charger(backend: &LlamaBackend, modele: &str, contexte: u32) -> Result<Charge, String> {
+pub fn charger(backend: &LlamaBackend, modele: &str, projection: Option<&str>, contexte: u32) -> Result<Charge, String> {
     if !Path::new(modele).exists() {
         return Err(format!("fichier introuvable : {modele}"));
     }
     let params = LlamaModelParams::default();
     let model = LlamaModel::load_from_file(backend, modele, &params).map_err(|e| format!("modèle illisible : {e}"))?;
+    let mtmd = match projection.filter(|p| Path::new(p).exists()) {
+        Some(p) => {
+            let params = MtmdContextParams {
+                use_gpu: false,
+                print_timings: false,
+                n_threads: fils(),
+                media_marker: CString::new(llama_cpp_2::mtmd::mtmd_default_marker()).unwrap(),
+                image_min_tokens: -1,
+                image_max_tokens: -1,
+            };
+            Some(MtmdContext::init_from_file(p, &model, &params).map_err(|e| format!("projection d'images illisible : {e}"))?)
+        }
+        None => None,
+    };
     let gabarit = model.chat_template(None).ok().and_then(|t| t.to_string().ok());
     let nom = model
         .meta_val_str("general.name")
         .unwrap_or_else(|_| Path::new(modele).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
     let contexte = contexte.clamp(512, model.n_ctx_train().max(512));
-    Ok(Charge { model, nom, contexte, gabarit })
+    Ok(Charge { model, mtmd, nom, contexte, gabarit })
 }
 
 fn fils() -> i32 {
@@ -111,6 +130,7 @@ impl Charge {
             architecture: self.model.meta_val_str("general.architecture").unwrap_or_default(),
             contexte_entrainement: self.model.n_ctx_train(),
             contexte: self.contexte,
+            vision: self.mtmd.as_ref().is_some_and(|m| m.support_vision()),
         }
     }
 
@@ -148,12 +168,21 @@ impl Charge {
         &mut self,
         backend: &LlamaBackend,
         messages: &[MessageIa],
+        image: Option<&str>,
         max_jetons: u32,
         temperature: f32,
         sortie: &mut dyn FnMut(FragmentIa),
     ) -> Result<(), String> {
         ANNULER.store(false, Ordering::SeqCst);
-        let texte = self.consigne(messages)?;
+        let mut messages: Vec<MessageIa> = messages.iter().map(|m| MessageIa { role: m.role.clone(), contenu: m.contenu.clone() }).collect();
+        let marqueur = llama_cpp_2::mtmd::mtmd_default_marker().to_string();
+        if image.is_some() {
+            match messages.iter_mut().rev().find(|m| m.role == "user") {
+                Some(m) if !m.contenu.contains(&marqueur) => m.contenu = format!("{marqueur}\n{}", m.contenu),
+                _ => {}
+            }
+        }
+        let texte = self.consigne(&messages)?;
         let n_ctx = NonZeroU32::new(self.contexte);
         let n_batch = 512u32.min(self.contexte);
         let params = LlamaContextParams::default()
@@ -163,25 +192,43 @@ impl Charge {
             .with_n_threads_batch(fils());
         let mut ctx = self.model.new_context(backend, params).map_err(|e| format!("mémoire insuffisante pour ce contexte : {e}"))?;
 
-        // Lecture de la consigne.
+        // Lecture de la consigne (et de l'image).
+        let mut n_past: i32;
+        let jetons_consigne: u32;
         let mut batch = LlamaBatch::new(n_batch as usize, 1);
-        let jetons = self.model.vocab().tokenize(texte.as_bytes(), true, true);
-        let jetons_consigne = jetons.len() as u32;
-        if jetons_consigne + 16 > self.contexte {
-            return Err(trop_long(jetons_consigne, self.contexte));
-        }
-        let mut n_past = 0i32;
-        for morceau in jetons.chunks(n_batch as usize) {
-            if ANNULER.load(Ordering::SeqCst) {
-                return Ok(());
+        match (image, self.mtmd.as_mut()) {
+            (Some(chemin), Some(mtmd)) => {
+                let bitmap = MtmdBitmap::from_file(mtmd, chemin, false).map_err(|e| format!("image illisible : {e}"))?;
+                let morceaux = mtmd
+                    .tokenize(MtmdInputText { text: texte, add_special: true, parse_special: true }, &[&bitmap])
+                    .map_err(|e| format!("consigne illisible : {e}"))?;
+                jetons_consigne = morceaux.total_tokens() as u32;
+                if jetons_consigne + 16 > self.contexte {
+                    return Err(trop_long(jetons_consigne, self.contexte));
+                }
+                n_past = morceaux.eval_chunks(mtmd, &mut ctx, 0, 0, n_batch as i32, true).map_err(|e| format!("lecture de l'image impossible : {e}"))?;
             }
-            batch.clear();
-            for (i, t) in morceau.iter().enumerate() {
-                let dernier = n_past as usize + i + 1 == jetons.len();
-                batch.add(*t, n_past + i as i32, &[0], dernier).map_err(|e| e.to_string())?;
+            (Some(_), None) => return Err("ce modèle ne sait pas lire les images (fichier de projection « mmproj » manquant)".into()),
+            (None, _) => {
+                let jetons = self.model.vocab().tokenize(texte.as_bytes(), true, true);
+                jetons_consigne = jetons.len() as u32;
+                if jetons_consigne + 16 > self.contexte {
+                    return Err(trop_long(jetons_consigne, self.contexte));
+                }
+                n_past = 0;
+                for morceau in jetons.chunks(n_batch as usize) {
+                    if ANNULER.load(Ordering::SeqCst) {
+                        return Ok(());
+                    }
+                    batch.clear();
+                    for (i, t) in morceau.iter().enumerate() {
+                        let dernier = n_past as usize + i + 1 == jetons.len();
+                        batch.add(*t, n_past + i as i32, &[0], dernier).map_err(|e| e.to_string())?;
+                    }
+                    ctx.decode(&mut batch).map_err(|e| format!("calcul impossible : {e}"))?;
+                    n_past += morceau.len() as i32;
+                }
             }
-            ctx.decode(&mut batch).map_err(|e| format!("calcul impossible : {e}"))?;
-            n_past += morceau.len() as i32;
         }
         sortie(FragmentIa { texte: String::new(), fini: false, erreur: None, jetons_consigne });
 
@@ -387,13 +434,13 @@ mod tests {
         let chemin = std::env::var("QUESTARIUM_GGUF_TEST").expect("QUESTARIUM_GGUF_TEST");
         let mut backend = LlamaBackend::init().unwrap();
         backend.void_logs();
-        let mut c = charger(&backend, &chemin, 2048).unwrap();
+        let mut c = charger(&backend, &chemin, None, 2048).unwrap();
         let infos = c.infos();
         assert!(!infos.architecture.is_empty());
         let msgs = vec![MessageIa { role: "user".into(), contenu: "Bonjour".into() }];
         let mut texte = String::new();
         let mut consigne = 0;
-        c.generer(&backend, &msgs, 20, 0.7, &mut |f| {
+        c.generer(&backend, &msgs, None, 20, 0.7, &mut |f| {
             texte.push_str(&f.texte);
             consigne = consigne.max(f.jetons_consigne);
         })

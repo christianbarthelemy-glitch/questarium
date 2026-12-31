@@ -2,10 +2,10 @@
 // Hugging Face ou fichier), mémoire de lecture.
 import 'dart:io';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../fichiers_en_place.dart';
 import '../ia/assistant.dart';
 import '../ia/en_ligne.dart';
 import '../ia/modeles.dart';
@@ -62,10 +62,13 @@ class _ReglagesIaState extends State<ReglagesIa> {
       _materiel == null ? null : evaluer(m, Reglages.instance.iaContexte, _materiel!, _architectures);
 
   Future<void> _importer() async {
-    final f = await openFile(acceptedTypeGroups: const [XTypeGroup(label: 'Modèle GGUF', extensions: ['gguf'])]);
+    final presents = await FichiersEnPlace.modelesPresents();
+    if (!mounted) return;
+    var f = presents.isEmpty ? const EnPlace('') : await _proposer(presents);
+    if (f != null && f.chemin.isEmpty) f = await FichiersEnPlace.fichier('Modèle GGUF', ['gguf']);
     if (f == null || !mounted) return;
-    final taille = await f.length();
-    final erreur = await verifierFichier(f.path);
+    final taille = await File(f.actuel).length();
+    final erreur = await verifierFichier(f.actuel);
     if (!mounted) return;
     if (erreur != null) {
       await showDialog<void>(
@@ -79,8 +82,38 @@ class _ReglagesIaState extends State<ReglagesIa> {
       return;
     }
     await TelechargementsIa.instance.importer(
-        await completerDepuisFichier(FichierModele(depot: FichierModele.local_, fichier: f.path, taille: taille), await dossierModelesIa()));
+        await completerDepuisFichier(FichierModele(depot: FichierModele.local_, fichier: f.chemin, signet: f.signet, taille: taille), await dossierModelesIa()));
   }
+
+  /// Les modèles d'autres logiciels trouvés sur cet ordinateur. Chemin vide : en choisir un autre.
+  Future<EnPlace?> _proposer(List<File> presents) => showDialog<EnPlace>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Modèles déjà sur cet ordinateur'),
+          content: SizedBox(
+            width: 560,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Le modèle choisi est utilisé là où il est : rien n\'est copié, déplacé ni supprimé.'),
+              const SizedBox(height: 8),
+              Flexible(
+                child: ListView(shrinkWrap: true, children: [
+                  for (final f in presents)
+                    ListTile(
+                      dense: true,
+                      title: Text(f.path.split('/').last),
+                      subtitle: Text('${enOctets(f.lengthSync())} · ${f.parent.path}'),
+                      onTap: () => Navigator.pop(c, EnPlace(f.path)),
+                    ),
+                ]),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Annuler')),
+            FilledButton.tonal(onPressed: () => Navigator.pop(c, const EnPlace('')), child: const Text('Choisir un autre fichier…')),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -148,8 +181,9 @@ class _ReglagesIaState extends State<ReglagesIa> {
               for (final m in autresInstalles)
                 _CarteModele(modele: m, verdict: _verdict(m), installe: true, actif: choisi?.cle == m.cle, telechargement: dl.de(m)),
             ],
-            for (final t in dl.enCours.values.where((t) => !modelesConseilles.any((c) => c.cle == t.modele.cle) && !_installes.any((i) => i.cle == t.modele.cle)))
-              _CarteModele(modele: t.modele, verdict: _verdict(t.modele), installe: false, actif: false, telechargement: t),
+            for (final m in {for (final t in dl.enCours.values) t.modele.cle: t.modele, for (final m in dl.aReprendre) m.cle: m}.values)
+              if (!modelesConseilles.any((c) => c.cle == m.cle) && !_installes.any((i) => i.cle == m.cle))
+                _CarteModele(modele: m, verdict: _verdict(m), installe: false, actif: false, telechargement: dl.de(m)),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
               OutlinedButton.icon(
@@ -159,14 +193,20 @@ class _ReglagesIaState extends State<ReglagesIa> {
                     ? null
                     : () => showDialog(context: context, builder: (_) => _RechercheHf(materiel: _materiel!, architectures: _architectures)),
               ),
-              // iPad : iOS ne donne qu'une copie temporaire du fichier choisi, bientôt effacée.
-              if (!Platform.isIOS)
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.file_open_outlined),
-                  label: const Text('Importer un modèle (.gguf)'),
-                  onPressed: _importer,
-                ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.file_open_outlined),
+                label: const Text('Utiliser un modèle déjà sur cet appareil'),
+                onPressed: _importer,
+              ),
             ]),
+            const SizedBox(height: 4),
+            Text(
+              Platform.isIOS
+                  ? "Un fichier .gguf visible dans l'app Fichiers. Il reste à sa place, et Questarium ne le supprimera jamais. Les modèles rangés à l'intérieur "
+                      "d'une autre application, comme Graphiarium, ne sont pas accessibles : l'iPad l'interdit."
+                  : 'Un fichier .gguf de Graphiarium, de LM Studio ou d\'ailleurs. Il reste à sa place, et Questarium ne le supprimera jamais.',
+              style: theme.textTheme.bodySmall,
+            ),
             const SizedBox(height: 24),
             _EspaceDisque(cle: _installes.length + dl.enCours.length),
             const SizedBox(height: 24),
@@ -244,7 +284,7 @@ class _CarteModele extends StatelessWidget {
             Text(enGo(modele.taille), style: theme.textTheme.bodySmall),
           ]),
           if (modele.description.isNotEmpty) Text(modele.description, style: theme.textTheme.bodySmall),
-          if (modele.local) Text(modele.fichier, style: theme.textTheme.bodySmall),
+          if (modele.local) Text('${FichiersEnPlace.cheminDe(modele.fichier, modele.signet)}\nUtilisé à sa place, sans copie.', style: theme.textTheme.bodySmall),
           if (!modele.local && modele.nom == null) Text(modele.depot, style: theme.textTheme.bodySmall),
           if (modele.licence.isNotEmpty) Text('Licence : ${modele.licence}', style: theme.textTheme.bodySmall),
           if (verdict != null) ...[const SizedBox(height: 4), _LigneVerdict(verdict!)],
@@ -255,7 +295,7 @@ class _CarteModele extends StatelessWidget {
             Text(t.recus > 0 ? t.resume : 'Connexion à Hugging Face…', style: theme.textTheme.bodySmall),
           ],
           if (t?.erreur != null)
-            Text('Échec : ${t!.erreur}. Relancez pour reprendre où le téléchargement s\'est arrêté.',
+            Text('Arrêté : ${t!.erreur}. « Reprendre » continue là où le téléchargement s\'est arrêté.',
                 style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
           const SizedBox(height: 6),
           Wrap(spacing: 8, children: [
@@ -271,10 +311,11 @@ class _CarteModele extends StatelessWidget {
             if (!installe && !enCours)
               FilledButton.tonalIcon(
                 icon: const Icon(Icons.download),
-                label: Text(t?.erreur != null ? 'Reprendre' : 'Télécharger'),
-                onPressed: verdict?.compatibilite == Compatibilite.nonPriseEnCharge ? null : () => dl.installer(modele),
+                label: Text(t?.erreur != null || dl.aReprendre.any((m) => m.cle == modele.cle) ? 'Reprendre' : 'Télécharger'),
+                onPressed: dl.actif || verdict?.compatibilite == Compatibilite.nonPriseEnCharge ? null : () => dl.installer(modele),
               ),
             if (enCours) TextButton(onPressed: dl.annuler, child: const Text('Interrompre')),
+            if (installe && !enCours) _LectureImages(modele: modele),
             if (installe)
               TextButton(
                 onPressed: () async {
@@ -303,6 +344,48 @@ class _CarteModele extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Un modèle installé avant la 0.4 n'a pas le fichier qui lui permet de regarder une image.
+class _LectureImages extends StatefulWidget {
+  const _LectureImages({required this.modele});
+  final FichierModele modele;
+  @override
+  State<_LectureImages> createState() => _LectureImagesState();
+}
+
+class _LectureImagesState extends State<_LectureImages> {
+  bool? _present;
+  FichierModele? _complet;
+
+  @override
+  void initState() {
+    super.initState();
+    _verifier();
+  }
+
+  Future<void> _verifier() async {
+    final c = avecProjection(widget.modele);
+    final p = c?.cheminProjection(await dossierModelesIa());
+    final present = p != null && await File(p).exists();
+    if (mounted) {
+      setState(() {
+        _complet = c;
+        _present = present;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => switch (_present) {
+        true => const Chip(avatar: Icon(Icons.image_search, size: 16), label: Text('Lit les images')),
+        false when _complet?.urlProjection != null => TextButton.icon(
+            icon: const Icon(Icons.image_search, size: 18),
+            label: Text('Ajouter la lecture des images (${enOctets(_complet!.tailleProjection)})'),
+            onPressed: TelechargementsIa.instance.actif ? null : () => TelechargementsIa.instance.installer(_complet!),
+          ),
+        _ => const SizedBox.shrink(),
+      };
 }
 
 /// Recherche de modèles GGUF sur Hugging Face.

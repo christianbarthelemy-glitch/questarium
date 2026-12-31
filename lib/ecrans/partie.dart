@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
+import '../musique.dart';
 import '../reglages.dart';
 import '../stockage.dart';
 import '../widgets/cartes.dart';
@@ -9,6 +10,7 @@ import '../widgets/groupe.dart';
 import '../widgets/recit.dart';
 import '../widgets/image_partie.dart';
 import '../widgets/micro.dart';
+import 'musique.dart';
 import 'reglages.dart';
 import 'univers_partie.dart';
 
@@ -21,8 +23,24 @@ Future<void> ouvrirReglages(BuildContext context, {OngletReglages onglet = Ongle
   await Jeu.instance.verifierIa();
 }
 
-class EcranPartie extends StatelessWidget {
+class EcranPartie extends StatefulWidget {
   const EcranPartie({super.key});
+  @override
+  State<EcranPartie> createState() => _EcranPartieState();
+}
+
+class _EcranPartieState extends State<EcranPartie> {
+  @override
+  void initState() {
+    super.initState();
+    Musique.instance.entrer();
+  }
+
+  @override
+  void dispose() {
+    Musique.instance.sortir();
+    super.dispose();
+  }
 
   Future<void> _agir(BuildContext context, Json action) async {
     final erreur = await Jeu.instance.agir(action);
@@ -89,6 +107,7 @@ class EcranPartie extends StatelessWidget {
             ]),
             actions: [
               const BoutonDessiner(sujet: {'type': 'scene'}, texte: 'Illustrer cette scène', discret: true),
+              const BoutonMusique(),
               IconButton(tooltip: 'Univers : fiches des personnages, lieux et quêtes', onPressed: () => ouvrirUnivers(context), icon: const Icon(Icons.public)),
               IconButton(tooltip: 'Revenir à une sauvegarde', onPressed: () => _revenir(context), icon: const Icon(Icons.history)),
               IconButton(tooltip: 'Réglages', onPressed: () => ouvrirReglages(context), icon: const Icon(Icons.settings_outlined)),

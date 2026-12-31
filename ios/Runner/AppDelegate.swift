@@ -4,6 +4,7 @@ import UIKit
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let dessinateur = Dessinateur()
+  private let fichiers = FichiersEnPlace()
   private var tache = UIBackgroundTaskIdentifier.invalid
 
   override func application(
@@ -20,6 +21,9 @@ import UIKit
 
     FlutterMethodChannel(name: "questarium/dessin", binaryMessenger: messager)
       .setMethodCallHandler { [dessinateur] appel, resultat in dessinateur.repondre(appel, resultat) }
+
+    FlutterMethodChannel(name: "questarium/fichiers", binaryMessenger: messager)
+      .setMethodCallHandler { [fichiers] appel, resultat in fichiers.repondre(appel, resultat) }
 
     // Même canal que dans Graphiarium, dont ce code vient.
     FlutterMethodChannel(name: "graphiarium/systeme", binaryMessenger: messager)

@@ -2,10 +2,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../fichiers_en_place.dart';
 import '../ia/dessin_local.dart';
 import '../ia/en_ligne.dart';
 import '../ia/images.dart';
@@ -26,7 +26,7 @@ class _ReglagesImagesState extends State<ReglagesImages> {
   late final _serveur = TextEditingController(text: Reglages.instance.imageServeur);
   late final _modeleServeur = TextEditingController(text: Reglages.instance.imageModeles['serveur'] ?? '');
   final _local = DessinLocal.instance;
-  Set<String> _installes = {};
+  Set<String> _installes = {}, _commences = {};
   String? _choisi;
   List<String>? _modeles;
   bool _voirCle = false, _attente = false;
@@ -37,6 +37,7 @@ class _ReglagesImagesState extends State<ReglagesImages> {
   void initState() {
     super.initState();
     _local.addListener(_actualiser);
+    Reglages.instance.addListener(_actualiser);
     _remplir();
     _actualiser();
   }
@@ -44,6 +45,7 @@ class _ReglagesImagesState extends State<ReglagesImages> {
   @override
   void dispose() {
     _local.removeListener(_actualiser);
+    Reglages.instance.removeListener(_actualiser);
     for (final c in [_cle, _modele, _serveur, _modeleServeur]) {
       c.dispose();
     }
@@ -55,10 +57,15 @@ class _ReglagesImagesState extends State<ReglagesImages> {
       for (final m in modelesDessin)
         if (await _local.installe(m.id)) m.id,
     };
+    final p = {
+      for (final m in modelesDessin)
+        if (await _local.commence(m.id)) m.id,
+    };
     final c = await _local.choisi();
     if (mounted) {
       setState(() {
         _installes = l;
+        _commences = p;
         _choisi = c;
       });
     }
@@ -90,9 +97,13 @@ class _ReglagesImagesState extends State<ReglagesImages> {
   }
 
   Future<void> _prendreFichier() async {
-    final f = await openFile(acceptedTypeGroups: const [XTypeGroup(label: "Modèle d'images", extensions: ['safetensors', 'gguf', 'ckpt'])]);
+    final f = Platform.isIOS ? await FichiersEnPlace.dossier() : await FichiersEnPlace.fichier("Modèle d'images", ['safetensors', 'gguf', 'ckpt']);
     if (f == null) return;
-    await _choisirModele('perso', f.path);
+    if (Platform.isIOS && !await Directory('${f.actuel}/TextEncoder.mlmodelc').exists()) {
+      setState(() => _message = 'Ce dossier ne contient pas un modèle Core ML complet (TextEncoder.mlmodelc, Unet.mlmodelc, VAEDecoder.mlmodelc…).');
+      return;
+    }
+    await _regler((r) => r.imageModeles = {...r.imageModeles, 'perso': f.chemin, 'perso_signet': f.signet});
     await _utiliser('perso');
   }
 
@@ -113,21 +124,25 @@ class _ReglagesImagesState extends State<ReglagesImages> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Un modèle que vous avez déjà', style: t.textTheme.titleSmall),
           Text(
-              chemin.isEmpty
-                  ? 'Un fichier complet (.safetensors ou .gguf) de la famille Stable Diffusion ou SDXL, par exemple.'
+              Platform.isIOS
+                  ? (chemin.isEmpty ? 'Un dossier Stable Diffusion au format Core ML compilé, rangé dans l\'app Fichiers. Il reste à sa place.' : chemin.split('/').last)
+                  : chemin.isEmpty
+                  ? 'Un fichier complet (.safetensors ou .gguf) de la famille Stable Diffusion ou SDXL, par exemple. Il reste à sa place et ne sera jamais supprimé.'
                   : chemin.split('/').last,
               style: t.textTheme.bodySmall),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            OutlinedButton.icon(onPressed: _prendreFichier, icon: const Icon(Icons.folder_open), label: const Text('Choisir un fichier')),
+            OutlinedButton.icon(onPressed: _prendreFichier, icon: const Icon(Icons.folder_open), label: Text(Platform.isIOS ? 'Choisir un dossier' : 'Choisir un fichier')),
             if (chemin.isNotEmpty) ...[
               if (_choisi == 'perso')
                 const Chip(avatar: Icon(Icons.check_circle, size: 18), label: Text('Utilisé'))
               else
                 FilledButton.tonal(onPressed: () => _utiliser('perso'), child: const Text('Utiliser')),
+              if (!Platform.isIOS) ...[
               nombre('perso_cote', 'Taille (pixels)', '${_local.persoCote}'),
               nombre('perso_pas', 'Étapes', '${_local.persoPas}'),
               nombre('perso_fidelite', 'Fidélité (CFG)', '${_local.persoFidelite}'),
+              ],
             ],
           ]),
         ]),
@@ -341,7 +356,7 @@ class _ReglagesImagesState extends State<ReglagesImages> {
                       FilledButton.tonalIcon(
                           onPressed: _local.enCours == null ? () => _local.telecharger(m).then((_) => Jeu.instance.verifierIa()) : null,
                           icon: const Icon(Icons.download),
-                          label: const Text('Télécharger'))
+                          label: Text(_commences.contains(m.id) ? 'Reprendre' : 'Télécharger'))
                     else ...[
                       if (_choisi == m.id)
                         const Chip(avatar: Icon(Icons.check_circle, size: 18), label: Text('Utilisé'))
@@ -354,7 +369,7 @@ class _ReglagesImagesState extends State<ReglagesImages> {
               ]),
             ),
           ),
-        if (!Platform.isIOS) _modelePerso(t),
+        _modelePerso(t),
         if (_local.erreur != null) Text(_local.erreur!, style: TextStyle(color: t.colorScheme.error)),
       ];
 }

@@ -60,6 +60,9 @@ class Jeu extends ChangeNotifier {
 
   bool _passer = false;
 
+  /// Le groupe vient de se reposer (pour la musique).
+  bool repos = false;
+
   static List<Json> themes() => listeDe(jsonDecode(noyau.themes()));
 
   /// Les parties du dossier, puis celles rangées ailleurs.
@@ -128,7 +131,11 @@ class Jeu extends ChangeNotifier {
 
   Future<String?> ouvrir(String dossier) => _liberer().then((_) => _ouvrir(dossier));
   Future<String?> _ouvrir(String dossier) => _appeler(() => noyau.ouvrirPartie(dossier: dossier));
-  Future<String?> agir(Json action) => _appeler(() => noyau.agir(action: jsonEncode(action)), raconter: true);
+  Future<String?> agir(Json action) => _appeler(() async {
+        final v = await noyau.agir(action: jsonEncode(action));
+        repos = const {'auberge', 'camper'}.contains(action['type']);
+        return v;
+      }, raconter: true);
   Future<String?> restaurer(int numero) => _appeler(() => noyau.restaurer(numero: numero));
 
   /// Le joueur a écrit ce qu'il fait : l'IA le traduit, le noyau joue, l'IA raconte.
@@ -144,6 +151,7 @@ class Jeu extends ChangeNotifier {
           if (!_passer) resultat = await noyau.agirSelonIa(reponse: reponse, intention: intention);
         }
         if (_passer) throw const IaException('annulé');
+        repos = false;
         vue = jsonDecode(resultat ?? await noyau.agirSansIa(intention: intention)) as Json;
         await _raconter(null);
       });
@@ -226,6 +234,35 @@ class Jeu extends ChangeNotifier {
       final d = await noyau.demandeImage(sujet: jsonEncode(sujet));
       if (d == null) return erreurImage = "Il n'y a encore rien à dessiner ici.";
       final demande = jsonDecode(d) as Json;
+      final image = await _faireImage(demande, dossier);
+      vue = jsonDecode(await noyau.illustrer(
+          dossier: dossier, sujet: jsonEncode(sujet), legende: demande['legende'] as String, octets: image.octets, extension_: image.extension)) as Json;
+      return null;
+    } catch (e) {
+      return erreurImage = _message(e);
+    } finally {
+      dessin = null;
+      notifyListeners();
+    }
+  }
+
+  /// L'image d'une fiche quelconque, d'après ce qui y est écrit. L'appelant la range.
+  Future<ImageFaite> dessinerFiche({required String type, required String sorte, required String nom, required String description}) async {
+    if (dessin != null) throw const IaException('Un dessin est déjà en cours.');
+    dessin = 'fiche:';
+    notifyListeners();
+    try {
+      final d = await noyau.demandeImageFiche(typeFiche: type, sorte: sorte, nom: nom, description: description);
+      return await _faireImage(jsonDecode(d) as Json, vue!['dossier'] as String);
+    } catch (e) {
+      throw IaException(_message(e));
+    } finally {
+      dessin = null;
+      notifyListeners();
+    }
+  }
+
+  Future<ImageFaite> _faireImage(Json demande, String dossier) async {
       // Les modèles d'images comprennent mieux l'anglais : l'IA de texte prépare la description.
       var description = demande['repli'] as String;
       final ia = AssistantIa.instance;
@@ -237,22 +274,12 @@ class Jeu extends ChangeNotifier {
       }
       final references = [for (final c in demande['references'] as List) File('$dossier/$c')];
       final finir = await ia.prendreSonTour();
-      final ImageFaite image;
       try {
         if (Reglages.instance.imageSource == 'local') ia.liberer();
-        image = await ImagesIa.instance.dessiner(description, format: demande['format'] as String, references: references.where((f) => f.existsSync()).toList());
+        return await ImagesIa.instance.dessiner(description, format: demande['format'] as String, references: references.where((f) => f.existsSync()).toList());
       } finally {
         finir();
       }
-      vue = jsonDecode(await noyau.illustrer(
-          dossier: dossier, sujet: jsonEncode(sujet), legende: demande['legende'] as String, octets: image.octets, extension_: image.extension)) as Json;
-      return null;
-    } catch (e) {
-      return erreurImage = _message(e);
-    } finally {
-      dessin = null;
-      notifyListeners();
-    }
   }
 
   /// Au choix du joueur : dessiner de soi-même le lieu et les personnages qui n'ont pas encore d'image.
@@ -287,6 +314,15 @@ class Jeu extends ChangeNotifier {
     final l = noyau.lireDebuts(reponse: await AssistantIa.instance.completer(demande, maxJetons: 900));
     if (l.isEmpty) throw const IaException("L'IA n'a rien proposé d'utilisable. Réessayez.");
     return l;
+  }
+
+  /// Invente ou complète le personnage [numero] d'une nouvelle partie.
+  static Future<Json> personnage(Json options, int numero, String idee) async {
+    final o = jsonEncode(options);
+    final demande = lireMessages(jsonDecode(await noyau.demandePersonnage(options: o, numero: numero, idee: idee)));
+    final r = await noyau.lirePersonnage(options: o, numero: numero, reponse: await AssistantIa.instance.completer(demande, maxJetons: 700));
+    if (r == null) throw const IaException("L'IA n'a rien proposé d'utilisable. Réessayez.");
+    return jsonDecode(r) as Json;
   }
 
   static List<Json> effetsPossibles({required bool combat}) => listeDe(jsonDecode(noyau.effetsPossibles(combat: combat)));

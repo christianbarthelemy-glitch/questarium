@@ -2,6 +2,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../dictee.dart';
+import '../musique.dart';
 
 class BoutonMicro extends StatefulWidget {
   const BoutonMicro({super.key, required this.controleur});
@@ -22,6 +23,7 @@ class _BoutonMicroState extends State<BoutonMicro> {
     },
     onProvisoire: (t) => _changer(() => _provisoire = t),
     onEtat: (a, erreur) {
+      Musique.instance.dictee(a);
       _changer(() => _active = a);
       if (erreur != null && _visible) {
         ScaffoldMessenger.of(context)
@@ -38,7 +40,10 @@ class _BoutonMicroState extends State<BoutonMicro> {
   @override
   void dispose() {
     _visible = false;
-    if (_active) _dictee.arreter();
+    if (_active) {
+      _dictee.arreter();
+      Musique.instance.dictee(false);
+    }
     super.dispose();
   }
 

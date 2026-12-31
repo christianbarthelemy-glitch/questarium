@@ -1,12 +1,15 @@
 // Une fiche de la partie (personnage, lieu, quête…), comme dans Questarium.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../date_souple.dart';
 import '../fiches.dart';
+import '../ia/image_lue.dart';
+import '../jeu.dart';
 import '../modele.dart';
 import '../modifications.dart';
 import '../src/rust/api/idees.dart' show listerRelations, RelationInfo;
@@ -14,6 +17,7 @@ import '../src/rust/api/projet.dart';
 import '../stockage.dart';
 import '../synchro.dart';
 import '../types_relations.dart';
+import 'fiche_ia.dart';
 import 'liste_centree.dart';
 
 /// Formulaire d'une fiche, généré à partir de son modèle (`modeles/<type>.schema.json`).
@@ -169,13 +173,83 @@ class _FormulaireFicheState extends State<FormulaireFiche> {
 
   Future<void> _choisirImage(String cle) async {
     final f = await openFile(acceptedTypeGroups: const [
-      XTypeGroup(label: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'], uniformTypeIdentifiers: ['public.image']),
+      XTypeGroup(label: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'heic', 'heif'], uniformTypeIdentifiers: ['public.image']),
     ]);
     if (f == null) return;
     try {
-      _changer(cle, await importerMedia(racine: widget.projet.racine, source: f.path));
+      // Une photo HEIC de l'iPad ne s'ouvrirait ni sous Linux ni dans Graphiarium.
+      final connu = RegExp(r'\.(png|jpe?g|gif|webp)$', caseSensitive: false).hasMatch(f.path);
+      final source = connu ? File(f.path) : await imageEnPng(f.path, cote: 2048);
+      _changer(cle, await importerMedia(racine: widget.projet.racine, source: source.path));
+      if (!connu) await source.parent.delete(recursive: true);
     } catch (e) {
-      if (mounted) setState(() => _erreur = '$e');
+      if (mounted) montrerErreur(context, "Cette image n'a pas pu être lue : $e");
+    }
+  }
+
+  String get _univers => (Jeu.instance.vue?['theme'] as String? ?? 'fantastique').toLowerCase();
+
+  /// Écrit des valeurs venues d'ailleurs que du clavier : les champs affichés suivent.
+  void _remplir(Map<String, dynamic> valeurs) {
+    for (final e in valeurs.entries) {
+      _champsTexte[e.key]?.text = '${e.value ?? ''}';
+      _changer(e.key, e.value);
+    }
+  }
+
+  Future<void> _generer() async {
+    final r = await showDialog<Map<String, dynamic>>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => DialogueGenererFiche(projet: widget.projet, univers: _univers, modele: _modele!, meta: {..._meta, 'nom': _nom}, notes: _notes.text),
+    );
+    if (r != null && mounted) _remplir(r);
+  }
+
+  /// Le champ qui décrit ce qu'on voit.
+  Champ? get _champDescription {
+    final l = [for (final c in _modele?.champs ?? const <Champ>[]) if (c.sorte == SorteChamp.texte || c.estTexteLong) c];
+    bool parle(Champ c) => RegExp('descri|physique|apparence|aspect|visage', caseSensitive: false).hasMatch('${c.cle} ${c.titre}');
+    return l.where(parle).firstOrNull ?? l.where((c) => c.estTexteLong).firstOrNull;
+  }
+
+  Future<void> _decrire(String src) async {
+    final champ = _champDescription;
+    final avant = (champ == null ? _notes.text : '${_meta[champ.cle] ?? ''}').trimRight();
+    final r = await showDialog<({String texte, bool remplacer})>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => DialogueDecrireImage(
+          image: '${widget.projet.racine}/$src', univers: _univers, sujet: _nom, champ: champ?.titre ?? 'Notes libres', dejaRempli: avant.isNotEmpty),
+    );
+    if (r == null || !mounted) return;
+    final texte = r.remplacer || avant.isEmpty ? r.texte : '$avant\n\n${r.texte}';
+    if (champ != null) return _remplir({champ.cle: texte});
+    _notes.text = texte;
+    _planifier();
+  }
+
+  /// Dessine d'après ce que la fiche contient à cet instant.
+  Future<void> _dessiner(String cle) async {
+    // Ce qui ne se voit pas égarerait le dessinateur.
+    const invisibles = {'nom', 'role', 'etat', 'voix', 'but', 'souvenirs', 'histoire', 'usage'};
+    final description = [
+      for (final c in _modele!.champs)
+        if (!invisibles.contains(c.cle) && (c.sorte == SorteChamp.texte || c.estTexteLong || c.estChoix) && '${_meta[c.cle] ?? ''}'.trim().isNotEmpty)
+          '${c.titre} : ${_meta[c.cle]}',
+    ].join('\n');
+    try {
+      final i = await Jeu.instance.dessinerFiche(type: _type!.id, sorte: _modele.titreSingulier, nom: _nom, description: description);
+      final d = await Directory.systemTemp.createTemp('questarium-fiche');
+      try {
+        final f = await File('${d.path}/${_nom.replaceAll(RegExp(r'[/\\:]'), '-')}.${i.extension}').writeAsBytes(i.octets);
+        final chemin = await importerMedia(racine: widget.projet.racine, source: f.path);
+        if (mounted) _changer(cle, chemin);
+      } finally {
+        await d.delete(recursive: true);
+      }
+    } catch (e) {
+      if (mounted) montrerErreur(context, '$e');
     }
   }
 
@@ -199,6 +273,22 @@ class _FormulaireFicheState extends State<FormulaireFiche> {
                   : const SizedBox(width: 120, height: 120),
             ),
           OutlinedButton(onPressed: () => _choisirImage(champ.cle), child: Text(src == null ? 'Choisir une image…' : 'Changer…')),
+          ListenableBuilder(
+            listenable: Jeu.instance,
+            builder: (context, _) {
+              final jeu = Jeu.instance;
+              return Wrap(spacing: 12, runSpacing: 8, children: [
+                if (jeu.imagesPretes)
+                  FilledButton.tonalIcon(
+                    onPressed: jeu.dessin == null ? () => _dessiner(champ.cle) : null,
+                    icon: jeu.dessin == null ? const Icon(Icons.brush_outlined, size: 18) : const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                    label: Text(jeu.dessin != null ? 'Dessin en cours…' : src == null ? 'Dessiner' : 'Redessiner'),
+                  ),
+                if (src != null && jeu.iaPrete)
+                  FilledButton.tonalIcon(onPressed: () => _decrire(src), icon: const Icon(Icons.image_search, size: 18), label: const Text("Décrire avec l'IA")),
+              ]);
+            },
+          ),
           if (src != null) TextButton(onPressed: () => _changer(champ.cle, null), child: const Text('Retirer')),
         ]),
       ]);
@@ -438,6 +528,12 @@ class _FormulaireFicheState extends State<FormulaireFiche> {
           children: [
             Row(children: [
               Expanded(child: Text((modele?.titreSingulier ?? 'Fiche').toUpperCase(), style: theme.textTheme.labelMedium)),
+              ListenableBuilder(
+                listenable: Jeu.instance,
+                builder: (context, _) => !Jeu.instance.iaPrete || modele == null
+                    ? const SizedBox.shrink()
+                    : FilledButton.tonalIcon(onPressed: _generer, icon: const Icon(Icons.auto_awesome, size: 18), label: const Text('Générer / compléter')),
+              ),
               if (widget.onSupprimer != null)
                 IconButton(tooltip: 'Supprimer la fiche', icon: const Icon(Icons.delete_outline), onPressed: _supprimer),
             ]),

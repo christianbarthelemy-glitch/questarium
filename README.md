@@ -4,7 +4,7 @@ Jeu de rôle pour une seule personne, qui dirige un groupe d'un à quatre person
 
 ## Où en est le projet
 
-Version 0.3 : l'IA joue aussi les personnages rencontrés et dessine l'aventure ; chaque partie est un roman que [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman) sait ouvrir. Pour Linux et iPad (iPadOS 17 ou plus récent).
+Version 0.4 : les fiches comptent dans le jeu (genre, caractéristiques, compétences), l'IA les complète et les illustre, et votre musique accompagne la partie. Chaque partie est un roman que [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman) sait ouvrir. Pour Linux et iPad (iPadOS 17 ou plus récent).
 
 - **Écrivez ce que vous voulez**, à tout moment, combat compris. Aucune action n'est refusée : les plus folles sont seulement plus difficiles. Les choix proposés restent là pour aller plus vite.
 - Un thème : médiéval fantastique. Sept tonalités et cinq difficultés (Tranquille, Facile, Normal, Difficile, Surhumain).
@@ -13,6 +13,8 @@ Version 0.3 : l'IA joue aussi les personnages rencontrés et dessine l'aventure 
 - **Des personnages qui décident** : ceux que vous rencontrez ont un caractère, un but, un secret et une mémoire. Ils peuvent vous aider, se fâcher, partir, vous accompagner ou vous attaquer.
 - Une carte du monde dessinée (montagnes, forêts, marais, rivières, routes) qui sort du brouillard à mesure que vous voyagez, et un plan pour chaque donjon.
 - Des **images** : portraits, lieux et scènes, par un service en ligne ou sur l'appareil.
+- Des **fiches** pour les personnages, lieux, quêtes et objets : créées par vous ou par l'IA, avec vos propres images si vous voulez. L'IA peut décrire une image. Ce que vous changez dans l'onglet « Jeu » d'un personnage du groupe change la partie.
+- Votre **musique**, qui suit la situation : voyage, ville, donjon, combat, repos, moment dramatique.
 - La **dictée** : touchez le micro et parlez.
 - Une mort définitive réglable par partie, une sauvegarde continue et des retours en arrière.
 
@@ -24,10 +26,11 @@ Le programme lance les dés, applique les règles et garde l'état du monde. L'I
 
 ## Régler l'IA
 
-Roue dentée, onglet **Assistance IA** (ou bouton **Configurer l'IA** sur l'écran d'accueil). La partie IA est reprise de [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman).
+Roue dentée, onglet **Assistance IA**. La partie IA est reprise de [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman).
 
 - **En ligne** : Claude est proposé d'office ; Mistral, OpenAI, Gemini, OpenRouter, Ollama et les services compatibles OpenAI aussi. Collez votre clé d'accès, puis **Tester**. Ce que vous écrivez et la scène en cours sont envoyés à ce service, qui se paie à l'usage. La clé reste sur l'appareil, hors du dossier des parties.
 - **Sur cet appareil** : un modèle à télécharger une fois (Gemma 4), sans Internet ensuite. Plus lent et moins fin qu'un service en ligne.
+- **Un modèle déjà sur l'appareil** : **Utiliser un modèle déjà sur cet appareil**. Il reste à sa place et n'est jamais supprimé. Sous Linux, ceux de Graphiarium, LM Studio, Jan ou Hugging Face sont proposés. Sur iPad, il doit être visible dans l'app **Fichiers** : le modèle rangé à l'intérieur d'une autre application ne peut pas être lu, iPadOS l'interdit.
 - **Raconter chaque scène** : coupé, l'IA sert seulement à comprendre ce que vous écrivez.
 
 ## Régler les images
@@ -38,6 +41,17 @@ Roue dentée, onglet **Images**. Touchez ensuite le pinceau, dans le jeu, pour d
 - **Sur cet iPad** : Stable Diffusion, environ 1 Go à télécharger une fois. Sans Internet, mais nettement moins fin, surtout pour les visages et les mains.
 - **Sur cet ordinateur** (Linux) : quatre modèles au choix selon la carte graphique, de DreamShaper 8 (2 Go) à Z-Image Turbo en haute précision (12 Go), ou un fichier que vous avez déjà. Sans carte graphique, comptez plusieurs minutes par image.
 - **Un autre ordinateur** : un serveur d'images de la maison, comme LocalAI ou celui de stable-diffusion.cpp.
+
+## Régler la musique
+
+Roue dentée, onglet **Musique**. Aucune musique n'est fournie.
+
+- **Un fichier** est joué en boucle ; **un dossier** est joué dans l'ordre alphabétique (ou au hasard), puis recommence.
+- **En ligne** : l'adresse d'un fichier, d'une radio, d'une liste m3u ou pls, d'une page qui liste des fichiers, ou un lien de partage public Nextcloud sans mot de passe. Les fichiers sont gardés sur l'appareil pour ne pas être retéléchargés.
+- **Par ambiance**, si vous voulez : le jeu change de musique selon la situation, et reprend la précédente après un combat.
+- Pendant le jeu, la **note** en haut de l'écran met en pause, passe au morceau suivant, règle le volume ou impose une ambiance. Le son baisse pendant la dictée.
+
+L'iPad lit mp3, m4a, aac, wav, flac et aiff, mais ni ogg ni les morceaux protégés d'Apple Music.
 
 ## Ouvrir une partie dans Graphiarium
 
@@ -52,7 +66,7 @@ Comme pour Graphiarium, le fichier doit être signé avec votre compte Apple par
 1. Dans la page [Releases](https://github.com/christianbarthelemy-glitch/questarium/releases), version la plus récente, section **Assets**, téléchargez **`questarium-ipad-non-signe.ipa`**.
 2. Déverrouillez l'iPad et branchez-le en USB.
 3. Lancez **iloader**, connectez-vous avec le même compte Apple que pour Graphiarium, sélectionnez l'iPad, cliquez sur **Importer IPA** et choisissez le fichier.
-4. Ouvrez **Questarium** sur l'iPad, touchez **Configurer l'IA**, collez votre clé et touchez **Tester**.
+4. Ouvrez **Questarium** sur l'iPad, touchez la roue dentée, onglet **Assistance IA**, collez votre clé et touchez **Tester**.
 
 Avec un compte Apple gratuit, la signature dure 7 jours : refaites les étapes 2 et 3 **sans supprimer l'application**, sinon ses parties sont effacées. Les parties sont aussi visibles dans l'app **Fichiers**, dossier Questarium : copiez-les pour les garder.
 
@@ -77,7 +91,7 @@ sudo apt install ./questarium_*_amd64.deb
 
 ## Construire
 
-Il faut Flutter 3.50.3, Rust, et sous Ubuntu : `clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev`.
+Il faut Flutter 3.50.3, Rust, et sous Ubuntu : `clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev`.
 
 ```sh
 cargo test --release --manifest-path noyau/Cargo.toml   # les règles et l'équilibrage

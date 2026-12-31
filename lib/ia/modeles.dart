@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../fichiers_en_place.dart';
 import '../reglages.dart';
 import '../src/rust/api/ia.dart';
 
@@ -15,6 +16,9 @@ class FichierModele {
     required this.depot,
     required this.fichier,
     required this.taille,
+    this.projection,
+    this.tailleProjection = 0,
+    this.signet = '',
     this.nom,
     this.description = '',
     this.parametres = 0,
@@ -28,6 +32,13 @@ class FichierModele {
   final String fichier;
   final int taille;
 
+  /// Fichier « mmproj » qui permet de lire les images (facultatif).
+  final String? projection;
+  final int tailleProjection;
+
+  /// iPad : droit de relire un modèle resté dans l'app Fichiers.
+  final String signet;
+
   final String? nom;
   final String description;
 
@@ -39,6 +50,7 @@ class FichierModele {
 
   String get titre => nom ?? fichier.split(RegExp(r'[/\\]')).last.replaceAll('.gguf', '');
   String get url => '$_hf/$depot/resolve/main/$fichier';
+  String? get urlProjection => projection == null || local ? null : '$_hf/$depot/resolve/main/$projection';
 
   /// Dossier local du dépôt.
   /// Modèle importé depuis un fichier de l'appareil (pas de téléchargement).
@@ -46,7 +58,10 @@ class FichierModele {
   static const local_ = 'local';
 
   String dossier(String racine) => '$racine/${depot.replaceAll('/', '__')}';
-  String chemin(String racine) => local ? fichier : '${dossier(racine)}/${fichier.split('/').last}';
+  String chemin(String racine) => local ? FichiersEnPlace.cheminDe(fichier, signet) : '${dossier(racine)}/${fichier.split('/').last}';
+  String? cheminProjection(String racine) =>
+      projection == null ? null : local ? projection : '${dossier(racine)}/${projection!.split('/').last}';
+
   /// Identifiant unique (dépôt + fichier).
   String get cle => '$depot/$fichier';
 
@@ -63,6 +78,9 @@ class FichierModele {
         'depot': depot,
         'fichier': fichier,
         'taille': taille,
+        'projection': ?projection,
+        'tailleProjection': tailleProjection,
+        if (signet.isNotEmpty) 'signet': signet,
         'nom': ?nom,
         'parametres': parametres,
         'architecture': architecture,
@@ -74,6 +92,9 @@ class FichierModele {
         depot: j['depot'] as String,
         fichier: j['fichier'] as String,
         taille: (j['taille'] as num?)?.toInt() ?? 0,
+        projection: j['projection'] as String?,
+        tailleProjection: (j['tailleProjection'] as num?)?.toInt() ?? 0,
+        signet: (j['signet'] as String?) ?? '',
         nom: j['nom'] as String?,
         parametres: (j['parametres'] as num?)?.toInt() ?? 0,
         architecture: (j['architecture'] as String?) ?? '',
@@ -115,6 +136,9 @@ Future<FichierModele> completerDepuisFichier(FichierModele m, String racine) asy
     depot: m.depot,
     fichier: m.fichier,
     taille: taille,
+    projection: m.projection,
+    tailleProjection: m.tailleProjection,
+    signet: m.signet,
     nom: m.nom,
     parametres: m.parametres,
     architecture: architecture,
@@ -145,12 +169,45 @@ Future<String?> verifierFichier(String chemin) async {
   return null;
 }
 
+/// Le fichier d'images qui va avec un modèle installé, ou null si l'on n'en connaît pas.
+FichierModele? avecProjection(FichierModele m) {
+  if (m.projection != null) return m;
+  final c = modelesConseilles.where((c) => c.cle == m.cle).firstOrNull;
+  if (c != null) return c;
+  // Modèle resté à sa place : LM Studio et Hugging Face rangent les deux fichiers ensemble.
+  if (!m.local || m.signet.isNotEmpty) return null;
+  try {
+    for (final f in File(m.fichier).parent.listSync()) {
+      final nom = f.path.split('/').last.toLowerCase();
+      if (nom.contains('mmproj') && nom.endsWith('.gguf')) {
+        return FichierModele.depuisJson({...m.versJson(), 'projection': f.path, 'tailleProjection': File(f.path).lengthSync()});
+      }
+    }
+  } on FileSystemException {
+    return null;
+  }
+  return null;
+}
+
+/// Vrai si cette version sait lire ce fichier d'images.
+Future<bool> projectionUtilisable(String chemin) async {
+  if (!await File(chemin).exists()) return false;
+  try {
+    final p = await infosGguf(chemin: chemin);
+    return p.projection.isEmpty || (await projectionsPrisesEnCharge()).contains(p.projection);
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Modèles conseillés : Gemma 4 de Google (licence Apache 2.0), bon en français.
 const modelesConseilles = <FichierModele>[
   FichierModele(
     depot: 'ggml-org/gemma-4-E2B-it-GGUF',
     fichier: 'gemma-4-E2B-it-Q4_0.gguf',
     taille: 2841481184,
+    projection: 'mmproj-gemma-4-E2B-it-Q8_0.gguf',
+    tailleProjection: 557368096,
     nom: 'Gemma 4 — Léger (E2B)',
     description: 'Le plus rapide, pour les appareils modestes (8 Go de mémoire). Récits simples.',
     architecture: 'gemma4',
@@ -161,6 +218,8 @@ const modelesConseilles = <FichierModele>[
     depot: 'ggml-org/gemma-4-E4B-it-GGUF',
     fichier: 'gemma-4-E4B-it-Q4_0.gguf',
     taille: 4590807392,
+    projection: 'mmproj-gemma-4-E4B-it-Q8_0.gguf',
+    tailleProjection: 559874848,
     nom: 'Gemma 4 — Standard (E4B)',
     description: 'Le meilleur compromis : bon français, récits plus riches. À partir de 12 Go de mémoire.',
     architecture: 'gemma4',
@@ -171,6 +230,8 @@ const modelesConseilles = <FichierModele>[
     depot: 'ggml-org/gemma-4-12B-it-GGUF',
     fichier: 'gemma-4-12B-it-Q4_0.gguf',
     taille: 7219673216,
+    projection: 'mmproj-gemma-4-12B-it-Q8_0.gguf',
+    tailleProjection: 158987648,
     nom: 'Gemma 4 — Grand (12B)',
     description: 'Le plus fin, mais lent sans carte graphique. À partir de 16 Go de mémoire.',
     architecture: 'gemma4',
@@ -278,6 +339,10 @@ Future<List<FichierModele>> fichiersDuDepot(String depot) async {
       if (f['type'] == 'file' && (f['path'] as String).toLowerCase().endsWith('.gguf'))
         (f['path'] as String, ((f['lfs'] as Map?)?['size'] ?? f['size'] as num).toInt()),
   ];
+  int rang(String n) => n.contains('q8') ? 0 : n.contains('f16') ? 1 : 2;
+  final projection = (fichiers.where((f) => f.$1.toLowerCase().contains('mmproj')).toList()
+        ..sort((a, b) => rang(a.$1.toLowerCase()) - rang(b.$1.toLowerCase())))
+      .firstOrNull;
   // Fichiers en plusieurs morceaux (-00001-of-00003) : non pris en charge ici.
   bool morcele(String n) => RegExp(r'-\d{5}-of-\d{5}\.gguf$').hasMatch(n);
   return [
@@ -287,6 +352,8 @@ Future<List<FichierModele>> fichiersDuDepot(String depot) async {
           depot: depot,
           fichier: f.$1,
           taille: f.$2,
+          projection: projection?.$1,
+          tailleProjection: projection?.$2 ?? 0,
           parametres: (gguf['total'] as num?)?.toInt() ?? 0,
           architecture: (gguf['architecture'] as String?) ?? '',
           contexteMax: (gguf['context_length'] as num?)?.toInt() ?? 0,

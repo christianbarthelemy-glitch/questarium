@@ -20,13 +20,19 @@ Future<List<String>> architecturesPrisesEnCharge() =>
 Future<InfosGguf> infosGguf({required String chemin}) =>
     RustLib.instance.api.crateApiIaInfosGguf(chemin: chemin);
 
-/// Charge un modèle GGUF.
+/// Types de projection d'images (fichiers « mmproj ») que cette version sait lire.
+Future<List<String>> projectionsPrisesEnCharge() =>
+    RustLib.instance.api.crateApiIaProjectionsPrisesEnCharge();
+
+/// Charge un modèle GGUF (et sa projection d'images « mmproj » s'il y en a une).
 /// `contexte` : mémoire de lecture, en jetons (4096, 8192…).
 Future<InfosModele> chargerModeleIa({
   required String modele,
+  String? projection,
   required int contexte,
 }) => RustLib.instance.api.crateApiIaChargerModeleIa(
   modele: modele,
+  projection: projection,
   contexte: contexte,
 );
 
@@ -37,10 +43,12 @@ Future<void> dechargerModeleIa() =>
 /// Lance une génération ; la réponse arrive par morceaux dans `sortie`.
 Stream<FragmentIa> genererIa({
   required List<MessageIa> messages,
+  String? image,
   required int maxJetons,
   required double temperature,
 }) => RustLib.instance.api.crateApiIaGenererIa(
   messages: messages,
+  image: image,
   maxJetons: maxJetons,
   temperature: temperature,
 );
@@ -132,14 +140,22 @@ class InfosGguf {
   /// Nombre de morceaux (`split.count`) : 1 pour un fichier entier.
   final int morceaux;
 
+  /// Type de projection d'images (`clip.projector_type`), vide sinon.
+  final String projection;
+
   const InfosGguf({
     required this.architecture,
     required this.nom,
     required this.morceaux,
+    required this.projection,
   });
 
   @override
-  int get hashCode => architecture.hashCode ^ nom.hashCode ^ morceaux.hashCode;
+  int get hashCode =>
+      architecture.hashCode ^
+      nom.hashCode ^
+      morceaux.hashCode ^
+      projection.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -148,7 +164,8 @@ class InfosGguf {
           runtimeType == other.runtimeType &&
           architecture == other.architecture &&
           nom == other.nom &&
-          morceaux == other.morceaux;
+          morceaux == other.morceaux &&
+          projection == other.projection;
 }
 
 /// Mémoire et processeur de l'appareil, pour juger si un modèle peut tourner.
@@ -191,11 +208,15 @@ class InfosModele {
   /// Contexte utilisé (en jetons).
   final int contexte;
 
+  /// Le modèle sait lire des images (fichier de projection chargé).
+  final bool vision;
+
   const InfosModele({
     required this.nom,
     required this.architecture,
     required this.contexteEntrainement,
     required this.contexte,
+    required this.vision,
   });
 
   @override
@@ -203,7 +224,8 @@ class InfosModele {
       nom.hashCode ^
       architecture.hashCode ^
       contexteEntrainement.hashCode ^
-      contexte.hashCode;
+      contexte.hashCode ^
+      vision.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -213,7 +235,8 @@ class InfosModele {
           nom == other.nom &&
           architecture == other.architecture &&
           contexteEntrainement == other.contexteEntrainement &&
-          contexte == other.contexte;
+          contexte == other.contexte &&
+          vision == other.vision;
 }
 
 /// Un message de la conversation : rôle « system », « user » ou « assistant ».

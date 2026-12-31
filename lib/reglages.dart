@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'musique_sources.dart' show SourceMusique;
+
 /// Dossier privé de l'application. QUESTARIUM_DOSSIER permet d'en choisir un autre (essais).
 Future<String> dossierApplication() async {
   final e = Platform.environment['QUESTARIUM_DOSSIER'];
@@ -36,6 +38,22 @@ const stylesImages = <String, (String, String)>{
   'realiste': ('Réaliste', 'cinematic realistic photograph, natural light, shallow depth of field'),
 };
 
+/// Une musique principale, et en option une par ambiance.
+class ReglagesMusique {
+  const ReglagesMusique({this.principale = const SourceMusique(), this.ambiances = const {}});
+  final SourceMusique principale;
+  final Map<String, SourceMusique> ambiances;
+
+  Iterable<SourceMusique> get toutes => [principale, ...ambiances.values];
+  Map<String, dynamic> versJson() => {'principale': principale.versJson(), 'ambiances': {for (final e in ambiances.entries) e.key: e.value.versJson()}};
+  factory ReglagesMusique.depuisJson(Object? j) => j is! Map
+      ? const ReglagesMusique()
+      : ReglagesMusique(
+          principale: SourceMusique.depuisJson(j['principale']),
+          ambiances: {for (final e in ((j['ambiances'] as Map?) ?? const {}).entries) '${e.key}': SourceMusique.depuisJson(e.value)},
+        );
+}
+
 class Reglages extends ChangeNotifier {
   Reglages._();
   static final Reglages instance = Reglages._();
@@ -55,6 +73,9 @@ class Reglages extends ChangeNotifier {
   /// Modèle local utilisé, modèles téléchargés, mémoire de lecture (jetons).
   Map<String, dynamic>? iaModele;
   List<Map<String, dynamic>> iaInstalles = [];
+
+  /// Téléchargements commencés et pas finis.
+  List<Map<String, dynamic>> iaInterrompus = [];
   int iaContexte = 6144;
 
   // ----- Images
@@ -70,6 +91,19 @@ class Reglages extends ChangeNotifier {
 
   /// Dessiner sans qu'on le demande les portraits et les lieux nouveaux.
   bool imageAuto = false;
+
+  // ----- Musique
+
+  bool musiqueActive = true;
+  double musiqueVolume = 0.5;
+  bool musiqueHasard = false;
+
+  /// Fondu entre deux morceaux, en secondes.
+  int musiqueFondu = 3;
+  ReglagesMusique musique = const ReglagesMusique();
+
+  /// Musiques propres à une partie (nom de son dossier), sur cet appareil.
+  Map<String, ReglagesMusique> musiqueParties = {};
 
   // ----- Apparence
 
@@ -106,6 +140,13 @@ class Reglages extends ChangeNotifier {
   /// Synchroniser aussi en revenant à l'accueil.
   bool synchroAuto = true;
 
+  /// Droits de relire les fichiers laissés à leur place (iPad).
+  Iterable<String> get signets => [
+        for (final m in [?iaModele, ...iaInstalles]) (m['signet'] as String?) ?? '',
+        imageModeles['perso_signet'] ?? '',
+        for (final m in [musique, ...musiqueParties.values].expand((m) => m.toutes)) m.lieu?.signet ?? '',
+      ];
+
   bool get iaEnLigne => iaSource == 'en_ligne';
   bool get iaCoupee => iaSource == 'aucune';
 
@@ -125,12 +166,19 @@ class Reglages extends ChangeNotifier {
       iaContexteEnLigne = (j['iaContexteEnLigne'] as int?) ?? iaContexteEnLigne;
       iaModele = (j['iaModele'] as Map?)?.cast<String, dynamic>();
       iaInstalles = [for (final m in (j['iaInstalles'] as List? ?? const [])) (m as Map).cast<String, dynamic>()];
+      iaInterrompus = [for (final m in (j['iaInterrompus'] as List? ?? const [])) (m as Map).cast<String, dynamic>()];
       iaContexte = (j['iaContexte'] as int?) ?? iaContexte;
       imageSource = (j['imageSource'] as String?) ?? imageSource;
       imageFournisseur = (j['imageFournisseur'] as String?) ?? imageFournisseur;
       imageServeur = (j['imageServeur'] as String?) ?? imageServeur;
       imageStyle = (j['imageStyle'] as String?) ?? imageStyle;
       imageAuto = (j['imageAuto'] as bool?) ?? imageAuto;
+      musiqueActive = (j['musiqueActive'] as bool?) ?? musiqueActive;
+      musiqueVolume = (j['musiqueVolume'] as num?)?.toDouble() ?? musiqueVolume;
+      musiqueHasard = (j['musiqueHasard'] as bool?) ?? musiqueHasard;
+      musiqueFondu = (j['musiqueFondu'] as int?) ?? musiqueFondu;
+      musique = ReglagesMusique.depuisJson(j['musique']);
+      musiqueParties = {for (final e in ((j['musiqueParties'] as Map?) ?? const {}).entries) '${e.key}': ReglagesMusique.depuisJson(e.value)};
       policeTexte = (j['policeTexte'] as String?) ?? policeTexte;
       tailleTexte = (j['tailleTexte'] as num?)?.toDouble() ?? tailleTexte;
       interligne = (j['interligne'] as num?)?.toDouble() ?? interligne;
@@ -172,6 +220,7 @@ class Reglages extends ChangeNotifier {
             'iaContexteEnLigne': iaContexteEnLigne,
             'iaModele': iaModele,
             'iaInstalles': iaInstalles,
+            'iaInterrompus': iaInterrompus,
             'iaContexte': iaContexte,
             'imageModeles': imageModeles,
             'theme': theme.name,
@@ -181,6 +230,12 @@ class Reglages extends ChangeNotifier {
             'imageServeur': imageServeur,
             'imageStyle': imageStyle,
             'imageAuto': imageAuto,
+            'musiqueActive': musiqueActive,
+            'musiqueVolume': musiqueVolume,
+            'musiqueHasard': musiqueHasard,
+            'musiqueFondu': musiqueFondu,
+            'musique': musique.versJson(),
+            'musiqueParties': {for (final e in musiqueParties.entries) e.key: e.value.versJson()},
             'policeTexte': policeTexte,
             'tailleTexte': tailleTexte,
             'interligne': interligne,

@@ -10,9 +10,10 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../fichiers_en_place.dart';
 import '../reglages.dart';
-import '../src/rust/api/ia.dart';
 import 'assistant.dart';
+import 'telechargement_ia.dart';
 
 /// Un fichier à prendre dans un dépôt Hugging Face : le premier dont le nom convient.
 class FichierDessin {
@@ -108,10 +109,15 @@ class DessinLocal extends ChangeNotifier {
   Future<Directory> _dossier(String id) async => Directory('${await dossierApplication()}/modeles-images/$id');
   Future<File> _complet(String id) async => File('${(await _dossier(id)).path}/complet');
 
-  Future<bool> installe(String id) async => id == 'perso' ? fichierPerso.isNotEmpty && await File(fichierPerso).exists() : (await _complet(id)).exists();
+  Future<bool> installe(String id) async => id == 'perso' ? fichierPerso.isNotEmpty && await FileSystemEntity.type(fichierPerso) != FileSystemEntityType.notFound : (await _complet(id)).exists();
 
-  /// Un modèle complet que le joueur a déjà (Stable Diffusion, SDXL…), sur ordinateur.
-  String get fichierPerso => Reglages.instance.imageModeles['perso'] ?? '';
+  /// Un modèle que le joueur a déjà, laissé à sa place : un fichier (Stable Diffusion, SDXL…)
+  /// sur ordinateur, un dossier Core ML sur iPad.
+  String get fichierPerso {
+    final m = Reglages.instance.imageModeles;
+    return FichiersEnPlace.cheminDe(m['perso'] ?? '', m['perso_signet'] ?? '');
+  }
+
   int get persoPas => int.tryParse(Reglages.instance.imageModeles['perso_pas'] ?? '') ?? 25;
   double get persoFidelite => double.tryParse(Reglages.instance.imageModeles['perso_fidelite'] ?? '') ?? 7;
   int get persoCote => int.tryParse(Reglages.instance.imageModeles['perso_cote'] ?? '') ?? 1024;
@@ -119,7 +125,7 @@ class DessinLocal extends ChangeNotifier {
   /// Le modèle choisi s'il est là, sinon le premier installé.
   Future<String?> choisi() async {
     final voulu = Reglages.instance.imageModeles['local'];
-    for (final id in [?voulu, for (final m in modelesDessin) m.id, if (!Platform.isIOS) 'perso']) {
+    for (final id in [?voulu, for (final m in modelesDessin) m.id, 'perso']) {
       if (await installe(id)) return id;
     }
     return null;
@@ -128,7 +134,7 @@ class DessinLocal extends ChangeNotifier {
   Future<bool> pret() async => possible && await choisi() != null;
 
   Future<void> telecharger(ModeleDessin m) async {
-    if (enCours != null) return;
+    if (enCours != null || TelechargementsIa.instance.actif) return;
     enCours = m.id;
     recus = total = 0;
     erreur = null;
@@ -144,14 +150,10 @@ class DessinLocal extends ChangeNotifier {
         if (!await cible.exists() || await cible.length() != f.taille) {
           await cible.parent.create(recursive: true);
           final avant = recus;
-          await for (final a in telechargerModeleIa(url: '$depots/${f.depot}/resolve/main/${Uri.encodeFull(f.chemin)}', destination: cible.path)) {
-            if (a.fini) {
-              if (a.erreur != null) throw IaException(a.erreur!);
-              break;
-            }
-            recus = avant + a.recus.toInt();
+          await telechargerFichier('$depots/${f.depot}/resolve/main/${Uri.encodeFull(f.chemin)}', cible.path, taille: f.taille, avance: (r, _) {
+            recus = avant + r;
             notifyListeners();
-          }
+          });
           recus = avant;
         }
         recus += f.taille;
@@ -215,8 +217,11 @@ class DessinLocal extends ChangeNotifier {
 
   void annuler() {
     _annuler = true;
-    annulerTelechargementIa();
+    interrompreTelechargement();
   }
+
+  /// Des fichiers sont déjà là : le téléchargement reprendra où il en était.
+  Future<bool> commence(String id) async => !await installe(id) && await (await _dossier(id)).exists();
 
   Future<void> supprimer(ModeleDessin m) async {
     await liberer();
@@ -234,7 +239,7 @@ class DessinLocal extends ChangeNotifier {
   Future<Uint8List> _surIpad(String id, String description) async {
     try {
       final o = await _canal.invokeMethod<Uint8List>('dessiner', {
-        'modele': (await _dossier(id)).path,
+        'modele': id == 'perso' ? fichierPerso : (await _dossier(id)).path,
         'description': description,
         'eviter': _aEviter,
         'pas': 22,

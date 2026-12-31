@@ -6,8 +6,10 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 
 import 'ecrans/accueil.dart';
+import 'fichiers_en_place.dart';
 import 'jeu.dart';
 import 'modifications.dart';
+import 'musique.dart';
 import 'polices.dart';
 import 'reglages.dart';
 import 'src/rust/frb_generated.dart';
@@ -17,6 +19,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   await Reglages.instance.charger();
+  await FichiersEnPlace.retrouver(Reglages.instance.signets);
   await Synchro.instance.charger();
   unawaited(PolicesInstallees.instance.charger());
   Reglages.instance.addListener(Jeu.instance.verifierIa);
@@ -36,7 +39,7 @@ class _QuestariumState extends State<Questarium> {
   @override
   void initState() {
     super.initState();
-    _cycle = AppLifecycleListener(onHide: _cachee, onExitRequested: () async {
+    _cycle = AppLifecycleListener(onHide: _cachee, onShow: () => Musique.instance.cacher(false), onExitRequested: () async {
       await _envoyer();
       return AppExitResponse.exit;
     });
@@ -51,6 +54,7 @@ class _QuestariumState extends State<Questarium> {
   /// Les tablettes ferment une application cachée quand elles veulent : on envoie tout de suite.
   Future<void> _cachee() async {
     if (!Platform.isAndroid && !Platform.isIOS) return;
+    Musique.instance.cacher(true);
     // iOS fige l'application quelques secondes après : on demande un délai (environ 30 s).
     const canal = MethodChannel('graphiarium/systeme');
     if (Platform.isIOS) await canal.invokeMethod<void>('debutTache').catchError((_) {});

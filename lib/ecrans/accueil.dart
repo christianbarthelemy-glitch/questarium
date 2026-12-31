@@ -315,7 +315,7 @@ class _EcranAccueilState extends State<EcranAccueil> {
               "fait parler les personnages. Les choix proposés sous le texte marchent aussi sans IA.\n\n"
               "Dans une partie, le globe ouvre l'univers : les fiches des personnages, des lieux et des quêtes, que vous pouvez corriger. "
               "Le pinceau demande une image. L'horloge revient à une sauvegarde.\n\n"
-              "La roue dentée contient les réglages : apparence, dictée, univers, assistance IA, images, sauvegarde, modèles de fiches "
+              "La roue dentée contient les réglages : apparence, dictée, univers, assistance IA, images, musique, sauvegarde, modèles de fiches "
               "et types de relations.\n\n"
               "Chaque partie est aussi un roman de Graphiarium. L'onglet « Sauvegarde » explique comment l'y retrouver.",
             ),
@@ -432,16 +432,6 @@ class _EcranAccueilState extends State<EcranAccueil> {
                         icon: const Icon(Icons.folder_open),
                         label: const Text('Ouvrir un dossier…'),
                       ),
-                    ListenableBuilder(
-                      listenable: Jeu.instance,
-                      builder: (context, _) => Jeu.instance.iaPrete
-                          ? const SizedBox.shrink()
-                          : OutlinedButton.icon(
-                              onPressed: () => EcranReglages.ouvrir(context, onglet: OngletReglages.assistant).then((_) => Jeu.instance.verifierIa()),
-                              icon: const Icon(Icons.auto_awesome_outlined),
-                              label: const Text("Configurer l'IA"),
-                            ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 32),

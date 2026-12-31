@@ -17,6 +17,7 @@
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		D3551A000000000000000001 /* Dessinateur.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3551A000000000000000002 /* Dessinateur.swift */; };
+		D3551A000000000000000011 /* FichiersEnPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3551A000000000000000012 /* FichiersEnPlace.swift */; };
 		D3551A000000000000000003 /* StableDiffusion in Frameworks */ = {isa = PBXBuildFile; productRef = D3551A000000000000000004 /* StableDiffusion */; };
 /* End PBXBuildFile section */
 
@@ -62,6 +63,7 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D3551A000000000000000002 /* Dessinateur.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dessinateur.swift; sourceTree = "<group>"; };
+		D3551A000000000000000012 /* FichiersEnPlace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FichiersEnPlace.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -128,6 +130,7 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				D3551A000000000000000002 /* Dessinateur.swift */,
+				D3551A000000000000000012 /* FichiersEnPlace.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -292,6 +295,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				D3551A000000000000000001 /* Dessinateur.swift in Sources */,
+				D3551A000000000000000011 /* FichiersEnPlace.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -78,6 +78,9 @@ jobs:
           captures=$!
           trap 'kill $captures' EXIT
           flutter test integration_test/ia_test.dart -d "$SIMULATEUR"
+      - name: Musique et reprise d'un téléchargement
+        if: always()
+        run: flutter test integration_test/musique_test.dart -d "$SIMULATEUR"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
