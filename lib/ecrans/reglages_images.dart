@@ -12,6 +12,7 @@ import '../ia/images.dart';
 import '../ia/telechargement_ia.dart' show enOctets;
 import '../jeu.dart';
 import '../reglages.dart';
+import 'musique.dart' show PropreAventure;
 import 'liste_centree.dart';
 
 class ReglagesImages extends StatefulWidget {
@@ -188,13 +189,29 @@ class _ReglagesImagesState extends State<ReglagesImages> {
       if (source == 'local') ..._surLAppareil(t),
       if (source != 'aucune') ...[
         const SizedBox(height: 20),
+        const PropreAventure('images'),
+        const SizedBox(height: 8),
         DropdownButtonFormField<String>(
+          key: ValueKey('style-${r.propre('images')}'),
           isExpanded: true,
-          initialValue: stylesImages.containsKey(r.imageStyle) ? r.imageStyle : stylesImages.keys.first,
+          initialValue: stylesImages.containsKey(r.imageStyle) || r.imageStyle == styleAutre ? r.imageStyle : stylesImages.keys.first,
           decoration: const InputDecoration(labelText: 'Style des images', border: OutlineInputBorder()),
-          items: [for (final e in stylesImages.entries) DropdownMenuItem(value: e.key, child: Text(e.value.$1))],
+          items: [
+            for (final e in stylesImages.entries) DropdownMenuItem(value: e.key, child: Text(e.value.$1)),
+            const DropdownMenuItem(value: styleAutre, child: Text('Autre, à décrire…')),
+          ],
           onChanged: (v) => _regler((r) => r.imageStyle = v!),
         ),
+        if (r.imageStyle == styleAutre)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: TextFormField(
+              key: ValueKey('perso-${r.propre('images')}'),
+              initialValue: r.imageStylePerso,
+              onChanged: (v) => _regler((r) => r.imageStylePerso = v),
+              decoration: const InputDecoration(labelText: 'Votre style, de préférence en anglais', hintText: 'retro science fiction book cover, airbrush', border: OutlineInputBorder()),
+            ),
+          ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Dessiner sans que je le demande'),

@@ -231,15 +231,17 @@ void main() {
     // Une musique propre à cette partie, depuis les réglages.
     await t.tap(find.text('Réglages de la musique'));
     await t.pumpAndSettle();
-    await t.ensureVisible(find.text('Musiques propres à cette partie'));
+    await t.ensureVisible(find.byKey(const Key('propre-musique')).last);
     await t.pumpAndSettle();
-    await t.tap(find.text('Musiques propres à cette partie'));
+    await t.tap(find.byKey(const Key('propre-musique')).last);
     await t.pumpAndSettle();
-    expect(reg.musiqueParties.keys, [Musique.partieOuverte]);
-    await reg.modifier((r) => r.musiqueParties = {Musique.partieOuverte: ReglagesMusique(principale: SourceMusique(genre: 'fichier', lieu: EnPlace('${d.path}/disparu.mp3')))});
+    expect(reg.propre('musique'), isTrue);
+    final generale = reg.musique.principale.lieu?.nom;
+    await reg.modifier((r) => r.musiqueChoisie = ReglagesMusique(principale: SourceMusique(genre: 'fichier', lieu: EnPlace('${d.path}/disparu.mp3'))));
+    expect(reg.musique.principale.lieu?.nom, generale); // les réglages généraux ne changent pas
     await jusqua(t, () => m.erreur != null);
     expect(m.erreur, contains('introuvable')); // et le jeu continue
-    await reg.modifier((r) => r.musiqueParties = {});
+    await reg.modifier((r) => r.rendrePropre('musique', false));
     await jusqua(t, () => m.morceau?.nom == '2 - Forêt', 'réglages généraux');
     await t.tap(find.byType(BackButton).last);
     await t.pumpAndSettle();

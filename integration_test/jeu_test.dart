@@ -1,16 +1,35 @@
 // Le vrai programme, avec le vrai noyau : créer une partie, jouer, quitter, reprendre.
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+import 'dart:ui' show ImageByteFormat;
 
+import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:questarium/jeu.dart';
+import 'package:questarium/ecrans/creation.dart';
+import 'package:questarium/ecrans/partie.dart';
 import 'package:questarium/main.dart' as app;
 import 'package:questarium/reglages.dart';
+import 'package:questarium/widgets/choix.dart';
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final liaison = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  Future<void> capturer(WidgetTester t, String nom) async {
+    final dossier = Platform.environment['QUESTARIUM_CAPTURES'];
+    if (dossier == null) return;
+    await liaison.setSurfaceSize(const Size(744, 1133));
+    await t.pump(const Duration(milliseconds: 600));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(t.takeException(), isNull, reason: nom);
+    final image = await (liaison.renderViews.first.debugLayer! as OffsetLayer).toImage(Offset.zero & liaison.renderViews.first.flutterView.physicalSize);
+    await File('$dossier/$nom.png').writeAsBytes((await image.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List());
+    await liaison.setSurfaceSize(null);
+    await t.pump(const Duration(milliseconds: 300));
+  }
 
   /// Le noyau travaille à part : sur une machine lente, l'écran est calme avant que ce soit fini.
   Future<void> jusqua(WidgetTester t, bool Function() vrai) async {
@@ -29,6 +48,14 @@ void main() {
     await t.tap(find.text('Nouvelle partie'));
     await t.pumpAndSettle();
     await t.tap(find.text('Facile'));
+    // La race du premier personnage, avec ce qu'elle change.
+    await t.ensureVisible(find.byKey(const Key('race')).first);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('race')).first);
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining(RegExp(r'^Nain')).last);
+    await t.pumpAndSettle();
+    await capturer(t, 'creation-race');
     await t.tap(find.byKey(const Key('commencer')));
     final jeu = Jeu.instance;
     await jusqua(t, () => jeu.vue != null && !jeu.occupe && find.textContaining('Accepter :').evaluate().isNotEmpty);
@@ -37,6 +64,27 @@ void main() {
     await t.tap(find.textContaining('Accepter :'));
     await jusqua(t, () => !jeu.occupe && listeDe(jeu.vue!['quetes']).first['etat'] == 'acceptee');
     expect(listeDe(jeu.vue!['quetes']).first['etat'], 'acceptee');
+
+    expect(listeDe(jeu.vue!['groupe']).first['race'], startsWith('nain'));
+
+    // Réglages propres à l'aventure : rangés dans son dossier, sans toucher aux réglages généraux.
+    final r = Reglages.instance;
+    await t.tap(find.byIcon(Icons.settings_outlined).first);
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('monde')), 'La magie est interdite.');
+    await t.ensureVisible(find.byKey(const Key('propre-images')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('propre-images')));
+    await t.pumpAndSettle();
+    await capturer(t, 'reglages-aventure');
+    final general = r.imageStyle;
+    await r.modifier((r) => r.imageStyle = 'autre');
+    await r.modifier((r) => r.imageStylePerso = 'ink wash');
+    expect(r.styleDemande, 'ink wash');
+    await t.tap(find.byType(BackButton).last);
+    await jusqua(t, () => !jeu.occupe);
+    final fichier = File('${jeu.vue!['dossier']}/partie/aventure.json');
+    expect(fichier.readAsStringSync(), allOf(contains('ink wash'), contains('La magie est interdite.')));
 
     // Des choix au hasard : l'écran doit suivre partout, combats et donjons compris.
     final hasard = Random(7);
@@ -53,7 +101,17 @@ void main() {
       expect(await jeu.agir(c['action'] as Json), isNull);
       await t.pump();
       expect(t.takeException(), isNull);
-      if (jeu.vue!['combat'] != null) combats++;
+      if (jeu.vue!['combat'] != null && combats++ == 0) {
+        // Clavier ouvert : la ligne de combat reste ; clavier fermé : le panneau revient seul.
+        t.view.viewInsets = FakeViewPadding(bottom: 300 * t.view.devicePixelRatio);
+        await t.pump();
+        expect(find.byType(ChoixCombat), findsOneWidget);
+        expect(find.descendant(of: find.byType(ChoixCombat), matching: find.textContaining(RegExp('fuir', caseSensitive: false))), findsWidgets);
+        t.view.resetViewInsets();
+        await t.pump();
+        expect(find.byType(PanneauChoix), findsOneWidget);
+        await capturer(t, 'combat');
+      }
       if (jeu.vue!['donjon'] != null) donjons++;
     }
     expect(combats, greaterThan(0));
@@ -66,5 +124,20 @@ void main() {
     await t.tap(find.text(titre));
     await jusqua(t, () => jeu.vue != null && !jeu.occupe);
     expect(jeu.vue!['jour'], jour);
+    expect(r.styleDemande, 'ink wash'); // l'aventure retrouve son style
+
+    // Un remplaçant : l'écran s'ouvre et crée le personnage.
+    jeu.vue!['accueil'] = true;
+    jeu.vue!['a_remplacer'] = 'Essai';
+    unawaited(accueillirRemplacant(t.element(find.byType(EcranPartie))));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Qui prend la place de Essai'), findsOneWidget);
+    await capturer(t, 'remplacant');
+    await t.tap(find.byType(BackButton).last);
+    await t.pumpAndSettle();
+    await t.tap(find.byType(BackButton));
+    await jusqua(t, () => find.text('Mes parties').evaluate().isNotEmpty);
+    expect(r.aventure, isNull);
+    expect(r.imageStyle, general);
   });
 }

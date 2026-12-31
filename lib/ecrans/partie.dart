@@ -10,16 +10,19 @@ import '../widgets/groupe.dart';
 import '../widgets/recit.dart';
 import '../widgets/image_partie.dart';
 import '../widgets/micro.dart';
+import 'creation.dart' show accueillirRemplacant;
 import 'musique.dart';
 import 'reglages.dart';
 import 'univers_partie.dart';
 
 /// Les réglages, avec les modèles de fiches de la partie ouverte.
-Future<void> ouvrirReglages(BuildContext context, {OngletReglages onglet = OngletReglages.apparence}) async {
+Future<void> ouvrirReglages(BuildContext context, {OngletReglages onglet = OngletReglages.aventure}) async {
   final dossier = Jeu.instance.vue!['dossier'] as String;
   final projet = await ouvrirRoman(dossier);
   if (!context.mounted) return;
   await EcranReglages.ouvrir(context, projet: projet, onglet: onglet);
+  // Le texte sur le monde entre dans la partie.
+  await Jeu.instance.relireFiches();
   await Jeu.instance.verifierIa();
 }
 
@@ -155,7 +158,7 @@ class _Centre extends StatefulWidget {
   State<_Centre> createState() => _CentreState();
 }
 
-class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin {
+class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
   final _texte = TextEditingController();
   bool _choix = true;
 
@@ -164,7 +167,27 @@ class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin {
   bool get wantKeepAlive => true;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  /// Sans cela, les choix cachés pendant qu'on écrit ne revenaient pas quand le clavier se
+  /// refermait : en plein combat, plus rien ne permettait d'attaquer ou de fuir.
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
+  /// Un vrai clavier à l'écran. Avec un clavier Bluetooth, l'iPad n'affiche qu'une fine barre.
+  bool _clavier(BuildContext context) {
+    final v = View.of(context);
+    return v.viewInsets.bottom / v.devicePixelRatio > 140;
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _texte.dispose();
     super.dispose();
   }
@@ -183,7 +206,8 @@ class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin {
     final t = Theme.of(context), combat = vue['combat'] as Json?;
     final perdue = vue['perdue'] == true;
     // Quand le clavier de l'iPad est ouvert, la place va au récit et au texte.
-    final clavier = View.of(context).viewInsets.bottom > 0;
+    final clavier = _clavier(context);
+    final choix = listeDe(vue['choix']);
     return Column(children: [
       if (combat != null && !clavier) _Combat(combat),
       Expanded(
@@ -203,7 +227,10 @@ class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text('L\'aventure est terminée.', style: t.textTheme.titleMedium),
             const SizedBox(height: 12),
-            FilledButton(onPressed: jeu.occupe ? null : widget.revenir, child: const Text('Revenir à une sauvegarde')),
+            Wrap(spacing: 12, runSpacing: 8, alignment: WrapAlignment.center, children: [
+              FilledButton(onPressed: jeu.occupe ? null : widget.revenir, child: const Text('Revenir à une sauvegarde')),
+              FilledButton.tonal(onPressed: jeu.occupe ? null : () => accueillirRemplacant(context), child: const Text('Continuer avec un nouveau personnage')),
+            ]),
           ]),
         )
       else ...[
@@ -235,7 +262,20 @@ class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin {
             ),
           ]),
         ),
-        if (_choix && !clavier) Expanded(flex: 3, child: PanneauChoix(choix: listeDe(vue['choix']), agir: widget.agir, occupe: jeu.occupe)),
+        if (_choix && !clavier)
+          Expanded(
+            flex: 3,
+            child: PanneauChoix(
+              choix: choix,
+              agir: widget.agir,
+              occupe: jeu.occupe,
+              remplacer: vue['accueil'] == true ? (vue['a_remplacer'] as String?) : null,
+              accueillir: () => accueillirRemplacant(context),
+            ),
+          )
+        else if (combat != null)
+          // En combat, attaquer et fuir restent toujours à portée de main.
+          ChoixCombat(choix: choix, agir: widget.agir, occupe: jeu.occupe),
       ],
     ]);
   }
@@ -360,7 +400,7 @@ class _PanneauLieu extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             leading: Portrait(nom: h['nom'] as String, chemin: h['portrait'] as String),
             title: Text(h['nom'] as String),
-            subtitle: Text([h['metier'], h['temperament'], h['attitude'], if (h['suit'] == true) 'vous accompagne'].join(', ')),
+            subtitle: Text([h['metier'], if (h['race'] != '') h['race'], h['temperament'], h['attitude'], if (h['suit'] == true) 'vous accompagne'].join(', ')),
             trailing: BoutonDessiner(sujet: {'type': 'habitant', 'numero': h['numero']}, texte: 'Dessiner son portrait', discret: true),
             onTap: () => ouvrirFiche(context, 'habitant:${h['numero']}'),
           ),

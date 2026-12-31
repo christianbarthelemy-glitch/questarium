@@ -86,7 +86,7 @@ class ImagesIa {
   Future<ImageFaite> dessiner(String description, {String format = '1:1', List<File> references = const []}) async {
     if (doublure != null) return doublure!(description, format, references);
     final r = Reglages.instance;
-    final style = (stylesImages[r.imageStyle] ?? stylesImages.values.first).$2;
+    final style = r.styleDemande;
     if (r.imageSource == 'local') return ImageFaite.lire(await DessinLocal.instance.dessiner('$style. $description', paysage: format != '1:1'));
     final demande = '$description\n\nStyle: $style. No text, no letters, no frame, no watermark.';
     if (r.imageSource == 'serveur') return _serveur(demande, format);

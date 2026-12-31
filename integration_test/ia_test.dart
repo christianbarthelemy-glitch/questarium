@@ -199,7 +199,7 @@ void main() {
     expect(find.text("Configurer l'IA"), findsNothing);
     await t.tap(find.byTooltip('Réglages'));
     await t.pumpAndSettle();
-    DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(OngletReglages.assistant.index);
+    DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(OngletReglages.assistant.index - 1);
     await t.pumpAndSettle();
     expect(find.text('Anthropic (Claude)'), findsOneWidget);
     await Reglages.instance.modifier((r) => r.iaUrlEnLigne = {'anthropic': 'http://127.0.0.1:${claude.serveur.port}'});
@@ -214,14 +214,14 @@ void main() {
     expect(claude.demandes.last['model'], 'claude-sonnet-5-6');
     expect(claude.demandes.last.containsKey('temperature'), isFalse);
     await capturer(t, 'reglages');
-    for (final o in OngletReglages.values) {
-      DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(o.index);
+    for (final o in OngletReglages.values.skip(1)) {
+      DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(o.index - 1);
       await t.pumpAndSettle();
       expect(t.takeException(), isNull, reason: o.name);
       if (o != OngletReglages.assistant) await capturer(t, 'reglages-${o.name}');
     }
     // Images : choisir une autre source change l'écran tout de suite.
-    DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(OngletReglages.images.index);
+    DefaultTabController.of(t.element(find.byType(TabBarView))).animateTo(OngletReglages.images.index - 1);
     await t.pumpAndSettle();
     await t.tap(find.text(Platform.isIOS ? 'Sur cet iPad' : 'Un autre ordinateur'));
     await t.pumpAndSettle();
@@ -267,7 +267,7 @@ void main() {
     final heros = listeDe(jeu.vue!['groupe']).first['nom'] as String;
     expect(heros, 'Ysolde');
     expect(listeDe(jeu.vue!['groupe']).first['genre'], 'feminin');
-    expect(jsonEncode(claude.demandes.last), contains('Ysolde, femme, rôdeuse')); // le conteur sait accorder
+    expect(jsonEncode(claude.demandes.last), contains('Ysolde, femme, humaine, rôdeuse')); // le conteur sait accorder
     claude.repondre = (s, texte) {
       if (!s.contains('arbitre')) return 'Votre chanson monte dans le soir, et quelqu\'un rit derrière une fenêtre.';
       if (!texte.contains('Je chante sur la place')) return 'texte absent';
@@ -346,6 +346,8 @@ void main() {
     await t.pumpAndSettle();
     await capturer(t, 'univers');
     await jusqua(t, () => find.text(heros).evaluate().isNotEmpty);
+    await t.ensureVisible(find.text(heros).last);
+    await t.pumpAndSettle();
     await t.tap(find.text(heros).last);
     await t.pumpAndSettle();
     await jusqua(t, () => find.widgetWithText(TextField, heros).evaluate().isNotEmpty);

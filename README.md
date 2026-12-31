@@ -4,13 +4,16 @@ Jeu de rôle pour une seule personne, qui dirige un groupe d'un à quatre person
 
 ## Où en est le projet
 
-Version 0.4 : les fiches comptent dans le jeu (genre, caractéristiques, compétences), l'IA les complète et les illustre, et votre musique accompagne la partie. Chaque partie est un roman que [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman) sait ouvrir. Pour Linux et iPad (iPadOS 17 ou plus récent).
+Version 0.5 : des races avec leurs particularités, un groupe qui se renouvelle, des habitants qui restent chez eux et des réglages propres à chaque aventure. Chaque partie est un roman que [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman) sait ouvrir. Pour Linux et iPad (iPadOS 17 ou plus récent).
 
 - **Écrivez ce que vous voulez**, à tout moment, combat compris. Aucune action n'est refusée : les plus folles sont seulement plus difficiles. Les choix proposés restent là pour aller plus vite.
 - Un thème : médiéval fantastique. Sept tonalités et cinq difficultés (Tranquille, Facile, Normal, Difficile, Surhumain).
 - Six caractéristiques et des compétences à cinq niveaux. Chaque action risquée se joue au dé de pourcentage, avec quatre issues : réussite exceptionnelle, réussite, échec, échec critique.
 - Des contrées, des habitants, des quêtes, des donjons dont le plan se dévoile, des combats au tour par tour.
 - **Des personnages qui décident** : ceux que vous rencontrez ont un caractère, un but, un secret et une mémoire. Ils peuvent vous aider, se fâcher, partir, vous accompagner ou vous attaquer.
+- Des **races** (humain, elfe, nain, halfelin, gnome, demi-orc, sang-dragon, félide) avec leurs forces, leurs faiblesses et leurs dons. Chacune a sa fiche, que vous pouvez corriger, et vous pouvez en inventer d'autres.
+- **Un groupe qui change** : dans une ville ou un village, recrutez un habitant ou créez un personnage pour remplacer un mort. Si tout le groupe tombe, quelqu'un d'autre peut reprendre l'histoire.
+- **Ce que vous avez appris** : chaque discussion acceptée donne une information, notée dans le panneau du groupe.
 - Une carte du monde dessinée (montagnes, forêts, marais, rivières, routes) qui sort du brouillard à mesure que vous voyagez, et un plan pour chaque donjon.
 - Des **images** : portraits, lieux et scènes, par un service en ligne ou sur l'appareil.
 - Des **fiches** pour les personnages, lieux, quêtes et objets : créées par vous ou par l'IA, avec vos propres images si vous voulez. L'IA peut décrire une image. Ce que vous changez dans l'onglet « Jeu » d'un personnage du groupe change la partie.
@@ -52,6 +55,12 @@ Roue dentée, onglet **Musique**. Aucune musique n'est fournie.
 - Pendant le jeu, la **note** en haut de l'écran met en pause, passe au morceau suivant, règle le volume ou impose une ambiance. Le son baisse pendant la dictée.
 
 L'iPad lit mp3, m4a, aac, wav, flac et aiff, mais ni ogg ni les morceaux protégés d'Apple Music.
+
+## Régler une seule aventure
+
+Dans une partie, roue dentée, onglet **Cette aventure** : décrivez son monde (l'IA en tient compte), ouvrez ses fiches, et donnez-lui si vous voulez son propre style d'images, ses propres musiques, ses modèles de fiches et ses types de relations. Tout est rangé dans le dossier de la partie. Le reste suit les réglages généraux.
+
+Une musique choisie dans un dossier de l'appareil est à choisir de nouveau sur un autre appareil ; une adresse en ligne marche partout.
 
 ## Ouvrir une partie dans Graphiarium
 

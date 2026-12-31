@@ -73,6 +73,9 @@ pub(crate) fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usi
         format!("Moment : jour {}, {} h {:02}, {}.", p.jour(), p.minutes / 60 % 24, p.minutes % 60, p.meteo),
         format!("Lieu : {} ({}), contrée {}. {}", l.nom, l.sorte.to_lowercase(), p.monde.contrees[l.contree], l.description),
     ];
+    if !p.univers.is_empty() {
+        v.insert(1, format!("Ce monde, selon le joueur, à respecter : {}", couper(&p.univers, taille / 8)));
+    }
     if let Some(dd) = &p.donjon {
         let d = &p.monde.donjons[dd.donjon];
         let s = &d.salles[dd.salle];

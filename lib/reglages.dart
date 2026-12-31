@@ -38,6 +38,9 @@ const stylesImages = <String, (String, String)>{
   'realiste': ('Réaliste', 'cinematic realistic photograph, natural light, shallow depth of field'),
 };
 
+/// Le style que le joueur décrit lui-même.
+const styleAutre = 'autre';
+
 /// Une musique principale, et en option une par ambiance.
 class ReglagesMusique {
   const ReglagesMusique({this.principale = const SourceMusique(), this.ambiances = const {}});
@@ -54,9 +57,108 @@ class ReglagesMusique {
         );
 }
 
+/// Ce qu'on peut régler pour une seule aventure.
+const groupesAventure = <String, (String, String)>{
+  'images': ('Style des images', 'Aquarelle pour une aventure, bande dessinée pour une autre.'),
+  'musique': ('Musiques', 'Musique principale et ambiances.'),
+  'cartes': ("Présentation de l'univers", "Ce que montrent les cartes des fiches, et leur taille."),
+};
+
+/// Les réglages propres à une aventure. Ils sont rangés dans son dossier et la suivent sur
+/// tous les appareils synchronisés ; ce qui n'y est pas suit les réglages généraux.
+class ReglagesAventure {
+  ReglagesAventure(this.dossier, this._json);
+  final String dossier;
+  final Map<String, dynamic> _json;
+
+  static File _fichier(String dossier) => File([dossier, 'partie', 'aventure.json'].join(Platform.pathSeparator));
+
+  static ReglagesAventure lire(String dossier) {
+    try {
+      return ReglagesAventure(dossier, (jsonDecode(_fichier(dossier).readAsStringSync()) as Map).cast<String, dynamic>());
+    } catch (_) {
+      return ReglagesAventure(dossier, {});
+    }
+  }
+
+  void _enregistrer() {
+    final f = _fichier(dossier), texte = const JsonEncoder.withIndent('  ').convert(_json);
+    try {
+      if (f.existsSync() ? f.readAsStringSync() == texte : _json.isEmpty) return;
+      final tmp = File('${f.path}.tmp')..writeAsStringSync(texte, flush: true);
+      tmp.renameSync(f.path);
+    } catch (_) {}
+  }
+
+  String get nom => dossier.split(RegExp(r'[/\\]')).last;
+  bool propre(String groupe) => _json[groupe] is Map;
+  bool _connu(String groupe) => _json.containsKey(groupe);
+
+  /// Ce que le joueur veut que l'IA sache de ce monde.
+  String get monde => (_json['monde'] as String?) ?? '';
+  set monde(String v) => _json['monde'] = v;
+}
+
 class Reglages extends ChangeNotifier {
   Reglages._();
   static final Reglages instance = Reglages._();
+
+  /// Réglages de l'aventure ouverte, ou null depuis l'accueil.
+  ReglagesAventure? aventure;
+
+  void ouvrirAventure(String dossier) {
+    aventure = ReglagesAventure.lire(dossier);
+    // Avant la 0.5, les musiques d'une partie n'étaient rangées que sur cet appareil.
+    final locale = musiqueParties[aventure!.nom];
+    if (locale != null && !aventure!._connu('musique')) {
+      aventure!._json['musique'] = locale.versJson();
+      aventure!._enregistrer();
+    }
+    notifyListeners();
+  }
+
+  void fermerAventure() {
+    if (aventure == null) return;
+    aventure = null;
+    notifyListeners();
+  }
+
+  bool propre(String groupe) => aventure?.propre(groupe) ?? false;
+
+  /// L'aventure prend ses propres réglages, qui partent des réglages généraux, ou les rend.
+  void rendrePropre(String groupe, bool oui) {
+    final a = aventure;
+    if (a == null || a.propre(groupe) == oui) return;
+    final depart = switch (groupe) {
+      'images' => {'style': _imageStyle, 'perso': _imageStylePerso},
+      'musique' => musique.versJson(),
+      _ => {for (final e in _cartes.entries) e.key: e.value},
+    };
+    a._json[groupe] = oui ? depart : null;
+    if (groupe == 'musique') {
+      musiqueParties = {
+        for (final e in musiqueParties.entries)
+          if (e.key != a.nom) e.key: e.value,
+        if (oui) a.nom: musique,
+      };
+    }
+  }
+
+  T _lire<T>(String groupe, String cle, T general) {
+    final m = aventure?._json[groupe];
+    if (m is! Map) return general;
+    final v = m[cle];
+    if (general is double) return (v is num ? v.toDouble() : general) as T;
+    return v is T ? v : general;
+  }
+
+  void _ecrire(String groupe, String cle, Object v, void Function() general) {
+    if (propre(groupe)) {
+      (aventure!._json[groupe] as Map)[cle] = v;
+    } else {
+      general();
+    }
+  }
 
   /// « en_ligne », « local » ou « aucune ».
   String iaSource = 'en_ligne';
@@ -87,7 +189,16 @@ class Reglages extends ChangeNotifier {
   String imageFournisseur = 'gemini';
   Map<String, String> imageModeles = {};
   String imageServeur = '';
-  String imageStyle = 'peinture';
+  String _imageStyle = 'peinture', _imageStylePerso = '';
+  String get imageStyle => _lire('images', 'style', _imageStyle);
+  set imageStyle(String v) => _ecrire('images', 'style', v, () => _imageStyle = v);
+
+  /// Le style « autre », décrit par le joueur.
+  String get imageStylePerso => _lire('images', 'perso', _imageStylePerso);
+  set imageStylePerso(String v) => _ecrire('images', 'perso', v, () => _imageStylePerso = v);
+
+  /// Ce qu'on dit du style au modèle d'images.
+  String get styleDemande => imageStyle == styleAutre && imageStylePerso.trim().isNotEmpty ? imageStylePerso.trim() : (stylesImages[imageStyle] ?? stylesImages.values.first).$2;
 
   /// Dessiner sans qu'on le demande les portraits et les lieux nouveaux.
   bool imageAuto = false;
@@ -105,6 +216,36 @@ class Reglages extends ChangeNotifier {
   /// Musiques propres à une partie (nom de son dossier), sur cet appareil.
   Map<String, ReglagesMusique> musiqueParties = {};
 
+  /// Les musiques à jouer maintenant. Un fichier choisi sur un autre appareil est remplacé par
+  /// celui qu'on a choisi ici, s'il y en a un.
+  ReglagesMusique get musiqueChoisie {
+    final a = aventure;
+    if (a == null || !a.propre('musique')) return musique;
+    final commune = ReglagesMusique.depuisJson(a._json['musique']), ici = musiqueParties[a.nom] ?? const ReglagesMusique();
+    SourceMusique adapter(SourceMusique c, SourceMusique? locale) {
+      if (c.vide || c.genre == 'en_ligne') return c;
+      final l = locale == null || locale.vide || locale.genre == 'en_ligne' ? null : locale.avec(volume: c.volume);
+      if (l != null && l.lieu!.nom == c.lieu!.nom) return l;
+      final chemin = c.lieu!.actuel;
+      return FileSystemEntity.typeSync(chemin) != FileSystemEntityType.notFound ? c : l ?? c;
+    }
+
+    return ReglagesMusique(
+      principale: adapter(commune.principale, ici.principale),
+      ambiances: {for (final e in commune.ambiances.entries) e.key: adapter(e.value, ici.ambiances[e.key])},
+    );
+  }
+
+  set musiqueChoisie(ReglagesMusique m) {
+    final a = aventure;
+    if (a == null || !a.propre('musique')) {
+      musique = m;
+      return;
+    }
+    a._json['musique'] = m.versJson();
+    musiqueParties = {...musiqueParties, a.nom: m};
+  }
+
   // ----- Apparence
 
   ThemeMode theme = ThemeMode.system;
@@ -121,13 +262,23 @@ class Reglages extends ChangeNotifier {
   String modeleWhisper = 'small';
 
   // ----- Cartes de l'univers
-  bool carteNom = true;
-  bool carteType = true;
-  bool carteImage = true;
-  bool carteRole = true;
-  bool carteRelations = true;
-  bool carteScenes = true;
-  double tailleCartes = 200;
+  final Map<String, Object> _cartes = {'nom': true, 'type': true, 'image': true, 'role': true, 'relations': true, 'scenes': true, 'taille': 200.0};
+  T _carte<T>(String cle) => _lire('cartes', cle, _cartes[cle] as T);
+  void _changerCarte(String cle, Object v) => _ecrire('cartes', cle, v, () => _cartes[cle] = v);
+  bool get carteNom => _carte('nom');
+  set carteNom(bool v) => _changerCarte('nom', v);
+  bool get carteType => _carte('type');
+  set carteType(bool v) => _changerCarte('type', v);
+  bool get carteImage => _carte('image');
+  set carteImage(bool v) => _changerCarte('image', v);
+  bool get carteRole => _carte('role');
+  set carteRole(bool v) => _changerCarte('role', v);
+  bool get carteRelations => _carte('relations');
+  set carteRelations(bool v) => _changerCarte('relations', v);
+  bool get carteScenes => _carte('scenes');
+  set carteScenes(bool v) => _changerCarte('scenes', v);
+  double get tailleCartes => _carte('taille');
+  set tailleCartes(double v) => _changerCarte('taille', v);
 
   // ----- Sauvegarde
 
@@ -171,7 +322,8 @@ class Reglages extends ChangeNotifier {
       imageSource = (j['imageSource'] as String?) ?? imageSource;
       imageFournisseur = (j['imageFournisseur'] as String?) ?? imageFournisseur;
       imageServeur = (j['imageServeur'] as String?) ?? imageServeur;
-      imageStyle = (j['imageStyle'] as String?) ?? imageStyle;
+      _imageStyle = (j['imageStyle'] as String?) ?? _imageStyle;
+      _imageStylePerso = (j['imageStylePerso'] as String?) ?? '';
       imageAuto = (j['imageAuto'] as bool?) ?? imageAuto;
       musiqueActive = (j['musiqueActive'] as bool?) ?? musiqueActive;
       musiqueVolume = (j['musiqueVolume'] as num?)?.toDouble() ?? musiqueVolume;
@@ -186,13 +338,11 @@ class Reglages extends ChangeNotifier {
       tailleInterface = (j['tailleInterface'] as num?)?.toDouble() ?? tailleInterface;
       moteurDictee = (j['moteurDictee'] as String?) ?? moteurDictee;
       modeleWhisper = (j['modeleWhisper'] as String?) ?? modeleWhisper;
-      carteNom = (j['carteNom'] as bool?) ?? carteNom;
-      carteType = (j['carteType'] as bool?) ?? carteType;
-      carteImage = (j['carteImage'] as bool?) ?? carteImage;
-      carteRole = (j['carteRole'] as bool?) ?? carteRole;
-      carteRelations = (j['carteRelations'] as bool?) ?? carteRelations;
-      carteScenes = (j['carteScenes'] as bool?) ?? carteScenes;
-      tailleCartes = (j['tailleCartes'] as num?)?.toDouble() ?? tailleCartes;
+      for (final cle in _cartes.keys.toList()) {
+        final v = j[cle == 'taille' ? 'tailleCartes' : 'carte${cle[0].toUpperCase()}${cle.substring(1)}'];
+        if (v is bool && cle != 'taille') _cartes[cle] = v;
+        if (v is num && cle == 'taille') _cartes[cle] = v.toDouble();
+      }
       dossierRomans = (j['dossierRomans'] as String?) ?? dossierRomans;
       synchroAuto = (j['synchroAuto'] as bool?) ?? synchroAuto;
       imageModeles = textes(j['imageModeles']);
@@ -205,6 +355,7 @@ class Reglages extends ChangeNotifier {
 
   Future<void> modifier(void Function(Reglages r) changement) async {
     changement(this);
+    aventure?._enregistrer();
     notifyListeners();
     try {
       final f = await _fichier();
@@ -228,7 +379,8 @@ class Reglages extends ChangeNotifier {
             'imageSource': imageSource,
             'imageFournisseur': imageFournisseur,
             'imageServeur': imageServeur,
-            'imageStyle': imageStyle,
+            'imageStyle': _imageStyle,
+            'imageStylePerso': _imageStylePerso,
             'imageAuto': imageAuto,
             'musiqueActive': musiqueActive,
             'musiqueVolume': musiqueVolume,
@@ -243,13 +395,7 @@ class Reglages extends ChangeNotifier {
             'tailleInterface': tailleInterface,
             'moteurDictee': moteurDictee,
             'modeleWhisper': modeleWhisper,
-            'carteNom': carteNom,
-            'carteType': carteType,
-            'carteImage': carteImage,
-            'carteRole': carteRole,
-            'carteRelations': carteRelations,
-            'carteScenes': carteScenes,
-            'tailleCartes': tailleCartes,
+            for (final e in _cartes.entries) e.key == 'taille' ? 'tailleCartes' : 'carte${e.key[0].toUpperCase()}${e.key.substring(1)}': e.value,
             'dossierRomans': dossierRomans,
             'synchroAuto': synchroAuto,
           }),

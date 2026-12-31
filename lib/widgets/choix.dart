@@ -14,7 +14,11 @@ const _categories = <String, String>{
 };
 
 class PanneauChoix extends StatelessWidget {
-  const PanneauChoix({super.key, required this.choix, required this.agir, required this.occupe});
+  const PanneauChoix({super.key, required this.choix, required this.agir, required this.occupe, this.remplacer, this.accueillir});
+
+  /// Nom d'un mort dont la place est libre, là où l'on peut accueillir quelqu'un.
+  final String? remplacer;
+  final VoidCallback? accueillir;
   final List<Json> choix;
   final void Function(Json action) agir;
   final bool occupe;
@@ -24,6 +28,19 @@ class PanneauChoix extends StatelessWidget {
     final t = Theme.of(context);
     final groupes = {for (final c in _categories.keys) c: choix.where((x) => x['categorie'] == c).toList()};
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: [
+      if (remplacer != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.tonalIcon(
+              key: const Key('remplacer'),
+              onPressed: occupe ? null : accueillir,
+              icon: const Icon(Icons.person_add_alt),
+              label: Text('Créer un personnage pour remplacer $remplacer'),
+            ),
+          ),
+        ),
       for (final e in groupes.entries)
         if (e.value.isNotEmpty) ...[
           Padding(padding: const EdgeInsets.only(top: 8, bottom: 6), child: Text(_categories[e.key]!, style: t.textTheme.labelLarge)),
@@ -31,6 +48,27 @@ class PanneauChoix extends StatelessWidget {
         ],
     ]);
   }
+}
+
+/// Les choix de combat sur une seule ligne, quand le grand panneau n'a pas la place.
+class ChoixCombat extends StatelessWidget {
+  const ChoixCombat({super.key, required this.choix, required this.agir, required this.occupe});
+  final List<Json> choix;
+  final void Function(Json action) agir;
+  final bool occupe;
+
+  static bool _fuite(Json c) => ((c['action'] as Json)['geste'] as Json?)?['geste'] == 'fuir';
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+        child: Row(children: [
+          // Fuir juste après la première attaque : visible sans faire défiler.
+          for (final c in [...choix.take(1), ...choix.where(_fuite), ...choix.skip(1).where((c) => !_fuite(c))])
+            Padding(padding: const EdgeInsets.only(right: 8), child: _Bouton(choix: c, agir: occupe ? null : agir)),
+        ]),
+      );
 }
 
 class _Bouton extends StatelessWidget {

@@ -78,9 +78,11 @@ class Jeu extends ChangeNotifier {
   }
 
   /// Lance un appel au noyau ; renvoie le message d'erreur, ou null si tout va bien.
-  Future<String?> _appeler(Future<String> Function() appel, {bool raconter = false}) => _seul(() async {
+  Future<String?> _appeler(Future<String> Function() appel, {bool raconter = false, bool relireReglages = false}) => _seul(() async {
         vue = jsonDecode(await appel()) as Json;
         _ouverte = true;
+        final dossier = vue!['dossier'] as String;
+        if (relireReglages || Reglages.instance.aventure?.dossier != dossier) Reglages.instance.ouvrirAventure(dossier);
         if (raconter) await _raconter(null);
       });
 
@@ -130,7 +132,7 @@ class Jeu extends ChangeNotifier {
   }
 
   Future<String?> ouvrir(String dossier) => _liberer().then((_) => _ouvrir(dossier));
-  Future<String?> _ouvrir(String dossier) => _appeler(() => noyau.ouvrirPartie(dossier: dossier));
+  Future<String?> _ouvrir(String dossier) => _appeler(() => noyau.ouvrirPartie(dossier: dossier), relireReglages: true);
   Future<String?> agir(Json action) => _appeler(() async {
         final v = await noyau.agir(action: jsonEncode(action));
         repos = const {'auberge', 'camper'}.contains(action['type']);
@@ -199,6 +201,7 @@ class Jeu extends ChangeNotifier {
   Future<void> fermer() async {
     await _liberer();
     noyau.fermerPartie();
+    Reglages.instance.fermerAventure();
     _ouverte = false;
   }
 
@@ -287,7 +290,7 @@ class Jeu extends ChangeNotifier {
     final v = vue;
     if (!_ouverte || !Reglages.instance.imageAuto || !imagesPretes || _autoEnPanne || dessin != null || occupe || v == null) return;
     final dernier = listeDe(v['journal']).lastWhere((e) => e['genre'] == 'conte', orElse: () => const {})['texte'] as String? ?? '';
-    final heros = listeDe(v['groupe']).where((h) => h['portrait'] == '').firstOrNull;
+    final heros = listeDe(v['groupe']).where((h) => h['portrait'] == '' && h['etat'] != 'mort' && h['etat'] != 'parti').firstOrNull;
     final habitant = listeDe(v['habitants']).where((h) => h['portrait'] == '' && dernier.contains(h['nom'] as String)).firstOrNull;
     final lieu = v['lieu'] as Json;
     final sujet = heros != null

@@ -40,8 +40,9 @@ class PanneauGroupe extends StatelessWidget {
     final t = Theme.of(context);
     final quetes = listeDe(vue['quetes']);
     final souvenirs = (vue['souvenirs'] as List).cast<String>();
+    final informations = listeDe(vue['informations']);
     return ListView(padding: const EdgeInsets.all(12), children: [
-      for (final h in listeDe(vue['groupe']))
+      for (final h in listeDe(vue['groupe']).where((h) => h['etat'] != 'parti'))
         Card(
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -56,7 +57,7 @@ class PanneauGroupe extends StatelessWidget {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(h['nom'] as String, style: t.textTheme.titleMedium),
                 Text(
-                  switch (h['etat']) { 'mort' => 'Mort au combat', 'hors_de_combat' => 'À terre', _ => h['archetype'] as String },
+                  switch (h['etat']) { 'mort' => 'Mort au combat', 'hors_de_combat' => 'À terre', _ => [h['archetype'], if (h['race'] != '') h['race']].join(', ') },
                   style: t.textTheme.bodySmall?.copyWith(color: h['etat'] == 'debout' ? null : t.colorScheme.error),
                 ),
                     ]),
@@ -87,6 +88,26 @@ class PanneauGroupe extends StatelessWidget {
             'perdue' => 'Perdue',
             _ => 'Terminée',
           }),
+        ),
+      if (informations.isNotEmpty)
+        ExpansionTile(
+          key: const PageStorageKey('informations'),
+          initiallyExpanded: true,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+          shape: const Border(),
+          title: const Text('Ce que vous avez appris'),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+          children: [
+            for (final i in informations.take(40))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(i['texte'] as String),
+                  Text('${i['source']}, jour ${i['jour']}', style: t.textTheme.bodySmall),
+                ]),
+              ),
+          ],
         ),
       if (souvenirs.isNotEmpty)
         ExpansionTile(
@@ -127,6 +148,11 @@ class FicheHeros extends StatelessWidget {
               ),
             BoutonDessiner(sujet: {'type': 'heros', 'numero': numero}, texte: portrait.isEmpty ? 'Dessiner son portrait' : 'Refaire son portrait'),
             if ((h['description'] as String).isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(h['description'] as String)),
+            if (h['race'] != '')
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text('Race : ${h['race']}${(h['particularites'] as String? ?? '').isEmpty ? '' : '. ${h['particularites']}'}'),
+              ),
             Text('Arme : ${h['arme']}\nArmure : ${h['armure']}'),
             const SizedBox(height: 12),
             Wrap(spacing: 20, runSpacing: 4, children: [for (final c in listeDe(h['caracs'])) Text('${c['nom']} ${c['valeur']}')]),

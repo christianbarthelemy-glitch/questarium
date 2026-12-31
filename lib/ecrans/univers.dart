@@ -133,15 +133,18 @@ class _EcranUniversState extends State<EcranUnivers> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
         child: Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           Text('Univers', style: theme.textTheme.headlineSmall),
-          SegmentedButton<String?>(
-            segments: [
-              const ButtonSegment(value: null, label: Text('Tout')),
-              for (final t in widget.projet.typesFiches)
-                ButtonSegment(value: t.id, label: Text(Modele.depuisJson(t.modeleJson).titre), icon: Icon(AnnuaireFiches.icone(t.id))),
-            ],
-            selected: {_type},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) => setState(() => _type = s.first),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SegmentedButton<String?>(
+              segments: [
+                const ButtonSegment(value: null, label: Text('Tout')),
+                for (final t in widget.projet.typesFiches)
+                  ButtonSegment(value: t.id, label: Text(Modele.depuisJson(t.modeleJson).titre), icon: Icon(AnnuaireFiches.icone(t.id))),
+              ],
+              selected: {_type},
+              showSelectedIcon: false,
+              onSelectionChanged: (s) => setState(() => _type = s.first),
+            ),
           ),
           SizedBox(
             width: 220,

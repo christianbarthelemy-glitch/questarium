@@ -15,26 +15,45 @@ class EcranMusique extends StatefulWidget {
   State<EcranMusique> createState() => _EcranMusiqueState();
 }
 
+/// « Propre à cette aventure » : ces réglages valent pour elle seule, ou pour toutes.
+class PropreAventure extends StatelessWidget {
+  const PropreAventure(this.groupe, {super.key, this.nommer = false});
+  final String groupe;
+
+  /// Dans la liste de l'aventure : dire de quoi il s'agit.
+  final bool nommer;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = Reglages.instance;
+    final (nom, aide) = groupesAventure[groupe]!;
+    if (r.aventure == null) return const SizedBox.shrink();
+    final propre = r.propre(groupe);
+    return SwitchListTile(
+      key: Key('propre-$groupe'),
+      contentPadding: const EdgeInsets.symmetric(vertical: 4),
+      title: Text(nommer ? nom : 'Propre à cette aventure'),
+      subtitle: Text(nommer
+          ? '${propre ? 'Propre à cette aventure.' : 'Comme dans les réglages généraux.'} $aide'
+          : propre
+              ? 'Les choix ci-dessous ne valent que pour cette aventure, sur tous vos appareils.'
+              : 'Cette aventure suit les réglages généraux.'),
+      value: propre,
+      onChanged: (v) => r.modifier((r) => r.rendrePropre(groupe, v)),
+    );
+  }
+}
+
 class _EcranMusiqueState extends State<EcranMusique> {
-  /// Nom du dossier de la partie ouverte, ou null depuis l'accueil.
-  final String? _partie = Musique.instance.enJeu ? Musique.partieOuverte : null;
-
-  ReglagesMusique get _choix => Reglages.instance.musiqueParties[_partie] ?? Reglages.instance.musique;
-
-  void _changer(ReglagesMusique m) => Reglages.instance.modifier((r) {
-        if (r.musiqueParties.containsKey(_partie)) {
-          r.musiqueParties = {...r.musiqueParties, _partie!: m};
-        } else {
-          r.musique = m;
-        }
-      });
+  ReglagesMusique get _choix => Reglages.instance.musiqueChoisie;
+  void _changer(ReglagesMusique m) => Reglages.instance.modifier((r) => r.musiqueChoisie = m);
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: Reglages.instance,
         builder: (context, _) {
           final r = Reglages.instance, t = Theme.of(context), c = _choix;
-          final propre = r.musiqueParties.containsKey(_partie);
+          final propre = r.propre('musique');
           titre(String s, [String? aide]) => Padding(
                 padding: const EdgeInsets.only(top: 24, bottom: 8),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -65,18 +84,7 @@ class _EcranMusiqueState extends State<EcranMusique> {
                 selected: {r.musiqueHasard},
                 onSelectionChanged: (s) => r.modifier((r) => r.musiqueHasard = s.first),
               ),
-              if (_partie != null)
-                SwitchListTile(
-                  contentPadding: const EdgeInsets.only(top: 12),
-                  title: const Text('Musiques propres à cette partie'),
-                  subtitle: Text(propre ? 'Les choix ci-dessous ne valent que pour cette partie.' : 'Cette partie suit les réglages généraux.'),
-                  value: propre,
-                  onChanged: (v) => r.modifier((r) => r.musiqueParties = {
-                        for (final e in r.musiqueParties.entries)
-                          if (e.key != _partie) e.key: e.value,
-                        if (v) _partie: r.musique,
-                      }),
-                ),
+              const PropreAventure('musique'),
               titre('Musique principale', 'Un fichier est joué en boucle. Un dossier est joué en entier, puis recommence au premier morceau.'),
               _ChoixSource(
                 key: ValueKey('principale-$propre'),

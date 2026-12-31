@@ -1,5 +1,6 @@
 // Tous les réglages derrière la roue dentée, comme dans Graphiarium.
 import 'dart:io';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -15,10 +16,11 @@ import 'musique.dart';
 import 'reglages_ia.dart';
 import 'reglages_images.dart';
 import 'types_relations.dart';
+import 'univers_partie.dart';
 
 const _pages = <int?>[null, 0xFFFFFFFF, 0xFFFFFDF7, 0xFFFAF3E3, 0xFFF1F4F0, 0xFFF4F1EA, 0xFF2A2A2A, 0xFF1F1B16];
 
-enum OngletReglages { apparence, dictee, univers, assistant, images, musique, sauvegarde, modeles, relations }
+enum OngletReglages { aventure, apparence, dictee, univers, assistant, images, musique, sauvegarde, modeles, relations }
 
 class EcranReglages extends StatelessWidget {
   const EcranReglages({super.key, this.projet, this.onglet = OngletReglages.apparence});
@@ -32,24 +34,26 @@ class EcranReglages extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: OngletReglages.values.length,
-        initialIndex: onglet.index,
+        // Sans partie ouverte, le premier onglet n'existe pas.
+        length: OngletReglages.values.length - (projet == null ? 1 : 0),
+        initialIndex: projet == null ? max(0, onglet.index - 1) : onglet.index,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Réglages'),
-            bottom: const TabBar(
+            bottom: TabBar(
               isScrollable: true,
               tabAlignment: TabAlignment.start,
               tabs: [
-                Tab(icon: Icon(Icons.palette_outlined), text: 'Apparence'),
-                Tab(icon: Icon(Icons.mic_none), text: 'Dictée'),
-                Tab(icon: Icon(Icons.public), text: 'Univers'),
-                Tab(icon: Icon(Icons.auto_awesome_outlined), text: 'Assistance IA'),
-                Tab(icon: Icon(Icons.brush_outlined), text: 'Images'),
-                Tab(icon: Icon(Icons.music_note_outlined), text: 'Musique'),
-                Tab(icon: Icon(Icons.save_outlined), text: 'Sauvegarde'),
-                Tab(icon: Icon(Icons.badge_outlined), text: 'Modèles de fiches'),
-                Tab(icon: Icon(Icons.hub_outlined), text: 'Types de relations'),
+                if (projet != null) const Tab(icon: Icon(Icons.explore_outlined), text: 'Cette aventure'),
+                const Tab(icon: Icon(Icons.palette_outlined), text: 'Apparence'),
+                const Tab(icon: Icon(Icons.mic_none), text: 'Dictée'),
+                const Tab(icon: Icon(Icons.public), text: 'Univers'),
+                const Tab(icon: Icon(Icons.auto_awesome_outlined), text: 'Assistance IA'),
+                const Tab(icon: Icon(Icons.brush_outlined), text: 'Images'),
+                const Tab(icon: Icon(Icons.music_note_outlined), text: 'Musique'),
+                const Tab(icon: Icon(Icons.save_outlined), text: 'Sauvegarde'),
+                const Tab(icon: Icon(Icons.badge_outlined), text: 'Modèles de fiches'),
+                const Tab(icon: Icon(Icons.hub_outlined), text: 'Types de relations'),
               ],
             ),
           ),
@@ -59,6 +63,7 @@ class EcranReglages extends StatelessWidget {
               // Pas de « const » ici : un widget const n'est jamais reconstruit,
               // et les interrupteurs ne suivraient pas les réglages modifiés.
               builder: (context, _) => TabBarView(children: [
+                if (projet != null) _Aventure(projet!),
                 // ignore: prefer_const_constructors
                 _Apparence(),
                 // ignore: prefer_const_constructors
@@ -125,6 +130,65 @@ class _Nuancier extends StatelessWidget {
             ),
           ),
         ),
+    ]);
+  }
+}
+
+/// Ce qui est propre à l'aventure ouverte. Les autres onglets règlent toutes les parties.
+class _Aventure extends StatefulWidget {
+  const _Aventure(this.projet);
+  final ProjetInfo projet;
+
+  @override
+  State<_Aventure> createState() => _AventureState();
+}
+
+class _AventureState extends State<_Aventure> {
+  late final _monde = TextEditingController(text: Reglages.instance.aventure?.monde ?? '');
+
+  @override
+  void dispose() {
+    _monde.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = Reglages.instance;
+    Widget vers(IconData icone, String titre, String aide, VoidCallback aller) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icone),
+          title: Text(titre),
+          subtitle: Text(aide),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: aller,
+        );
+    void onglet(OngletReglages o) => DefaultTabController.of(context).animateTo(o.index);
+    return _page([
+      Padding(
+        padding: const EdgeInsets.only(bottom: 20),
+        child: Text('« ${widget.projet.titre} » : ces réglages sont rangés dans son dossier et la suivent sur tous vos appareils synchronisés. '
+            'Les autres onglets valent pour toutes vos parties.'),
+      ),
+      _section(context, "L'univers", aide: "Les lois du monde, son histoire, ses coutumes : l'IA en tient compte dans ses récits et ses images.", [
+        TextField(
+          key: const Key('monde'),
+          controller: _monde,
+          minLines: 3,
+          maxLines: 10,
+          maxLength: 4000,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'Ex. : la magie est interdite depuis vingt ans, et les nains ne sortent plus de leurs montagnes.'),
+          onChanged: (v) => r.modifier((r) => r.aventure?.monde = v),
+        ),
+        vers(Icons.public, 'Fiches de cette aventure', 'Personnages, lieux, quêtes, objets et races : à lire, corriger ou compléter.', () => ouvrirUnivers(context)),
+      ]),
+      _section(context, 'Images, musiques et présentation', [for (final g in groupesAventure.keys) PropreAventure(g, nommer: true)],
+          aide: "Activez une ligne pour que l'aventure ait ses propres choix, puis réglez-les dans l'onglet du même nom."),
+      _section(context, 'Fiches et relations', aide: 'Choisis « pour cette partie », ils ne changent rien à vos autres aventures.', [
+        vers(Icons.badge_outlined, 'Modèles de fiches', 'Les champs des personnages, des lieux, des races…', () => onglet(OngletReglages.modeles)),
+        vers(Icons.hub_outlined, 'Types de relations', 'Ami de, rival de, parent de…', () => onglet(OngletReglages.relations)),
+      ]),
     ]);
   }
 }
@@ -682,6 +746,7 @@ class _Univers extends StatelessWidget {
           onChanged: (v) => r.modifier((r) => changer(r, v)),
         );
     return _page([
+      const PropreAventure('cartes'),
       _section(context, 'Cartes des fiches', aide: 'Vue « Univers » : le globe, en haut de l\'écran de jeu.', [
         bascule('Afficher le nom', r.carteNom, (r, v) => r.carteNom = v),
         bascule('Afficher le type (personnage, lieu…)', r.carteType, (r, v) => r.carteType = v),

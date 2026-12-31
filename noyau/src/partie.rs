@@ -139,6 +139,9 @@ pub struct Partie {
     /// Les races de cette aventure : celles du thème, corrigées ou complétées par le joueur.
     #[serde(default)]
     pub races: Vec<Race>,
+    /// Ce que le joueur a écrit sur le monde de cette aventure : lois, coutumes, histoire.
+    #[serde(default)]
+    pub univers: String,
     /// Le joueur vient de proposer à quelqu'un de l'accompagner.
     #[serde(default)]
     pub invitation: bool,
@@ -323,6 +326,7 @@ impl Partie {
             souvenirs: vec![],
             informations: vec![],
             races,
+            univers: String::new(),
             invitation: false,
             avantage: false,
             or_libre: (0, 0),

@@ -19,6 +19,8 @@ const _rangs = ['jamais appris', 'novice', 'apprenti', 'compétent'];
 
 const _genres = <String, String>{'feminin': 'Féminin', 'masculin': 'Masculin', 'non_precise': 'Non précisé'};
 
+const autreRace = '';
+
 class _Heros {
   _Heros(this.archetype, String nom, this.genre) : nom = TextEditingController(text: nom) {
     reprendre(archetype);
@@ -27,6 +29,11 @@ class _Heros {
   final TextEditingController nom;
   final description = TextEditingController();
   String genre;
+
+  /// Identifiant d'une race, ou [autreRace] : son nom et sa description sont alors écrits par le joueur.
+  String race = 'humain';
+  final raceNom = TextEditingController();
+  final raceDescription = TextEditingController();
   late Map<String, int> caracs;
   late Map<String, int> competences;
 
@@ -40,11 +47,14 @@ class _Heros {
   int get resteCompetences => _totalCompetences - competences.values.fold(0, (a, b) => a + b);
 
   /// Le personnage proposé par l'IA, déjà ramené dans les règles.
-  void lire(Json f, List<Json> archetypes) {
+  void lire(Json f, List<Json> archetypes, List<Json> races) {
     reprendre(archetypes.firstWhere((a) => a['id'] == f['archetype']));
     nom.text = f['nom'] as String;
     description.text = f['description'] as String;
     genre = f['genre'] as String;
+    final lue = f['race'] as String? ?? '';
+    race = races.any((r) => r['id'] == lue) ? lue : autreRace;
+    if (race == autreRace) raceNom.text = lue;
     caracs = (f['caracs'] as Map).cast<String, int>().map(MapEntry.new);
     competences = (f['competences'] as Map).cast<String, int>().map(MapEntry.new);
   }
@@ -52,11 +62,15 @@ class _Heros {
   void fermer() {
     nom.dispose();
     description.dispose();
+    raceNom.dispose();
+    raceDescription.dispose();
   }
 
   Json versJson() => {
         'nom': nom.text,
         'genre': genre,
+        'race': race == autreRace ? raceNom.text.trim() : race,
+        if (race == autreRace) 'race_description': raceDescription.text,
         'description': description.text,
         'archetype': archetype['id'],
         'caracs': caracs,
@@ -84,6 +98,7 @@ class _EcranCreationState extends State<EcranCreation> {
   List<String> _debuts = const [];
 
   List<Json> get _archetypes => listeDe(_theme['archetypes']);
+  List<Json> get _races => listeDe(_theme['races']);
 
   @override
   void initState() {
@@ -138,48 +153,14 @@ class _EcranCreationState extends State<EcranCreation> {
 
   /// L'IA crée le personnage [i], ou complète ce que le joueur a commencé.
   Future<void> _inventer(int i) async {
-    final idee = TextEditingController();
-    var garder = _groupe[i].description.text.trim().isNotEmpty;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, maj) => AlertDialog(
-          title: const Text("Créer avec l'IA"),
-          content: SizedBox(
-            width: 480,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(
-                controller: idee,
-                minLines: 2,
-                maxLines: 5,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Votre idée (facultatif)', hintText: 'Ex. : une ancienne contrebandière qui a peur des chevaux'),
-              ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: garder,
-                onChanged: (v) => maj(() => garder = v ?? false),
-                title: const Text("Garder le nom, le genre, l'archétype et la description"),
-                subtitle: const Text("L'IA complète seulement le reste."),
-              ),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Créer')),
-          ],
-        ),
-      ),
-    );
-    final texte = idee.text;
-    if (ok != true || !mounted) return;
     final h = _groupe[i], o = _options();
-    if (!garder) (o['groupe'] as List)[i] = {'nom': '', 'archetype': ''};
+    final demande = await _demanderIdee(context, h);
+    if (demande == null || !mounted) return;
+    if (!demande.garder) (o['groupe'] as List)[i] = {'nom': '', 'archetype': ''};
     setState(() => _invente = i);
     try {
-      final f = await Jeu.personnage(o, i, texte);
-      if (mounted) setState(() => h.lire(f, _archetypes));
+      final f = await Jeu.personnage(o, i, demande.idee);
+      if (mounted) setState(() => h.lire(f, _archetypes, _races));
     } catch (e) {
       if (mounted) montrerErreur(context, '$e');
     } finally {
@@ -281,6 +262,7 @@ class _EcranCreationState extends State<EcranCreation> {
                     key: ObjectKey(h),
                     heros: h,
                     archetypes: _archetypes,
+                    races: _races,
                     competences: (_theme['competences'] as Map).cast<String, String>(),
                     changer: () => setState(() {}),
                     accorder: (n) => h.genre == 'feminin' ? (_theme['feminins'] as Map)[n] as String? ?? n : n,
@@ -301,12 +283,12 @@ class _EcranCreationState extends State<EcranCreation> {
 }
 
 class _CarteHeros extends StatelessWidget {
-  const _CarteHeros({super.key, required this.heros, required this.archetypes, required this.competences, required this.changer, required this.accorder, this.inventer, this.enCours = false, this.occupe = false, this.retirer});
+  const _CarteHeros({super.key, required this.heros, required this.archetypes, required this.races, required this.competences, required this.changer, required this.accorder, this.inventer, this.enCours = false, this.occupe = false, this.retirer});
   final String Function(String nom) accorder;
   final VoidCallback? inventer;
   final bool enCours, occupe;
   final _Heros heros;
-  final List<Json> archetypes;
+  final List<Json> archetypes, races;
   final Map<String, String> competences;
   final VoidCallback changer;
   final VoidCallback? retirer;
@@ -320,6 +302,54 @@ class _CarteHeros extends StatelessWidget {
           IconButton(tooltip: 'Plus', visualDensity: VisualDensity.compact, icon: const Icon(Icons.add, size: 18), onPressed: plus ? () => sur(valeur + 1) : null),
         ]),
       );
+
+  Widget _choixRace(BuildContext context) {
+    final h = heros, t = Theme.of(context);
+    final r = races.where((r) => r['id'] == h.race).firstOrNull;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        const Text('Race'),
+        const SizedBox(width: 16),
+        Flexible(
+          child: DropdownButton<String>(
+            key: const Key('race'),
+            isExpanded: true,
+            value: r == null ? autreRace : h.race,
+            items: [
+              for (final r in races) DropdownMenuItem(value: r['id'] as String, child: Text((h.genre == 'feminin' && r['feminin'] != '' ? r['feminin'] : r['nom']) as String)),
+              const DropdownMenuItem(value: autreRace, child: Text('Autre, à décrire…')),
+            ],
+            onChanged: (id) {
+              h.race = id!;
+              changer();
+            },
+          ),
+        ),
+      ]),
+      if (r != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text([r['description'], r['particularites'], if (r['effets'] != '') '${r['effets']}.'].join(' '), style: t.textTheme.bodySmall),
+        )
+      else ...[
+        const SizedBox(height: 8),
+        TextField(controller: h.raceNom, maxLength: 40, decoration: const InputDecoration(labelText: 'Nom de cette race', counterText: '', border: OutlineInputBorder())),
+        const SizedBox(height: 8),
+        TextField(
+          controller: h.raceDescription,
+          minLines: 2,
+          maxLines: 5,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'À quoi ressemble ce peuple, comment il vit',
+            helperText: 'Sa fiche, dans l\'univers de la partie, permettra de lui donner des particularités dans les règles.',
+            helperMaxLines: 2,
+            border: OutlineInputBorder(),
+          ),
+        ),
+      ],
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -363,6 +393,8 @@ class _CarteHeros extends StatelessWidget {
               ),
           ]),
           const SizedBox(height: 12),
+          _choixRace(context),
+          const SizedBox(height: 12),
           TextField(
             controller: h.description,
             minLines: 2,
@@ -376,7 +408,7 @@ class _CarteHeros extends StatelessWidget {
             title: const Text('Ajuster les caractéristiques et les compétences'),
             expandedCrossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Caractéristiques : ${h.resteCaracs} à répartir (de 2 à 9)'),
+              Text('Caractéristiques : ${h.resteCaracs} à répartir (de 2 à 9), avant ce que change la race'),
               Wrap(spacing: 24, children: [
                 for (final e in _caracs.entries)
                   _reglette(e.value, h.caracs[e.key]!, '${h.caracs[e.key]}', moins: h.caracs[e.key]! > 2, plus: h.caracs[e.key]! < 9 && h.resteCaracs > 0, sur: (v) {
@@ -400,6 +432,163 @@ class _CarteHeros extends StatelessWidget {
             ],
           ),
         ]),
+      ),
+    );
+  }
+}
+
+/// L'idée du joueur pour l'IA, ou null s'il renonce.
+Future<({String idee, bool garder})?> _demanderIdee(BuildContext context, _Heros h) async {
+  final idee = TextEditingController();
+  var garder = h.description.text.trim().isNotEmpty;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, maj) => AlertDialog(
+        title: const Text("Créer avec l'IA"),
+        content: SizedBox(
+          width: 480,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+              controller: idee,
+              minLines: 2,
+              maxLines: 5,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(border: OutlineInputBorder(), labelText: 'Votre idée (facultatif)', hintText: 'Ex. : une ancienne contrebandière qui a peur des chevaux'),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: garder,
+              onChanged: (v) => maj(() => garder = v ?? false),
+              title: const Text("Garder le nom, le genre, la race, l'archétype et la description"),
+              subtitle: const Text("L'IA complète seulement le reste."),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Créer')),
+        ],
+      ),
+    ),
+  );
+  return ok == true ? (idee: idee.text, garder: garder) : null;
+}
+
+/// Un nouveau personnage prend la place d'un mort, ou reprend l'histoire quand tout le groupe est tombé.
+Future<void> accueillirRemplacant(BuildContext context) =>
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const EcranRemplacant()));
+
+class EcranRemplacant extends StatefulWidget {
+  const EcranRemplacant({super.key});
+  @override
+  State<EcranRemplacant> createState() => _EcranRemplacantState();
+}
+
+class _EcranRemplacantState extends State<EcranRemplacant> {
+  final Json _vue = Jeu.instance.vue!;
+  late final Json _theme = Jeu.themes().firstWhere((t) => t['id'] == _vue['theme_id']);
+  late final _archetypes = listeDe(_theme['archetypes']);
+  late final _races = listeDe(_vue['races']);
+  late final _Heros _heros;
+  bool _invente = false, _envoi = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final pris = {for (final h in [...listeDe(_vue['groupe']), ...listeDe(_vue['habitants'])]) h['nom']};
+    final noms = (_theme['prenoms'] as List).cast<String>().where((n) => !pris.contains(n)).toList();
+    final nom = noms.isEmpty ? '' : noms[Random().nextInt(noms.length)];
+    _heros = _Heros(_archetypes[Random().nextInt(_archetypes.length)], nom, (_theme['prenoms_feminins'] as List).contains(nom) ? 'feminin' : 'masculin');
+  }
+
+  @override
+  void dispose() {
+    _heros.fermer();
+    super.dispose();
+  }
+
+  Future<void> _inventer() async {
+    final demande = await _demanderIdee(context, _heros);
+    if (demande == null || !mounted) return;
+    setState(() => _invente = true);
+    final compagnons = [for (final h in listeDe(_vue['groupe'])) {'nom': h['nom'], 'archetype': ''}];
+    final o = {
+      'titre': _vue['titre'],
+      'theme': _vue['theme_id'],
+      'tonalite': _vue['tonalite'],
+      'difficulte': _vue['difficulte'],
+      'mort_definitive': _vue['mort_definitive'],
+      'groupe': [demande.garder ? _heros.versJson() : {'nom': '', 'archetype': ''}, ...compagnons],
+    };
+    try {
+      final f = await Jeu.personnage(o, 0, demande.idee);
+      if (mounted) setState(() => _heros.lire(f, _archetypes, _races));
+    } catch (e) {
+      if (mounted) montrerErreur(context, '$e');
+    } finally {
+      if (mounted) setState(() => _invente = false);
+    }
+  }
+
+  Future<void> _entrer() async {
+    setState(() => _envoi = true);
+    // L'écran se ferme dès que le personnage est là ; l'IA raconte ensuite son arrivée.
+    final avant = listeDe(Jeu.instance.vue!['groupe']).length;
+    void suivre() {
+      if (mounted && listeDe(Jeu.instance.vue!['groupe']).length > avant && ModalRoute.of(context)?.isCurrent == true) Navigator.of(context).pop();
+    }
+
+    Jeu.instance.addListener(suivre);
+    final erreur = await Jeu.instance.agir({'type': 'rejoindre', 'fiche': _heros.versJson()});
+    Jeu.instance.removeListener(suivre);
+    if (!mounted) return;
+    setState(() => _envoi = false);
+    if (erreur != null) return montrerErreur(context, erreur);
+    suivre();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mort = _vue['a_remplacer'] as String?;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Nouveau personnage')),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Center(
+            heightFactor: 1,
+            child: FilledButton(key: const Key('rejoindre'), onPressed: _envoi || _invente ? null : _entrer, child: const Text('Rejoindre l\'aventure')),
+          ),
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 860),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_vue['perdue'] == true
+                  ? "Tout le groupe est tombé. Quelqu'un d'autre reprend son histoire au village le plus proche, avec la moitié de l'argent et toutes les quêtes en cours."
+                  : mort == null
+                      ? 'Quelqu\'un se joint au groupe.'
+                      : 'Qui prend la place de $mort ? Vous pouvez aussi recruter un habitant parmi les choix proposés.'),
+              const SizedBox(height: 16),
+              _CarteHeros(
+                heros: _heros,
+                archetypes: _archetypes,
+                races: _races,
+                competences: (_theme['competences'] as Map).cast<String, String>(),
+                changer: () => setState(() {}),
+                accorder: (n) => _heros.genre == 'feminin' ? (_theme['feminins'] as Map)[n] as String? ?? n : n,
+                inventer: Jeu.instance.iaPrete ? _inventer : null,
+                enCours: _invente,
+                occupe: _invente || _envoi,
+              ),
+            ]),
+          ),
+        ),
       ),
     );
   }

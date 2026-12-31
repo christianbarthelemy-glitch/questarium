@@ -274,3 +274,15 @@ fn les_races_se_corrigent_dans_leurs_fiches() {
     assert_eq!((s.partie.groupe[0].race.as_str(), s.partie.groupe[0].dons.protection), ("zorglien", 2));
     assert_eq!(Session::ouvrir(&d).unwrap().partie, s.partie);
 }
+
+/// Ce que le joueur écrit sur son monde, dans les réglages de l'aventure, arrive jusqu'à l'IA.
+#[test]
+fn le_monde_de_l_aventure_est_dit_a_l_ia() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = Session::creer(dir.path(), Partie::nouvelle(options(), 0).unwrap()).unwrap();
+    std::fs::write(s.dossier.join("partie/aventure.json"), r#"{"monde":" La magie est interdite. ","images":null}"#).unwrap();
+    s.relire_fiches().unwrap();
+    assert_eq!(s.partie.univers, "La magie est interdite.");
+    dire(&mut s, "Je souffle un peu.");
+    assert_eq!(Session::ouvrir(&s.dossier).unwrap().partie.univers, "La magie est interdite.");
+}

@@ -25,6 +25,7 @@ class AnnuaireFiches {
         'personnages' => Icons.person_outline,
         'lieux' => Icons.place_outlined,
         'quetes' => Icons.flag_outlined,
+        'races' => Icons.groups_outlined,
         _ => Icons.badge_outlined,
       };
 }

@@ -117,13 +117,8 @@ class Musique extends ChangeNotifier {
 
   String get ambiance => imposee ?? (Jeu.instance.vue == null ? 'voyage' : ambianceDe(Jeu.instance.vue!, repos: Jeu.instance.repos));
 
-  /// Musiques propres à la partie ouverte, sinon celles des réglages généraux.
-  static ReglagesMusique get choix {
-    final r = Reglages.instance;
-    return r.musiqueParties[partieOuverte] ?? r.musique;
-  }
-
-  static String get partieOuverte => (Jeu.instance.vue?['dossier'] as String? ?? '').split(RegExp(r'[/\\]')).last;
+  /// Musiques propres à l'aventure ouverte, sinon celles des réglages généraux.
+  static ReglagesMusique get choix => Reglages.instance.musiqueChoisie;
 
   SourceMusique get source {
     final c = choix, a = c.ambiances[ambiance];

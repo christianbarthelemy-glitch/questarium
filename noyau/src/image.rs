@@ -73,7 +73,7 @@ pub fn demande_image(p: &Partie, journal: &[Entree], sujet: Sujet) -> Option<Dem
             (s, format!("{}, jour {}", l.nom, p.jour()), "3:2")
         }
     };
-    Some(rediger(format!("{faits}\nUnivers : {}. Temps : {}.", t.nom.to_lowercase(), p.meteo), legende, format, references))
+    Some(rediger(format!("{faits}\nUnivers : {}. {} Temps : {}.", t.nom.to_lowercase(), couper(&p.univers, 300), p.meteo), legende, format, references))
 }
 
 /// L'image d'une fiche quelconque, d'après ce qui y est écrit.
@@ -85,7 +85,7 @@ pub fn demande_fiche(p: &Partie, type_fiche: &str, sorte: &str, nom: &str, descr
         "objets" => ("Un objet seul, au centre de l'image, sur un fond simple".into(), "1:1"),
         _ => (format!("Illustration, {}", sorte.to_lowercase()), "3:2"),
     };
-    rediger(format!("{cadre} : {nom}.\n{}\nUnivers : {}.", couper(description, 1200), p.theme().nom.to_lowercase()), nom.into(), format, vec![])
+    rediger(format!("{cadre} : {nom}.\n{}\nUnivers : {}. {}", couper(description, 1200), p.theme().nom.to_lowercase(), couper(&p.univers, 300)), nom.into(), format, vec![])
 }
 
 fn rediger(faits: String, legende: String, format: &'static str, references: Vec<String>) -> DemandeImage {

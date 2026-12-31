@@ -107,7 +107,12 @@ impl Session {
 
     /// Reprend ce que le joueur a corrigé dans les fiches.
     pub fn relire_fiches(&mut self) -> Resultat<()> {
-        if self.roman.relire_fiches(&self.dossier, &mut self.partie)? {
+        // Le texte sur le monde, écrit dans les réglages de l'aventure.
+        let reglages = fs::read(self.dossier.join("partie/aventure.json")).ok().and_then(|t| serde_json::from_slice::<serde_json::Value>(&t).ok());
+        let univers: String = reglages.map_or(String::new(), |v| v["monde"].as_str().unwrap_or_default().trim().chars().take(4000).collect());
+        let change = univers != self.partie.univers;
+        self.partie.univers = univers;
+        if self.roman.relire_fiches(&self.dossier, &mut self.partie)? || change {
             self.enregistrer()?;
         }
         Ok(())
