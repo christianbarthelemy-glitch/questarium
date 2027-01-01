@@ -13,7 +13,8 @@ Version 0.6 : des récits qui ne se répètent plus, une aventure qui continue u
 - **Des personnages qui décident** : ceux que vous rencontrez ont un caractère, un but, un secret et une mémoire. Ils peuvent vous aider, se fâcher, partir, vous accompagner ou vous attaquer.
 - Des **races** (humain, elfe, nain, halfelin, gnome, demi-orc, sang-dragon, félide) avec leurs forces, leurs faiblesses et leurs dons. Chacune a sa fiche, que vous pouvez corriger, et vous pouvez en inventer d'autres.
 - **Un groupe qui change** : dans une ville ou un village, recrutez un habitant ou créez un personnage pour remplacer un mort. Hors des donjons, vous pouvez vous séparer de n'importe qui, sauf du dernier : il devient un habitant comme un autre, que vous pourrez retrouver. Si tout le groupe tombe, quelqu'un d'autre peut reprendre l'histoire.
-- **Une aventure sans fin** : quand il n'y a plus rien à faire dans la contrée, un chemin s'ouvre vers une autre, avec ses lieux et ses quêtes.
+- **Une aventure sans fin** : quand il n'y a plus rien à faire dans la contrée, un chemin s'ouvre vers une autre, avec ses lieux et ses quêtes. Les contrées sont petites, grandes ou immenses ; la carte de celles que vous quittez reste, et vous pouvez y revenir.
+- **Deux sortes de mondes**, au choix : un archipel, où chaque contrée est une île et où l'on voyage de port en port, ou de grands continents, séparés par un désert, un grand lac ou de hautes montagnes.
 - **Ce que vous avez appris** : chaque discussion acceptée donne une information, notée dans le panneau du groupe.
 - Une carte du monde dessinée (montagnes, forêts, marais, rivières, routes) qui sort du brouillard à mesure que vous voyagez, et un plan pour chaque donjon.
 - Des **images** : portraits, lieux et scènes, par un service en ligne ou sur l'appareil.
@@ -66,7 +67,7 @@ Dans une partie, roue dentée, onglet **Cette aventure** : décrivez son monde (
 
 ## Ouvrir une partie dans Graphiarium
 
-Une partie est un dossier de roman : un chapitre par jour, une scène par lieu, les fiches des personnages, des lieux et des quêtes, et les images. Dans Graphiarium, **Ouvrir un dossier…** puis le dossier de la partie. Sur iPad, il est dans l'app **Fichiers**, dossier Questarium ; copiez-le dans le dossier Graphiarium, ou utilisez le même cloud des deux côtés (roue dentée, **Sauvegarde**).
+Une partie est un dossier de roman : un seul manuscrit découpé en livres (toutes les quêtes d'une contrée), chapitres (une quête) et scènes (un lieu), les fiches des personnages, des lieux et des quêtes, et les images. Dans Graphiarium, **Ouvrir un dossier…** puis le dossier de la partie. Sur iPad, il est dans l'app **Fichiers**, dossier Questarium ; copiez-le dans le dossier Graphiarium, ou utilisez le même cloud des deux côtés (roue dentée, **Sauvegarde**).
 
 Vous pouvez retoucher le texte : Questarium ne réécrit jamais une scène que vous avez corrigée.
 

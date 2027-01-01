@@ -2,22 +2,22 @@
 //! de la graine de la partie et de ses lieux. Rien n'est enregistré : la même contrée
 //! donne toujours la même carte. L'écran ajoute les routes, les noms et le brouillard.
 use crate::hasard::Alea;
-use crate::monde::Monde;
+use crate::monde::{Bord, Monde, Passage, RIVAGE, rayon_ile};
 use crate::theme::GenreLieu;
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-/// La carte déborde un peu autour des lieux, placés de 0 à 100.
+/// La carte déborde un peu autour des lieux, placés de 0 à l'étendue de la contrée.
 pub const BORD: f32 = 8.0;
-const ETENDUE: f32 = 100.0 + 2.0 * BORD;
-/// Côté de l'image, en points.
-pub const TAILLE: usize = 420;
+/// Points de l'image par unité de distance, et côté de la plus grande image.
+const FINESSE: f32 = 3.62;
+const TAILLE_MAX: usize = 780;
 const MER: f32 = 0.30;
 const COLLINE: f32 = 0.60;
 const MONTAGNE: f32 = 0.70;
-/// Grille de calcul des rivières.
-const G: usize = 96;
+/// Côté d'une case, pour le calcul des rivières.
+const CASE: f32 = 1.21;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -46,6 +46,8 @@ pub struct Terrain {
     pub pixels: Vec<u8>,
     pub taille: usize,
     pub bord: f32,
+    /// Les lieux sont placés de 0 à cette valeur.
+    pub etendue: f32,
     /// Du nord au sud : ce qui est devant recouvre ce qui est derrière.
     pub signes: Vec<Signe>,
     /// De la source à l'embouchure.
@@ -67,6 +69,13 @@ struct Champ {
     points: Vec<Point>,
     /// Bord occupé par la mer : 0 ouest, 1 est, 2 nord, 3 sud ; aucun pour une contrée intérieure.
     mer: Option<u8>,
+    /// Ce qui sépare des contrées voisines.
+    bords: Vec<Bord>,
+    etendue: f32,
+    /// Une île, et les îlots que l'on voit au large.
+    ile: bool,
+    ilots: Vec<(f32, f32, f32)>,
+    ports: Vec<(f32, f32)>,
 }
 
 fn hacher(x: i32, y: i32, g: u32) -> f32 {
@@ -104,11 +113,12 @@ impl Champ {
     fn nouveau(m: &Monde, contree: usize, graine: u64) -> Champ {
         let mut a = Alea::new(graine ^ (contree as u64 + 1).wrapping_mul(0x51_7C_C1));
         let mut points = vec![];
-        let mut frontiere_est = false;
+        let k = &m.contrees[contree];
+        let etendue = k.etendue as f32;
         for l in m.lieux.iter().filter(|l| l.contree == contree) {
             let mut p = Point { x: l.x as f32, y: l.y as f32, montagne: 0.0, foret: 0.0, marais: 0.0, landes: 0.0, plat: 0.0 };
             match (l.genre, l.milieu.as_str()) {
-                (GenreLieu::Frontiere, _) => frontiere_est = l.x > 50,
+                (GenreLieu::Frontiere, _) => {}
                 (GenreLieu::Ville | GenreLieu::Village, _) => p.plat = 1.0,
                 (_, "montagne") => p.montagne = 1.0,
                 (_, "grotte") => p.montagne = 0.75,
@@ -119,15 +129,41 @@ impl Champ {
             }
             points.push(p);
         }
-        // Jamais de mer du côté du passage vers la contrée voisine.
-        let cotes = if frontiere_est { [0, 2, 3] } else { [1, 2, 3] };
-        let mer = a.pourcent(85).then(|| *a.choisir(&cotes));
-        Champ { graine: a.suivant() as u32, points, mer }
+        // Jamais de mer du côté d'un passage vers une contrée voisine.
+        let cotes: Vec<u8> = (0..4).filter(|c| k.bords.iter().all(|b| b.cote != *c)).collect();
+        let mer = (!k.ile && !cotes.is_empty() && a.pourcent(60)).then(|| *a.choisir(&cotes));
+        let ports = m.lieux.iter().filter(|l| l.contree == contree && l.milieu == "port").map(|l| (l.x as f32, l.y as f32)).collect();
+        let mut ilots = vec![];
+        for _ in 0..if k.ile { 40 } else { 0 } {
+            let large = k.etendue + 2 * BORD as i32;
+            let (x, y) = (a.entre(0, large) as f32 - BORD, a.entre(0, large) as f32 - BORD);
+            if rayon_ile(x, y, etendue) > 1.03 && ilots.len() < 5 && ilots.iter().all(|i: &(f32, f32, f32)| (i.0 - x).hypot(i.1 - y) > 22.0) {
+                ilots.push((x, y, 3.0 + a.entre(0, 30) as f32 / 10.0));
+            }
+        }
+        Champ { graine: a.suivant() as u32, points, mer, bords: k.bords.clone(), etendue, ile: k.ile, ilots, ports }
+    }
+
+    /// Distance au bord de la carte, du côté donné.
+    fn du_bord(&self, cote: u8, x: f32, y: f32) -> f32 {
+        BORD + match cote {
+            0 => x,
+            1 => self.etendue - x,
+            2 => y,
+            _ => self.etendue - y,
+        }
+    }
+    /// De 1 dans le désert, le lac ou les montagnes qui bordent la contrée, à 0 ailleurs.
+    fn lisiere(&self, x: f32, y: f32, passage: Passage) -> f32 {
+        let large = 21.0 + 30.0 * (relief(x, y, 27.0, 4, self.graine ^ 51) - 0.5);
+        self.bords.iter().filter(|b| b.passage == passage).map(|b| lisse((large - self.du_bord(b.cote, x, y)) / 9.0 + 0.5)).fold(0.0, f32::max)
     }
 
     /// Influence d'un lieu, de 1 sur place à 0 au loin.
     fn autour(&self, x: f32, y: f32, rayon: f32, valeur: impl Fn(&Point) -> f32) -> f32 {
-        self.points.iter().map(|p| valeur(p) * (-((p.x - x).powi(2) + (p.y - y).powi(2)) / (rayon * rayon)).exp()).fold(0.0, f32::max)
+        let loin = 9.0 * rayon * rayon;
+        let proches = self.points.iter().map(|p| (p, (p.x - x).powi(2) + (p.y - y).powi(2))).filter(|(_, d)| *d < loin);
+        proches.map(|(p, d)| (p, valeur(p), d)).filter(|(_, v, _)| *v > 0.0).map(|(_, v, d)| v * (-d / (rayon * rayon)).exp()).fold(0.0, f32::max)
     }
 
     fn hauteur(&self, x: f32, y: f32) -> f32 {
@@ -135,18 +171,29 @@ impl Champ {
         // Des contours irréguliers, même autour des lieux.
         let (dx, dy) = (x + 9.0 * (relief(x, y, 16.0, 3, g ^ 5) - 0.5), y + 9.0 * (relief(x, y, 16.0, 3, g ^ 9) - 0.5));
         let mut h = 0.30 + 0.34 * relief(dx, dy, 34.0, 5, g);
-        let massif = (self.autour(dx, dy, 13.0, |p| p.montagne)).max(lisse((relief(x, y, 45.0, 2, g ^ 77) - 0.62) * 5.0) * 0.9);
+        let massif = (self.autour(dx, dy, 13.0, |p| p.montagne)).max(lisse((relief(x, y, 45.0, 2, g ^ 77) - 0.62) * 5.0) * 0.9).max(self.lisiere(x, y, Passage::Montagne));
         let crete = 1.0 - (2.0 * relief(dx, dy, 13.0, 4, g ^ 33) - 1.0).abs() * 1.6;
         h += massif * (0.24 + 0.24 * crete.max(0.0));
         h = meler(h, 0.43 + 0.05 * (relief(x, y, 9.0, 3, g ^ 3) - 0.5), 0.9 * self.autour(x, y, 9.0, |p| p.plat));
         h = meler(h, 0.345 + 0.04 * (relief(x, y, 5.0, 2, g ^ 4) - 0.5), 0.9 * self.autour(dx, dy, 10.0, |p| p.marais));
+        let desert = self.lisiere(x, y, Passage::Desert);
+        if desert > 0.0 {
+            // De longues dunes.
+            h = meler(h, 0.47 + 0.05 * (1.0 - (2.0 * relief(dx + 0.6 * dy, 2.4 * dy, 11.0, 2, g ^ 61) - 1.0).abs()), 0.95 * desert);
+        }
+        h -= 0.42 * self.lisiere(x, y, Passage::Lac).max(self.lisiere(x, y, Passage::Mer));
+        if self.ile {
+            // Des caps et des baies, sauf autour des ports : ils restent au bord de l'eau.
+            let port = self.ports.iter().map(|p| (-((p.0 - x).powi(2) + (p.1 - y).powi(2)) / 220.0).exp()).fold(0.0, f32::max);
+            let cap = 0.42 * (relief(x, y, self.etendue * 0.28, 5, g ^ 21) - 0.5);
+            let r = rayon_ile(x, y, self.etendue) + cap * (1.0 - port);
+            h -= 0.42 * lisse((r - RIVAGE) * self.etendue / 24.0 + 0.36);
+            for (ix, iy, t) in &self.ilots {
+                h += 0.34 * (-((dx - ix).powi(2) + (dy - iy).powi(2)) / (t * t)).exp();
+            }
+        }
         if let Some(cote) = self.mer {
-            let d = match cote {
-                0 => x,
-                1 => 100.0 - x,
-                2 => y,
-                _ => 100.0 - y,
-            } + BORD;
+            let d = self.du_bord(cote, x, y);
             let rivage = 13.0 + 16.0 * (relief(x, y, 26.0, 4, g ^ 21) - 0.35);
             h -= 0.42 * lisse((rivage - d) / 12.0 + 0.5);
         }
@@ -157,25 +204,38 @@ impl Champ {
 
     fn foret(&self, x: f32, y: f32) -> f32 {
         let g = self.graine ^ 0xF0;
-        relief(x, y, 19.0, 4, g) + 0.55 * self.autour(x, y, 12.0, |p| p.foret) - 0.45 * self.autour(x, y, 9.0, |p| p.plat.max(p.landes).max(p.marais))
+        relief(x, y, 19.0, 4, g) - 0.8 * self.lisiere(x, y, Passage::Desert) + 0.55 * self.autour(x, y, 12.0, |p| p.foret) - 0.45 * self.autour(x, y, 9.0, |p| p.plat.max(p.landes).max(p.marais))
     }
+}
+
+/// Calcule chaque ligne de l'image, en se partageant les cœurs de l'appareil.
+fn par_lignes<T: Send>(taille: usize, ligne: impl Fn(usize) -> Vec<T> + Sync) -> Vec<T> {
+    let n = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 6);
+    let part = taille.div_ceil(n);
+    std::thread::scope(|s| {
+        let fils: Vec<_> = (0..n).map(|k| { let ligne = &ligne; s.spawn(move || (k * part..((k + 1) * part).min(taille)).flat_map(ligne).collect::<Vec<T>>()) }).collect();
+        fils.into_iter().flat_map(|f| f.join().unwrap()).collect()
+    })
 }
 
 pub fn terrain(m: &Monde, contree: usize, graine: u64) -> Terrain {
     let c = Champ::nouveau(m, contree, graine);
-    let ici = |i: usize| (i as f32 + 0.5) / TAILLE as f32 * ETENDUE - BORD;
-    let hauteurs: Vec<f32> = (0..TAILLE * TAILLE).map(|i| c.hauteur(ici(i % TAILLE), ici(i / TAILLE))).collect();
+    let cote = c.etendue + 2.0 * BORD;
+    let taille = ((cote * FINESSE) as usize).min(TAILLE_MAX);
+    let ici = |i: usize| (i as f32 + 0.5) / taille as f32 * cote - BORD;
+    let hauteurs = par_lignes(taille, |j| (0..taille).map(|i| c.hauteur(ici(i), ici(j))).collect());
     let rivieres = rivieres(&c);
-    Terrain { pixels: peindre(&c, &hauteurs), taille: TAILLE, bord: BORD, signes: semer(&c, m, contree, &rivieres), rivieres }
+    Terrain { pixels: peindre(&c, &hauteurs, taille), taille, bord: BORD, etendue: c.etendue, signes: semer(&c, m, contree, &rivieres), rivieres }
 }
 
-fn peindre(c: &Champ, h: &[f32]) -> Vec<u8> {
+fn peindre(c: &Champ, h: &[f32], taille: usize) -> Vec<u8> {
+    let cote = c.etendue + 2.0 * BORD;
     let couleur = |a: [f32; 3], b: [f32; 3], t: f32| -> [f32; 3] { std::array::from_fn(|i| meler(a[i], b[i], lisse(t))) };
-    let mut pixels = Vec::with_capacity(TAILLE * TAILLE * 4);
-    for j in 0..TAILLE {
-        for i in 0..TAILLE {
-            let (x, y) = ((i as f32 + 0.5) / TAILLE as f32 * ETENDUE - BORD, (j as f32 + 0.5) / TAILLE as f32 * ETENDUE - BORD);
-            let v = h[j * TAILLE + i];
+    par_lignes(taille, |j| {
+        let mut pixels = Vec::with_capacity(taille * 4);
+        for i in 0..taille {
+            let (x, y) = ((i as f32 + 0.5) / taille as f32 * cote - BORD, (j as f32 + 0.5) / taille as f32 * cote - BORD);
+            let v = h[j * taille + i];
             let (fx, fy) = (x + 12.0 * (relief(x, y, 9.0, 3, c.graine ^ 5) - 0.5), y + 12.0 * (relief(x, y, 9.0, 3, c.graine ^ 9) - 0.5));
             let grain = 0.965 + 0.07 * hacher(i as i32, j as i32, c.graine);
             let mut k = if v < MER {
@@ -192,34 +252,41 @@ fn peindre(c: &Champ, h: &[f32]) -> Vec<u8> {
                 let bois = ((c.foret(x, y) - 0.5) / 0.14).clamp(0.0, 1.0) * (1.0 - lisse((v - 0.62) / 0.1));
                 t = couleur(t, [120.0, 146.0, 92.0], bois * 0.85);
                 t = couleur(t, [137.0, 154.0, 122.0], c.autour(fx, fy, 10.0, |p| p.marais));
+                t = couleur(t, [229.0, 203.0, 143.0], 0.9 * c.lisiere(x, y, Passage::Desert));
                 couleur(t, [178.0, 158.0, 146.0], 0.75 * c.autour(fx, fy, 11.0, |p| p.landes))
             };
             // La lumière vient du nord-ouest.
-            let voisin = |a: usize, b: usize| h[b.min(TAILLE - 1) * TAILLE + a.min(TAILLE - 1)].max(MER);
+            let voisin = |a: usize, b: usize| h[b.min(taille - 1) * taille + a.min(taille - 1)].max(MER);
             let pente = (voisin(i + 1, j) - voisin(i.saturating_sub(1), j)) + (voisin(i, j + 1) - voisin(i, j.saturating_sub(1)));
             let ombre = if v < MER { 1.0 } else { (1.0 - 9.0 * -pente).clamp(0.62, 1.22) };
             for q in &mut k {
                 *q = (*q * grain * ombre).clamp(0.0, 255.0);
             }
-            pixels.extend([k[0] as u8, k[1] as u8, k[2] as u8, 255]);
+            // L'écran reconnaît la mer à cette opacité, invisible à l'œil : autour d'une île, elle
+            // n'est jamais sous la brume.
+            pixels.extend([k[0] as u8, k[1] as u8, k[2] as u8, if c.ile && v < MER { 254 } else { 255 }]);
         }
-    }
-    pixels
+        pixels
+    })
 }
 
 /// Des hauteurs jusqu'à la mer ou au bord de la carte, par le chemin qui monte le moins.
+#[allow(non_snake_case)]
 fn rivieres(c: &Champ) -> Vec<Vec<(f32, f32)>> {
-    let ici = |i: usize| (i as f32 + 0.5) / G as f32 * ETENDUE - BORD;
+    let cote = c.etendue + 2.0 * BORD;
+    let G = (cote / CASE) as usize;
+    let combien = (c.etendue / 33.0) as usize;
+    let ici = |i: usize| (i as f32 + 0.5) / G as f32 * cote - BORD;
     let h: Vec<f32> = (0..G * G).map(|i| c.hauteur(ici(i % G), ici(i / G))).collect();
     let mut sources: Vec<usize> = (0..G * G).filter(|i| (8..G - 8).contains(&(i % G)) && (8..G - 8).contains(&(i / G)) && h[*i] > COLLINE).collect();
     sources.sort_by(|a, b| h[*b].total_cmp(&h[*a]));
     let mut choisies: Vec<usize> = vec![];
     for s in sources {
-        let loin = choisies.iter().all(|o| (s % G).abs_diff(o % G) + (s / G).abs_diff(o / G) > G * 2 / 5);
+        let loin = choisies.iter().all(|o| (s % G).abs_diff(o % G) + (s / G).abs_diff(o / G) > 38);
         if loin && c.autour(ici(s % G), ici(s / G), 5.0, |_| 1.0) < 0.4 {
             choisies.push(s);
         }
-        if choisies.len() == 3 {
+        if choisies.len() == combien {
             break;
         }
     }
@@ -297,7 +364,7 @@ fn semer(c: &Champ, m: &Monde, contree: usize, rivieres: &[Vec<(f32, f32)>]) -> 
             && rivieres.iter().all(|r| r.iter().all(|q| (q.0 - x).powi(2) + (q.1 - y).powi(2) > (1.4 + marge).powi(2)))
     };
     let mut passe = |pas: f32, sel: u32, choisir: &dyn Fn(f32, f32, f32, f32) -> Option<(Dessin, f32, f32)>| {
-        let n = (ETENDUE / pas) as i32;
+        let n = ((c.etendue + 2.0 * BORD) / pas) as i32;
         for j in 0..n {
             for i in 0..n {
                 let (a, b, d) = (hacher(i, j, sel ^ c.graine), hacher(i, j, sel ^ c.graine ^ 0xAB), hacher(i, j, sel ^ c.graine ^ 0xCD));
@@ -324,7 +391,7 @@ fn semer(c: &Champ, m: &Monde, contree: usize, rivieres: &[Vec<(f32, f32)>]) -> 
     passe(2.7, 2, &|x, y, h, d| {
         let f = c.foret(x, y);
         let marais = c.autour(x, y, 9.0, |p| p.marais);
-        if h < MER + 0.02 {
+        if h < MER + 0.02 || c.lisiere(x, y, Passage::Desert) > 0.5 {
             None
         } else if marais > 0.35 {
             (d < 0.45).then_some((Dessin::Roseaux, 0.8 + 0.4 * d, 0.0))
@@ -344,28 +411,42 @@ fn semer(c: &Champ, m: &Monde, contree: usize, rivieres: &[Vec<(f32, f32)>]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::monde::TypeMonde;
     use crate::theme::Theme;
 
     #[test]
     fn lieux_au_sec_et_carte_stable() {
         let t = Theme::trouver("medieval-fantastique").unwrap();
-        for g in 0..25 {
+        for g in 0..30 {
             let mut m = Monde::default();
             let mut a = Alea::new(g);
-            m.ajouter_contree(&t, &t.races, &mut a);
-            m.ajouter_contree(&t, &t.races, &mut a);
+            let (genre, venue) = if g % 2 == 0 { (TypeMonde::Iles, Passage::Mer) } else { (TypeMonde::Continents, [Passage::Desert, Passage::Lac, Passage::Montagne][g as usize % 3]) };
+            m.ajouter_contree(&t, &t.races, genre, None, &mut a);
+            m.ajouter_contree(&t, &t.races, genre, Some(venue), &mut a);
             for contree in 0..2 {
                 let c = Champ::nouveau(&m, contree, g);
                 for l in m.lieux.iter().filter(|l| l.contree == contree) {
                     assert!(c.hauteur(l.x as f32, l.y as f32) > MER, "graine {g} : {}", l.nom);
                 }
+                if c.ile {
+                    // De l'eau tout autour, hormis quelques îlots.
+                    let n = 200;
+                    let p = |i: i32| i as f32 / n as f32 * (c.etendue + 2.0 * BORD) - BORD;
+                    let tour: Vec<f32> = (0..n).flat_map(|i| [(p(i), -BORD), (p(i), c.etendue + BORD), (-BORD, p(i)), (c.etendue + BORD, p(i))]).map(|(x, y)| c.hauteur(x, y)).collect();
+                    assert!(tour.iter().filter(|h| **h < MER).count() > tour.len() * 8 / 10, "graine {g}");
+                    // Chaque port touche la mer.
+                    for l in m.lieux.iter().filter(|l| l.contree == contree && l.milieu == "port") {
+                        let mer = (0..36).any(|k| { let b = k as f32 * 0.1745; (4..16).any(|d| c.hauteur(l.x as f32 + d as f32 * b.cos(), l.y as f32 + d as f32 * b.sin()) < MER) });
+                        assert!(mer, "graine {g} : {} loin de la mer", l.nom);
+                    }
+                }
             }
         }
         let mut m = Monde::default();
-        m.ajouter_contree(&t, &t.races, &mut Alea::new(4));
+        m.ajouter_contree(&t, &t.races, TypeMonde::Continents, None, &mut Alea::new(4));
         let (a, b) = (terrain(&m, 0, 4), terrain(&m, 0, 4));
         assert_eq!(a.pixels, b.pixels);
-        assert_eq!(a.pixels.len(), TAILLE * TAILLE * 4);
+        assert_eq!(a.pixels.len(), a.taille * a.taille * 4);
         assert!(!a.signes.is_empty());
     }
 }

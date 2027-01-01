@@ -447,7 +447,7 @@ class _EcranAccueilState extends State<EcranAccueil> {
                     child: ListTile(
                       leading: _Vignette(p),
                       title: Text(p['titre'] as String),
-                      subtitle: Text(p['erreur'] as String? ?? '${p['detail']}${p['perdue'] == true ? ' (terminée)' : ''}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(p['erreur'] as String? ?? '${p['detail']}${p['perdue'] == true ? ' (terminée)' : ''}', maxLines: p['erreur'] == null ? 2 : 6, overflow: TextOverflow.ellipsis),
                       onTap: p['erreur'] == null ? () => _ouvrir(p['dossier'] as String) : null,
                       trailing: PopupMenuButton<String>(
                         tooltip: 'Gérer cette partie',

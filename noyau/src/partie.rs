@@ -4,7 +4,7 @@ use crate::donjon::{Contenu, EtatPassage};
 use crate::hasard::Alea;
 use crate::image::Sujet;
 use crate::libre::Plan;
-use crate::monde::{But, EtatQuete, Habitant, Monde, Quete, Route};
+use crate::monde::{But, EtatQuete, Habitant, Monde, Passage, Quete, Route, TypeMonde};
 use crate::personnage::{Etat, Fiche, Personnage};
 use crate::race::{Dons, Race, trouver_race};
 use crate::recit;
@@ -13,7 +13,9 @@ use crate::theme::{GenreLieu, Theme};
 use crate::{Erreur, Resultat};
 use serde::{Deserialize, Serialize};
 
-pub const VERSION: u32 = 4;
+/// Les parties d'avant la version 5 (Questarium 0.7) ne s'ouvrent plus : le monde et le
+/// découpage du récit ont trop changé.
+pub const VERSION: u32 = 5;
 pub const GROUPE_MAX: usize = 4;
 const JOUR: i64 = 24 * 60;
 
@@ -41,6 +43,8 @@ pub struct Options {
     #[serde(default)]
     pub debut: String,
     pub groupe: Vec<Fiche>,
+    #[serde(default)]
+    pub type_monde: TypeMonde,
     #[serde(default)]
     pub graine: Option<u64>,
 }
@@ -77,6 +81,17 @@ pub struct Entree {
     /// Pour une image : son chemin dans le dossier de la partie.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// Chapitre de l'histoire où cela se passe.
+    #[serde(default)]
+    pub chapitre: usize,
+}
+
+/// Un chapitre finit avec une quête, un livre quand il ne reste plus de quête.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Chapitre {
+    pub livre: usize,
+    /// « Chapitre 2 », puis le nom de la quête qui l'a terminé.
+    pub titre: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -104,8 +119,6 @@ pub struct Information {
     pub texte: String,
 }
 const INFORMATIONS_MAX: usize = 300;
-/// Heures de marche pour passer d'une contrée à l'autre.
-const FRONTIERE: i64 = 6;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Partie {
@@ -164,6 +177,16 @@ pub struct Partie {
     /// Contrées dont l'histoire est finie, et dont le jeu a déjà montré la suite.
     #[serde(default)]
     pub finies: Vec<usize>,
+    /// Pour les contrées à venir ; celles qui existent ne changent pas.
+    pub type_monde: TypeMonde,
+    /// L'histoire : des livres, des chapitres, et ce qui attend la prochaine action.
+    pub livres: Vec<String>,
+    pub chapitres: Vec<Chapitre>,
+    #[serde(default)]
+    pub chapitre_fini: bool,
+    /// Titre du livre suivant, quand celui-ci est terminé.
+    #[serde(default)]
+    pub livre_suivant: Option<String>,
     /// Dernière entrée du journal racontée par l'IA.
     #[serde(default)]
     pub racontee: u64,
@@ -313,7 +336,8 @@ impl Partie {
         let graine = o.graine.unwrap_or(graine);
         let mut alea = Alea::new(graine);
         let mut monde = Monde::default();
-        let lieu = monde.ajouter_contree(&sans_homonymes(&theme, &groupe), &races_sans_homonymes(&races, &groupe), &mut alea);
+        let lieu = monde.ajouter_contree(&sans_homonymes(&theme, &groupe), &races_sans_homonymes(&races, &groupe), o.type_monde, None, &mut alea);
+        let livres = vec![monde.contrees[0].nom.clone()];
         monde.lieux[lieu].visite = true;
         monde.quetes[0].etat = EtatQuete::Proposee;
         let donneur = monde.quetes[0].donneur;
@@ -346,6 +370,11 @@ impl Partie {
             combat_habitant: None,
             agresse: false,
             finies: vec![],
+            type_monde: o.type_monde,
+            livres,
+            chapitres: vec![Chapitre { livre: 0, titre: "Chapitre 1".into() }],
+            chapitre_fini: false,
+            livre_suivant: None,
             racontee: 0,
             groupe,
             monde,
@@ -364,7 +393,7 @@ impl Partie {
         let h = &p.monde.habitants[donneur];
         let texte = format!(
             "{} : {}. {} {}, {} plutôt {}, vous fait signe : « {} Accepteriez-vous d'y aller ? »",
-            p.monde.contrees[0], l.nom, l.description, h.nom, h.metier, h.temperament, p.monde.quetes[0].texte
+            p.monde.contrees[0].nom, l.nom, l.description, h.nom, h.metier, h.temperament, p.monde.quetes[0].texte
         );
         p.dire(texte);
         Ok(p)
@@ -380,11 +409,24 @@ impl Partie {
     // ------------------------------------------------------------- journal
 
     pub(crate) fn noter(&mut self, genre: GenreEntree, texte: String, tirage: Option<Tirage>) {
-        self.ajouter(Entree { n: 0, minutes: 0, genre, texte, tirage, depuis: None, lieu: None, image: None });
+        self.ajouter(Entree { n: 0, minutes: 0, genre, texte, tirage, depuis: None, lieu: None, image: None, chapitre: 0 });
     }
     fn ajouter(&mut self, e: Entree) {
         self.derniere += 1;
-        self.nouvelles.push(Entree { n: self.derniere, minutes: self.minutes, lieu: Some(self.lieu), ..e });
+        self.nouvelles.push(Entree { n: self.derniere, minutes: self.minutes, lieu: Some(self.lieu), chapitre: self.chapitres.len() - 1, ..e });
+    }
+
+    /// Ouvre le chapitre ou le livre suivant. Seulement quand le joueur agit : le récit de
+    /// l'IA sur la fin d'une quête appartient encore au chapitre de cette quête.
+    fn tourner_la_page(&mut self) {
+        let livre = self.livre_suivant.take();
+        if !std::mem::take(&mut self.chapitre_fini) && livre.is_none() {
+            return;
+        }
+        self.livres.extend(livre);
+        let livre = self.livres.len() - 1;
+        let numero = self.chapitres.iter().filter(|c| c.livre == livre).count() + 1;
+        self.chapitres.push(Chapitre { livre, titre: format!("Chapitre {numero}") });
     }
     pub(crate) fn dire(&mut self, t: impl Into<String>) {
         self.noter(GenreEntree::Recit, t.into(), None);
@@ -698,20 +740,46 @@ impl Partie {
         ));
         for (i, vers, r) in self.monde.routes_de(self.lieu) {
             let x = &self.monde.lieux[vers];
+            if x.contree != l.contree {
+                continue; // proposé plus bas, avec les autres contrées
+            }
             let nom = if x.connu { format!("Aller à : {}", x.nom) } else { format!("Suivre une piste ({})", direction_carte(l.x, l.y, x.x, x.y)) };
             let sorte = if x.connu { format!("{}, ", x.sorte) } else { String::new() };
             v.push(self.offre(Categorie::Voyager, nom, format!("{sorte}{} h de marche", r.heures), vec![], Action::Voyager { route: i }));
         }
-        if l.genre == GenreLieu::Frontiere && !self.monde.frontiere_ouverte(self.lieu) {
-            v.push(self.offre(Categorie::Voyager, "Passer dans la contrée voisine", "Terres inconnues, 6 h de marche", vec![], Action::PasserFrontiere));
+        let sortie = self.monde.sortie(self.lieu);
+        if let Some(p) = sortie.filter(|p| self.inconnu_au_dela(*p)) {
+            let (libelle, detail) = match p {
+                Passage::Mer => ("Embarquer vers une terre inconnue", "Plusieurs heures de mer, peut-être plus d'un jour"),
+                Passage::Desert => ("Traverser le désert", "Terres inconnues, au moins seize heures de sable"),
+                Passage::Lac => ("Traverser le grand lac", "Terres inconnues, au moins dix heures de barque"),
+                Passage::Montagne => ("Franchir les hautes montagnes", "Terres inconnues, au moins quatorze heures de marche"),
+            };
+            v.push(self.offre(Categorie::Voyager, libelle, detail, vec![], Action::PasserFrontiere));
         }
-        if self.finies.contains(&l.contree) && l.genre != GenreLieu::Frontiere
-            && let Some((vers, heures)) = self.voisine()
-        {
-            let x = &self.monde.lieux[vers];
-            v.push(self.offre(Categorie::Voyager, format!("Partir pour une autre contrée : {}", self.monde.contrees[x.contree]), format!("{}, {heures} h de marche en passant la frontière", x.nom), vec![], Action::GagnerContree { lieu: vers }));
+        // D'un port ou d'un passage, ou quand tout est fini ici, on rejoint les contrées connues.
+        if sortie.is_some() || self.finies.contains(&l.contree) {
+            for (vers, heures) in self.accessibles() {
+                let x = &self.monde.lieux[vers];
+                if !x.connu {
+                    continue;
+                }
+                let c = &self.monde.contrees[x.contree];
+                let connue = self.monde.lieux.iter().any(|l| l.contree == x.contree && l.visite);
+                let libelle = if connue { format!("Retourner dans une contrée connue : {}", c.nom) } else { format!("Partir pour une autre contrée : {}", c.nom) };
+                v.push(self.offre(Categorie::Voyager, libelle, format!("{}, {heures} h de voyage", x.nom), vec![], Action::GagnerContree { lieu: vers }));
+            }
         }
         v
+    }
+
+    /// D'ici, peut-on partir vers une contrée qui n'existe pas encore ? Un passage ne mène qu'à
+    /// un endroit ; d'un port, on découvre une nouvelle terre quand on a vu toutes les autres.
+    fn inconnu_au_dela(&self, p: Passage) -> bool {
+        if p != Passage::Mer {
+            return !self.monde.frontiere_ouverte(self.lieu);
+        }
+        (0..self.monde.contrees.len()).all(|c| self.monde.lieux.iter().any(|l| l.contree == c && l.visite))
     }
 
     fn prix_auberge(&self) -> i32 {
@@ -752,6 +820,7 @@ impl Partie {
     pub fn agir(&mut self, action: Action) -> Resultat<()> {
         let mut suite = self.clone();
         suite.invitation = false;
+        suite.tourner_la_page();
         if let Action::Libre { plan, intention } = action {
             suite.invitation = invite(&intention);
             suite.libre(plan, &intention)?;
@@ -784,6 +853,7 @@ impl Partie {
     pub fn agir_en_disant(&mut self, action: Action, paroles: &str) -> Resultat<()> {
         let avant = self.clone();
         if !paroles.trim().is_empty() && !matches!(action, Action::Libre { .. }) {
+            self.tourner_la_page();
             self.noter(GenreEntree::Action, paroles.trim().to_string(), None);
         }
         self.agir(action).inspect_err(|_| *self = avant)?;
@@ -798,7 +868,7 @@ impl Partie {
             self.racontee = self.derniere;
             return;
         }
-        self.ajouter(Entree { n: 0, minutes: 0, genre: GenreEntree::Conte, texte: texte.trim().into(), tirage: None, depuis: Some(depuis), lieu: None, image: None });
+        self.ajouter(Entree { n: 0, minutes: 0, genre: GenreEntree::Conte, texte: texte.trim().into(), tirage: None, depuis: Some(depuis), lieu: None, image: None, chapitre: 0 });
         self.racontee = self.derniere;
     }
 
@@ -808,7 +878,7 @@ impl Partie {
             Sujet::Heros { numero } if numero < self.groupe.len() => self.groupe[numero].portrait = chemin.into(),
             Sujet::Habitant { numero } if numero < self.monde.habitants.len() => self.monde.habitants[numero].portrait = chemin.into(),
             Sujet::Lieu { numero } if numero < self.monde.lieux.len() => self.monde.lieux[numero].image = chemin.into(),
-            Sujet::Scene => self.ajouter(Entree { n: 0, minutes: 0, genre: GenreEntree::Image, texte: legende.trim().into(), tirage: None, depuis: None, lieu: None, image: Some(chemin.into()) }),
+            Sujet::Scene => self.ajouter(Entree { n: 0, minutes: 0, genre: GenreEntree::Image, texte: legende.trim().into(), tirage: None, depuis: None, lieu: None, image: Some(chemin.into()), chapitre: 0 }),
             _ => {}
         }
     }
@@ -823,15 +893,12 @@ impl Partie {
                 self.voyager(vers, r.heures);
             }
             Action::PasserFrontiere => {
-                let ici = self.lieu;
-                let vers = self.monde.ajouter_contree(&sans_homonymes(&t, &self.groupe), &races_sans_homonymes(&self.races, &self.groupe), &mut self.alea);
-                self.monde.routes.push(Route { a: ici, b: vers, heures: FRONTIERE });
-                self.dire(format!("Vous laissez derrière vous tout ce que vous connaissiez. Ici commence une autre contrée : {}.", self.monde.contrees.last().unwrap()));
-                self.voyager(vers, FRONTIERE);
+                let (vers, heures) = self.ouvrir_contree(self.lieu);
+                self.dire("Vous laissez derrière vous tout ce que vous connaissiez.");
+                self.voyager(vers, heures);
             }
-            Action::GagnerContree { .. } => {
-                let (vers, heures) = self.voisine().expect("choix offert, donc possible");
-                self.dire(format!("Vous passez la frontière et gagnez une autre contrée : {}.", self.monde.contrees[self.monde.lieux[vers].contree]));
+            Action::GagnerContree { lieu } => {
+                let (vers, heures) = self.accessibles().into_iter().find(|(v, _)| *v == lieu).expect("choix offert, donc possible");
                 self.voyager(vers, heures);
             }
             Action::Explorer { personnage } => self.explorer(personnage),
@@ -882,6 +949,8 @@ impl Partie {
             Action::RendreQuete { quete } => {
                 let q = self.monde.quetes[quete].clone();
                 self.monde.quetes[quete].etat = EtatQuete::Rendue;
+                self.chapitres.last_mut().unwrap().titre = q.titre.clone();
+                self.chapitre_fini = true;
                 self.or += q.recompense;
                 let h = &mut self.monde.habitants[q.donneur];
                 h.attitude = 2;
@@ -1019,11 +1088,27 @@ impl Partie {
         let t = self.theme();
         self.passer(heures * 60);
         self.deplacer(vers);
+        let ailleurs = self.monde.lieux[origine].contree != self.monde.lieux[vers].contree;
+        let passage = if ailleurs { self.monde.routes_de(vers).filter(|(_, v, _)| self.monde.lieux[*v].contree != self.monde.lieux[vers].contree).find_map(|(.., r)| self.monde.sortie(r.a)) } else { None };
         let premiere = !self.monde.lieux[vers].visite;
         self.monde.lieux[vers].connu = true;
         self.monde.lieux[vers].visite = true;
         let l = self.monde.lieux[vers].clone();
-        self.dire(if premiere {
+        if let Some(p) = passage {
+            let c = &self.monde.contrees[l.contree];
+            let chemin = match p {
+                Passage::Mer => "La côte s'efface derrière vous, puis il n'y a plus que la houle et le cri des mouettes. Enfin, une terre se dessine à l'horizon",
+                Passage::Desert => "Le désert n'en finit pas : des dunes, de la soif, et des nuits glacées. Puis l'herbe revient",
+                Passage::Lac => "La rive disparaît dans la brume, et l'on n'entend plus que les rames. Puis l'autre bord du grand lac apparaît",
+                Passage::Montagne => "Le sentier grimpe jusqu'aux neiges, et l'air se fait rare. De l'autre côté, une vallée s'ouvre enfin",
+            };
+            let embarque = if c.ile && p != Passage::Mer { ", et un dernier bateau vous y dépose" } else { "" };
+            let t = format!("{chemin}{embarque} : {}.", c.nom);
+            self.dire(t);
+        }
+        self.dire(if ailleurs {
+            format!("{} {heures} h de voyage. {} : {}. {}", if premiere { "Après" } else { "Encore" }, if premiere { "Vous arrivez" } else { "Vous revoici" }, l.nom, if premiere { l.description.as_str() } else { "" }).trim().into()
+        } else if premiere {
             format!("Après {heures} h de marche sous un {}, vous arrivez : {}. {}", recit::sous(&self.meteo), l.nom, l.description)
         } else {
             format!("{heures} h de marche. Vous revoici : {}.", l.nom)
@@ -1034,8 +1119,14 @@ impl Partie {
                 h.rencontre = true;
             }
         }
-        if self.alea.pourcent(35) {
-            let milieu = if l.genre == GenreLieu::Sauvage { l.milieu } else { "route".into() };
+        // Personne n'attaque en pleine mer, ni au milieu du lac.
+        if !matches!(passage, Some(Passage::Mer | Passage::Lac)) && self.alea.pourcent(35) {
+            let milieu = match passage {
+                Some(Passage::Montagne) => "montagne".into(),
+                Some(Passage::Desert) => "landes".into(),
+                _ if l.genre == GenreLieu::Sauvage => l.milieu,
+                _ => "route".into(),
+            };
             let a = composer(&t, &self.groupe, self.difficulte, &milieu, false, &mut self.alea);
             self.menacer(a, Some(origine), "En chemin");
         }
@@ -1380,30 +1471,37 @@ impl Partie {
 
     // ------------------------------------------------------------- et ensuite ?
 
-    /// Où mène la frontière de cette contrée, si elle est ouverte, et à combien d'heures d'ici.
-    fn voisine(&self) -> Option<(usize, i64)> {
-        let contree = self.monde.lieux[self.lieu].contree;
+    /// Le premier lieu que l'on atteint dans chacune des autres contrées, et à combien d'heures
+    /// d'ici ; la contrée la plus récente d'abord.
+    fn accessibles(&self) -> Vec<(usize, i64)> {
         let mut heures = vec![i64::MAX; self.monde.lieux.len()];
         heures[self.lieu] = 0;
         let mut a_voir = vec![self.lieu];
-        // La contrée la plus récente d'abord : revenir en arrière n'est pas la suite.
-        let mut mieux: Option<(usize, i64)> = None;
+        let mut entrees: Vec<Option<(usize, i64)>> = vec![None; self.monde.contrees.len()];
         while let Some(k) = (0..a_voir.len()).min_by_key(|k| heures[a_voir[*k]]) {
             let l = a_voir.swap_remove(k);
+            entrees[self.monde.lieux[l].contree].get_or_insert((l, heures[l]));
             for (_, v, r) in self.monde.routes_de(l) {
                 let h = heures[l] + r.heures;
-                if h >= heures[v] {
-                    continue;
-                }
-                heures[v] = h;
-                if self.monde.lieux[v].contree == contree {
-                    a_voir.push(v);
-                } else if mieux.is_none_or(|(m, _)| m == v || self.monde.lieux[v].contree > self.monde.lieux[m].contree) {
-                    mieux = Some((v, h));
+                if h < heures[v] {
+                    heures[v] = h;
+                    if !a_voir.contains(&v) {
+                        a_voir.push(v);
+                    }
                 }
             }
         }
-        mieux.filter(|(v, _)| self.monde.lieux[*v].contree > contree)
+        entrees[self.monde.lieux[self.lieu].contree] = None;
+        entrees.into_iter().rev().flatten().collect()
+    }
+
+    /// Crée la contrée qui commence après ce lieu.
+    fn ouvrir_contree(&mut self, sortie: usize) -> (usize, i64) {
+        let passage = self.monde.sortie(sortie).unwrap_or(Passage::Montagne);
+        let heures = passage.heures(&mut self.alea);
+        let vers = self.monde.ajouter_contree(&sans_homonymes(&self.theme(), &self.groupe), &races_sans_homonymes(&self.races, &self.groupe), self.type_monde, Some(passage), &mut self.alea);
+        self.monde.routes.push(Route { a: sortie, b: vers, heures });
+        (vers, heures)
     }
 
     /// Quand il n'y a plus de quête en vue : d'abord quelqu'un d'ici qui a besoin d'aide, puis,
@@ -1427,23 +1525,32 @@ impl Partie {
             let texte = format!("{}, {}, cherche de l'aide : {}.", h.nom, h.metier, self.monde.lieux[lieu].nom);
             if self.apprendre(None, &texte) {
                 self.monde.lieux[lieu].connu = true;
-                self.dire(format!("Sur la route, un colporteur vous arrête pour vous donner des nouvelles. {texte} Parlez-lui, vous en saurez plus."));
+                self.dire(format!("Un colporteur vous arrête pour vous donner des nouvelles. {texte} Parlez-lui, vous en saurez plus."));
             }
             return;
         }
         self.finies.push(contree);
-        let frontiere = self.monde.lieux.iter().position(|l| l.contree == contree && l.genre == GenreLieu::Frontiere).expect("toute contrée a une frontière");
-        self.monde.lieux[frontiere].connu = true;
-        if !self.monde.frontiere_ouverte(frontiere) || self.voisine().is_none() {
-            let vers = self.monde.ajouter_contree(&sans_homonymes(&self.theme(), &self.groupe), &races_sans_homonymes(&self.races, &self.groupe), &mut self.alea);
-            self.monde.routes.push(Route { a: frontiere, b: vers, heures: FRONTIERE });
+        // Une contrée où l'on a encore à faire, sinon une nouvelle.
+        let suivante = |p: &Partie| p.accessibles().into_iter().find(|(v, _)| !p.finies.contains(&p.monde.lieux[*v].contree));
+        let vers = match suivante(self) {
+            Some((v, _)) => v,
+            None => {
+                let sorties: Vec<usize> = (0..self.monde.lieux.len()).filter(|&i| self.monde.lieux[i].contree == contree && self.monde.sortie(i).is_some()).collect();
+                let sortie = *sorties.iter().find(|i| !self.monde.frontiere_ouverte(**i)).or(sorties.first()).expect("toute contrée a une sortie");
+                self.ouvrir_contree(sortie).0
+            }
+        };
+        // Le chemin : le dernier lieu d'ici, puis celui où l'on arrive.
+        let bout = self.monde.routes_de(vers).map(|(_, v, _)| v).find(|v| self.monde.lieux[*v].contree == contree);
+        if let Some(b) = bout {
+            self.monde.lieux[b].connu = true;
         }
-        let Some((vers, _)) = self.voisine() else { return };
         self.monde.lieux[vers].connu = true;
-        let nom = self.monde.contrees[self.monde.lieux[vers].contree].clone();
+        let nom = self.monde.contrees[self.monde.lieux[vers].contree].nom.clone();
         let village = self.monde.lieux[vers].nom.clone();
+        self.livre_suivant = Some(nom.clone());
         let appel = self.monde.quetes.iter().position(|q| q.etat == EtatQuete::Cachee && self.monde.habitants[q.donneur].lieu == vers && !self.monde.habitants[q.donneur].mort);
-        let mut texte = format!("Il n'y a plus rien ici qui réclame votre aide, et l'on parle de vous jusqu'au-delà de la frontière. Un messager couvert de poussière finit par vous trouver : il vient d'une autre contrée, {nom}.");
+        let mut texte = format!("Il n'y a plus rien ici qui réclame votre aide, et l'on parle de vous bien au-delà de cette contrée. Un messager épuisé par le voyage finit par vous trouver : il vient de loin. Sa contrée s'appelle {nom}.");
         if let Some(k) = appel {
             self.monde.quetes[k].etat = EtatQuete::Proposee;
             let q = &self.monde.quetes[k];
@@ -1451,8 +1558,9 @@ impl Partie {
             texte += &format!(" {}, {} ({village}), vous fait dire : « {} »", h.nom, h.metier, q.texte);
         }
         self.dire(texte);
-        self.informer(format!("L'aventure continue dans une autre contrée : {nom}. Vous pouvez partir d'ici, ou par la frontière : {}.", self.monde.lieux[frontiere].nom));
-        self.retenir(&format!("La contrée {} n'a plus besoin du groupe. On l'attend ailleurs : {nom}.", self.monde.contrees[contree]));
+        let passage = bout.map_or(String::new(), |b| format!(" Le passage : {}.", self.monde.lieux[b].nom));
+        self.informer(format!("L'aventure continue dans une autre contrée : {nom}. Vous pouvez partir d'ici.{passage} La carte de cette contrée reste, et vous pourrez y revenir."));
+        self.retenir(&format!("La contrée {} n'a plus besoin du groupe. On l'attend ailleurs : {nom}.", self.monde.contrees[contree].nom));
     }
 
     // ------------------------------------------------------------- donjon

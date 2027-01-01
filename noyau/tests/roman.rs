@@ -12,6 +12,7 @@ fn options() -> Options {
         mort_definitive: false,
         debut: "Il pleuvait depuis *trois* jours.".into(),
         groupe: ["guerrier", "mage"].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), ..Fiche::default() }).collect(),
+        type_monde: Default::default(),
         graine: Some(8),
     }
 }
@@ -39,7 +40,7 @@ fn la_partie_est_un_roman() {
     s.illustrer(Sujet::Scene, "La place du village", b"image", "png").unwrap();
 
     let p = atelier_noyau::ouvrir_projet(&d).unwrap();
-    assert_eq!((p.infos.titre.as_str(), p.chapitres.len(), p.chapitres[0].titre.as_str()), ("Le val d'or", 1, "Jour 1"));
+    assert_eq!((p.infos.titre.as_str(), p.chapitres.len(), p.chapitres[0].titre.as_str()), ("Le val d'or", 1, "Chapitre 1"));
     let types: Vec<_> = p.types_fiches.iter().map(|t| (t.id.as_str(), t.fiches.len())).collect();
     assert_eq!(types.iter().map(|t| t.0).collect::<Vec<_>>(), ["lieux", "objets", "personnages", "quetes", "races"]);
     assert!(types.iter().all(|t| t.1 > 0 || t.0 == "objets"), "{types:?}");
@@ -88,38 +89,83 @@ fn revenir_en_arriere_retire_la_suite() {
         }
     }
     dire(&mut s, "Je chante.");
-    assert!(atelier_noyau::ouvrir_projet(&s.dossier).unwrap().chapitres.len() > 1);
+    assert_ne!(manuscrit(&s.dossier), avant);
     s.restaurer(s.sauvegardes().unwrap().len() - 1).unwrap();
     assert_eq!(manuscrit(&s.dossier), avant);
     assert_eq!(atelier_noyau::ouvrir_projet(&s.dossier).unwrap().chapitres.len(), 1);
 }
 
+/// Le message est clair, et rien n'est touché.
 #[test]
-fn parties_de_la_version_precedente() {
+fn une_partie_trop_ancienne_n_est_ni_ouverte_ni_effacee() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = Session::creer(dir.path(), Partie::nouvelle(options(), 0).unwrap()).unwrap();
+    let etat = s.dossier.join("partie/etat.json");
+    let mut v: serde_json::Value = serde_json::from_slice(&fs::read(&etat).unwrap()).unwrap();
+    v["version"] = 4.into();
+    v["monde"]["contrees"] = serde_json::json!(["Marches d'Ormeval"]);
+    fs::write(&etat, v.to_string()).unwrap();
+    let avant = (fs::read(&etat).unwrap(), manuscrit(&s.dossier));
+    let l = lister(dir.path()).unwrap();
+    assert!(l[0].erreur.as_ref().unwrap().contains("avant la version 0.7"), "{:?}", l[0].erreur);
+    assert!(Session::ouvrir(&s.dossier).err().unwrap().to_string().contains("avant la version 0.7"));
+    assert_eq!((fs::read(&etat).unwrap(), manuscrit(&s.dossier)), avant);
+}
+
+/// Un seul manuscrit : scène = lieu, chapitre = quête, livre = toutes les quêtes.
+#[test]
+fn livres_chapitres_et_scenes() {
+    use questarium_noyau::monde::EtatQuete;
     let dir = tempfile::tempdir().unwrap();
     let mut s = Session::creer(dir.path(), Partie::nouvelle(options(), 0).unwrap()).unwrap();
-    dire(&mut s, "Je regarde autour de moi.");
     let d = s.dossier.clone();
-    for f in ["journal", "sauvegardes", "etat.json"] {
-        fs::rename(d.join("partie").join(f), d.join(f)).unwrap();
+    let plan = || -> Vec<(String, String, usize)> {
+        let p = atelier_noyau::ouvrir_projet(&d).unwrap();
+        assert_eq!(p.infos.niveaux_du_roman(), Some(vec!["Livre".to_string()]));
+        p.chapitres.iter().map(|c| (c.livre.clone().unwrap(), c.titre.clone(), c.scenes.len())).collect()
+    };
+    let livre1 = plan()[0].0.clone();
+    assert_eq!(plan(), [(livre1.clone(), "Chapitre 1".into(), 1)]);
+    // Le temps qui passe ne coupe pas la scène ; un changement de lieu, si.
+    dire(&mut s, "Je chante.");
+    s.partie.minutes += 3 * 24 * 60;
+    dire(&mut s, "Je danse.");
+    assert_eq!(plan()[0].2, 1);
+    let ici = s.partie.lieu;
+    let rendre = |s: &mut Session, q: usize| {
+        s.partie.monde.quetes[q].etat = EtatQuete::Accomplie;
+        s.partie.lieu = s.partie.monde.habitants[s.partie.monde.quetes[q].donneur].lieu;
+        (s.partie.menace, s.partie.combat) = (None, None);
+        s.agir(Action::RendreQuete { quete: q }).unwrap();
+    };
+    let n = s.partie.monde.quetes.len();
+    let titre = s.partie.monde.quetes[0].titre.clone();
+    rendre(&mut s, 0);
+    assert_eq!(s.partie.lieu, ici);
+    // Le récit de l'IA sur la fin de la quête reste dans le chapitre de la quête.
+    let depuis = s.partie.derniere;
+    s.raconter("Le village fait la fête.", depuis, true).unwrap();
+    assert_eq!(plan(), [(livre1.clone(), titre.clone(), 1)]);
+    dire(&mut s, "Je repars.");
+    assert_eq!(plan(), [(livre1.clone(), titre.clone(), 1), (livre1.clone(), "Chapitre 2".into(), 1)]);
+    for q in 1..n {
+        rendre(&mut s, q);
     }
-    for f in ["partie", "manuscrit", "fiches", "modeles", "medias"] {
-        fs::remove_dir_all(d.join(f)).unwrap();
-    }
-    fs::remove_file(d.join("projet.json")).unwrap();
-    let journal = d.join("journal/jour-0001.jsonl");
-    let lignes: Vec<String> = fs::read_to_string(&journal).unwrap().lines().map(|l| {
-        let mut v: serde_json::Value = serde_json::from_str(l).unwrap();
-        v.as_object_mut().unwrap().remove("lieu");
-        v.to_string() + "\n"
-    }).collect();
-    fs::write(&journal, lignes.concat()).unwrap();
-
-    assert_eq!(lister(dir.path()).unwrap()[0].titre, "Le val d'or");
-    let s = Session::ouvrir(&d).unwrap();
-    assert_eq!(s.journal.len(), lignes.len());
-    assert!(!d.join("etat.json").exists());
-    assert!(manuscrit(&d).contains("*Je regarde autour de moi.*"));
+    assert_eq!(s.partie.finies, [0]);
+    assert!(plan().iter().all(|c| c.0 == livre1) && plan().len() == n);
+    dire(&mut s, "En route.");
+    let p = plan();
+    assert!(p.len() == n + 1 && p[n].0 != livre1 && p[n].1 == "Chapitre 1", "{p:?}");
+    let livre2 = atelier_noyau::lire_document(&d, &format!("{}/_livre.md", p[n].0)).unwrap().meta["titre"].clone();
+    assert_eq!(livre2, s.partie.monde.contrees[1].nom.as_str());
+    assert_eq!(Session::ouvrir(&d).unwrap().partie, s.partie);
+    // Un titre choisi par le joueur reste ; un retour en arrière retire livres et chapitres à venir.
+    s.restaurer(s.sauvegardes().unwrap().len() - 1).unwrap();
+    assert_eq!(plan(), [(livre1.clone(), "Chapitre 1".into(), 1)]);
+    let chapitre = atelier_noyau::ouvrir_projet(&d).unwrap().chapitres[0].chemin.clone();
+    retoucher(&d, &format!("{chapitre}/_chapitre.md"), &[("titre", "Mon début".into())]);
+    rendre(&mut s, 0);
+    assert_eq!(plan()[0].1, "Mon début");
 }
 
 /// Après une première synchronisation, « .synchro/etat.json » était pris pour une partie illisible.

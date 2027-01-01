@@ -108,6 +108,10 @@ class ReglagesAventure {
   /// Ce que le joueur veut que l'IA sache de ce monde.
   String get monde => (_json['monde'] as String?) ?? '';
   set monde(String v) => _json['monde'] = v;
+
+  /// « continents » ou « iles », pour les contrées à venir ; null : comme au départ.
+  String? get typeMonde => _json['type_monde'] as String?;
+  set typeMonde(String? v) => _json['type_monde'] = v;
 }
 
 class Reglages extends ChangeNotifier {
@@ -273,6 +277,12 @@ class Reglages extends ChangeNotifier {
   int? couleurPage;
   double tailleInterface = 1;
 
+  /// Écran de jeu : part de hauteur de chaque bloc du panneau de gauche, blocs repliés, et
+  /// largeur des panneaux (null = selon l'écran).
+  Map<String, double> blocs = {};
+  Set<String> blocsFermes = {'monde'};
+  double? largeurGroupe, largeurLieu;
+
   // ----- Dictée : « systeme » (iPad, Android) ou « whisper » (hors ligne).
   String moteurDictee = 'systeme';
   String modeleWhisper = 'small';
@@ -352,6 +362,10 @@ class Reglages extends ChangeNotifier {
       interligne = (j['interligne'] as num?)?.toDouble() ?? interligne;
       couleurPage = (j['couleurPage'] as int?) ?? couleurPage;
       tailleInterface = (j['tailleInterface'] as num?)?.toDouble() ?? tailleInterface;
+      blocs = {for (final e in ((j['blocs'] as Map?) ?? const {}).entries) if (e.value is num && (e.value as num) > 0) '${e.key}': (e.value as num).toDouble()};
+      if (j['blocsFermes'] case final List l) blocsFermes = {for (final e in l) '$e'};
+      largeurGroupe = (j['largeurGroupe'] as num?)?.toDouble();
+      largeurLieu = (j['largeurLieu'] as num?)?.toDouble();
       moteurDictee = (j['moteurDictee'] as String?) ?? moteurDictee;
       modeleWhisper = (j['modeleWhisper'] as String?) ?? modeleWhisper;
       for (final cle in _cartes.keys.toList()) {
@@ -409,6 +423,10 @@ class Reglages extends ChangeNotifier {
             'interligne': interligne,
             'couleurPage': couleurPage,
             'tailleInterface': tailleInterface,
+            'blocs': blocs,
+            'blocsFermes': [...blocsFermes],
+            'largeurGroupe': ?largeurGroupe,
+            'largeurLieu': ?largeurLieu,
             'moteurDictee': moteurDictee,
             'modeleWhisper': modeleWhisper,
             for (final e in _cartes.entries) e.key == 'taille' ? 'tailleCartes' : 'carte${e.key[0].toUpperCase()}${e.key.substring(1)}': e.value,

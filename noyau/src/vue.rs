@@ -25,9 +25,12 @@ pub fn vue(p: &Partie) -> Value {
         "monnaie": t.monnaie,
         "remedes": p.remedes,
         "nom_remede": t.remede,
-        "lieu": { "nom": l.nom, "sorte": l.sorte, "description": l.description, "contree": p.monde.contrees[l.contree], "numero": p.lieu, "image": l.image },
+        "lieu": { "nom": l.nom, "sorte": l.sorte, "description": l.description, "contree": p.monde.contrees[l.contree].nom, "numero": p.lieu, "image": l.image },
         "groupe": groupe(p),
-        "carte": carte(p),
+        "carte": carte(p, l.contree),
+        "cartes": cartes(p),
+        "type_monde": p.type_monde,
+        "histoire": histoire(p),
         "donjon": donjon(p),
         "combat": combat(p),
         "quetes": quetes(p),
@@ -90,8 +93,25 @@ fn races(p: &Partie) -> Vec<Value> {
     decrire_races(&p.races, &p.theme())
 }
 
-fn carte(p: &Partie) -> Value {
-    let contree = p.monde.lieux[p.lieu].contree;
+/// Le roman : livre et chapitre en cours, et tous les chapitres.
+fn histoire(p: &Partie) -> Value {
+    let c = p.chapitres.last().expect("toute partie a un chapitre");
+    let numero = p.chapitres.iter().filter(|x| x.livre == c.livre).count();
+    let chapitres: Vec<Value> = (0..p.chapitres.len())
+        .map(|i| {
+            let x = &p.chapitres[i];
+            json!({ "livre": x.livre + 1, "titre_livre": p.livres[x.livre], "numero": p.chapitres[..=i].iter().filter(|y| y.livre == x.livre).count(), "titre": x.titre })
+        })
+        .collect();
+    json!({ "livre": c.livre + 1, "titre_livre": p.livres[c.livre], "chapitre": numero, "chapitres": chapitres })
+}
+
+/// Les cartes des contrées où le groupe est déjà allé, dans l'ordre : elles ne se perdent jamais.
+fn cartes(p: &Partie) -> Vec<Value> {
+    (0..p.monde.contrees.len()).filter(|c| p.monde.lieux.iter().any(|l| l.contree == *c && l.visite)).map(|c| carte(p, c)).collect()
+}
+
+fn carte(p: &Partie, contree: usize) -> Value {
     let lieux: Vec<Value> = p
         .monde
         .lieux
@@ -116,7 +136,7 @@ fn carte(p: &Partie) -> Value {
             json!({ "ax": a.x, "ay": a.y, "bx": bx, "by": by, "sure": sure })
         })
         .collect();
-    json!({ "cle": format!("{}-{contree}", p.graine), "contree": p.monde.contrees[contree], "lieux": lieux, "routes": routes })
+    json!({ "cle": format!("{}-{contree}", p.graine), "numero": contree, "contree": p.monde.contrees[contree].nom, "ile": p.monde.contrees[contree].ile, "etendue": p.monde.contrees[contree].etendue, "finie": p.finies.contains(&contree), "ici": p.monde.lieux[p.lieu].contree == contree, "lieux": lieux, "routes": routes })
 }
 
 fn donjon(p: &Partie) -> Value {

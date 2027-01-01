@@ -17,7 +17,7 @@ pub struct Lieu {
     pub milieu: String,
     pub description: String,
     pub contree: usize,
-    /// Position sur la carte de la contrée, de 0 à 100.
+    /// Position sur la carte de la contrée, de 0 à son étendue.
     pub x: i32,
     pub y: i32,
     pub connu: bool,
@@ -31,6 +31,99 @@ pub struct Lieu {
     #[serde(default)]
     pub image: String,
 }
+
+/// Le monde de l'aventure, choisi par le joueur.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TypeMonde {
+    /// De grandes terres, séparées par un désert, un lac ou de hautes montagnes.
+    #[default]
+    Continents,
+    /// Chaque contrée est une île ; on passe de l'une à l'autre par les ports.
+    Iles,
+}
+
+impl TypeMonde {
+    /// Pour l'IA.
+    pub fn phrase(self) -> &'static str {
+        match self {
+            TypeMonde::Continents => "Le monde est fait de grands continents.",
+            TypeMonde::Iles => "Le monde est un archipel : chaque contrée est une île, et l'on va de l'une à l'autre en bateau, de port en port.",
+        }
+    }
+}
+
+/// Ce qu'il faut traverser pour passer d'une contrée à l'autre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Passage {
+    Mer,
+    Desert,
+    Lac,
+    Montagne,
+}
+
+impl Passage {
+    /// Le milieu d'un lieu d'où l'on quitte la contrée.
+    pub fn milieu(self) -> &'static str {
+        match self {
+            Passage::Mer => "port",
+            Passage::Desert => "desert",
+            Passage::Lac => "lac",
+            Passage::Montagne => "montagne",
+        }
+    }
+    pub fn heures(self, alea: &mut Alea) -> i64 {
+        let (a, b) = match self {
+            Passage::Mer => (12, 30),
+            Passage::Desert => (16, 28),
+            Passage::Lac => (10, 16),
+            Passage::Montagne => (14, 24),
+        };
+        i64::from(alea.entre(a, b))
+    }
+}
+
+/// Un côté de la carte occupé par ce qui sépare de la contrée voisine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Bord {
+    /// 0 ouest, 1 est, 2 nord, 3 sud.
+    pub cote: u8,
+    pub passage: Passage,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Contree {
+    pub nom: String,
+    pub ile: bool,
+    /// Côté de la carte : les lieux sont placés de 0 à cette valeur.
+    pub etendue: i32,
+    pub bords: Vec<Bord>,
+}
+
+/// Ce que contient une contrée selon sa taille.
+struct Taille {
+    etendue: i32,
+    lieux: (i32, i32),
+    donjons: (i32, i32),
+    villes: usize,
+    villages: usize,
+    sorties: usize,
+}
+const TAILLES: [Taille; 4] = [
+    Taille { etendue: 100, lieux: (8, 12), donjons: (2, 3), villes: 1, villages: 2, sorties: 1 },
+    Taille { etendue: 140, lieux: (14, 18), donjons: (3, 4), villes: 1, villages: 4, sorties: 2 },
+    Taille { etendue: 190, lieux: (22, 28), donjons: (5, 6), villes: 2, villages: 6, sorties: 2 },
+    Taille { etendue: 250, lieux: (34, 42), donjons: (7, 9), villes: 3, villages: 9, sorties: 3 },
+];
+
+/// Éloignement du centre d'une île, de 0 au milieu à 1 au bord de la carte : un carré aux coins ronds.
+pub(crate) fn rayon_ile(x: f32, y: f32, etendue: f32) -> f32 {
+    let f = |v: f32| (v / etendue * 2.0 - 1.0).abs().powf(2.2);
+    (f(x) + f(y)).powf(1.0 / 2.2)
+}
+/// Là où passe le rivage d'une île.
+pub(crate) const RIVAGE: f32 = 0.80;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Route {
@@ -199,7 +292,7 @@ pub struct Quete {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Monde {
-    pub contrees: Vec<String>,
+    pub contrees: Vec<Contree>,
     pub lieux: Vec<Lieu>,
     pub routes: Vec<Route>,
     pub habitants: Vec<Habitant>,
@@ -224,35 +317,71 @@ impl Monde {
         self.habitants.iter().enumerate().filter(move |(_, h)| h.lieu == lieu && !h.mort && h.recrute.is_none())
     }
 
+    /// Ce qui commence après ce lieu, si l'on peut y quitter la contrée.
+    pub fn sortie(&self, lieu: usize) -> Option<Passage> {
+        let l = &self.lieux[lieu];
+        match (l.genre, l.milieu.as_str()) {
+            (GenreLieu::Ville, "port") => Some(Passage::Mer),
+            (GenreLieu::Frontiere, "desert") => Some(Passage::Desert),
+            (GenreLieu::Frontiere, "lac") => Some(Passage::Lac),
+            (GenreLieu::Frontiere, _) => Some(Passage::Montagne),
+            _ => None,
+        }
+    }
+
     /// Le passage de frontière d'une contrée mène-t-il déjà quelque part ?
     pub fn frontiere_ouverte(&self, lieu: usize) -> bool {
         self.routes_de(lieu).any(|(_, v, _)| self.lieux[v].contree != self.lieux[lieu].contree)
     }
 
-    /// Crée une contrée de huit à douze lieux et renvoie son lieu d'arrivée (un village).
-    pub fn ajouter_contree(&mut self, theme: &Theme, races: &[Race], alea: &mut Alea) -> usize {
+    /// Crée une contrée et renvoie son lieu d'arrivée : un port si l'on vient par la mer,
+    /// un village sinon. `venue` : ce que le groupe traverse pour y arriver.
+    pub fn ajouter_contree(&mut self, theme: &Theme, races: &[Race], genre: TypeMonde, venue: Option<Passage>, alea: &mut Alea) -> usize {
         let contree = self.contrees.len();
-        let nom = self.nom_neuf(&theme.contrees, |m, n| m.contrees.iter().any(|c| c == n), alea);
-        self.contrees.push(nom);
+        let ile = genre == TypeMonde::Iles;
+        // L'aventure commence dans une contrée petite ou moyenne ; ensuite, tout est possible.
+        let d = alea.entre(1, 100);
+        let t = &TAILLES[if contree == 0 { usize::from(d > 50) } else { [20, 55, 85].iter().filter(|s| d > **s).count() }];
+        let noms = if ile && !theme.iles.is_empty() { &theme.iles } else { &theme.contrees };
+        let nom = self.nom_neuf(noms, |m, n| m.contrees.iter().any(|c| c.nom == n), alea);
+
+        let mut bords = vec![];
+        if !ile {
+            let mut cotes = vec![0, 1, 2, 3];
+            alea.melanger(&mut cotes);
+            let mut passages = vec![Passage::Desert, Passage::Lac, Passage::Montagne];
+            alea.melanger(&mut passages);
+            bords.extend(cotes.pop().filter(|_| venue.is_some()).map(|cote| Bord { cote, passage: venue.unwrap() }));
+            bords.extend((0..t.sorties).filter_map(|i| Some(Bord { cote: cotes.pop()?, passage: passages[i % passages.len()] })));
+        }
+        let arrivees = usize::from(!ile && venue.is_some());
+        self.contrees.push(Contree { nom, ile, etendue: t.etendue, bords: bords.clone() });
         let premier = self.lieux.len();
 
-        let total = alea.entre(8, 12);
-        let donjons = if total >= 11 { 3 } else { 2 };
-        let villages = if total >= 10 { 3 } else { 2 };
-        let mut genres = vec![GenreLieu::Village, GenreLieu::Ville, GenreLieu::Frontiere];
-        genres.extend((1..villages).map(|_| GenreLieu::Village));
-        genres.extend((0..donjons).map(|_| GenreLieu::Donjon));
-        while genres.len() < total as usize {
-            genres.push(GenreLieu::Sauvage);
+        let total = alea.entre(t.lieux.0, t.lieux.1) as usize;
+        let par_mer = ile || venue == Some(Passage::Mer);
+        // Le lieu d'arrivée, puis la ville ou le village que l'on connaît aussi dès le départ.
+        let mut plan: Vec<(GenreLieu, Option<Bord>)> = if par_mer { vec![(GenreLieu::Ville, None), (GenreLieu::Village, None)] } else { vec![(GenreLieu::Village, None), (GenreLieu::Ville, None)] };
+        plan.extend(bords.iter().skip(arrivees).map(|b| (GenreLieu::Frontiere, Some(*b))));
+        plan.extend((1..t.villes).map(|_| (GenreLieu::Ville, None)));
+        let villages = t.villages + usize::from(t.etendue == 100 && total >= 10);
+        plan.extend((1..villages).map(|_| (GenreLieu::Village, None)));
+        let donjons = if t.etendue == 100 { if total >= 11 { 3 } else { 2 } } else { alea.entre(t.donjons.0, t.donjons.1) };
+        plan.extend((0..donjons).map(|_| (GenreLieu::Donjon, None)));
+        while plan.len() < total {
+            plan.push((GenreLieu::Sauvage, None));
         }
-        for (i, g) in genres.iter().enumerate() {
-            let (x, y) = self.place(premier, *g, i == 0, alea);
-            self.ajouter_lieu(theme, contree, *g, x, y, alea);
+        for (i, (g, bord)) in plan.iter().enumerate() {
+            let port = *g == GenreLieu::Ville && (ile || (par_mer && i == 0));
+            let bord = bord.or_else(|| bords.first().copied().filter(|_| i == 0 && arrivees == 1));
+            let (x, y) = self.place(contree, premier, *g, i == 0, bord, alea);
+            let milieu = if port { Some("port") } else { bord.filter(|_| *g == GenreLieu::Frontiere).map(|b| b.passage.milieu()) };
+            self.ajouter_lieu(theme, contree, *g, milieu, x, y, alea);
         }
         self.relier(premier, alea);
         self.peupler(theme, races, premier, alea);
         self.proposer_quetes(theme, premier, alea);
-        // Au départ, on connaît le village, ce qui y touche et la ville.
+        // Au départ, on connaît le lieu d'arrivée et la ville ou le village le plus utile.
         self.lieux[premier].connu = true;
         self.lieux[premier + 1].connu = true;
         premier
@@ -267,30 +396,55 @@ impl Monde {
         (2..).map(|k| format!("{base} {k}")).find(|n| !pris(self, n)).unwrap()
     }
 
-    /// Une place pas trop près des autres. Le village de départ est au centre, la frontière au bord.
-    fn place(&self, premier: usize, g: GenreLieu, depart: bool, alea: &mut Alea) -> (i32, i32) {
-        let mut mieux = ((50, 50), -1);
-        for _ in 0..40 {
-            let p = if depart {
-                (alea.entre(35, 65), alea.entre(35, 65))
-            } else if g == GenreLieu::Frontiere {
-                (*alea.choisir(&[5, 95]), alea.entre(15, 85))
+    /// Une place pas trop près des autres. On arrive au centre, ou du côté d'où l'on vient ;
+    /// un passage est au bord, et les villes d'une île sont sur la côte.
+    fn place(&self, contree: usize, premier: usize, g: GenreLieu, depart: bool, bord: Option<Bord>, alea: &mut Alea) -> (i32, i32) {
+        let c = &self.contrees[contree];
+        let e = c.etendue;
+        let part = |p: i32| e * p / 100;
+        let mut mieux = ((e / 2, e / 2), -1);
+        let ecart = 22 + (e - 100) / 30;
+        for _ in 0..60 {
+            let p = if let Some(b) = bord {
+                let (fond, large) = if depart { (alea.entre(19, 25), alea.entre(part(25), part(75))) } else { (if b.passage == Passage::Lac { alea.entre(14, 17) } else { alea.entre(10, 13) }, alea.entre(part(18), part(82))) };
+                match b.cote {
+                    0 => (fond, large),
+                    1 => (e - fond, large),
+                    2 => (large, fond),
+                    _ => (large, e - fond),
+                }
+            } else if c.ile {
+                let (x, y) = (alea.entre(0, e), alea.entre(0, e));
+                let r = rayon_ile(x as f32, y as f32, e as f32).max(0.05);
+                if g == GenreLieu::Ville {
+                    // Ramené sur le rivage, dans la même direction.
+                    let k = RIVAGE / r;
+                    let sur = |v: i32| (e as f32 / 2.0 + (v as f32 - e as f32 / 2.0) * k).round() as i32;
+                    (sur(x), sur(y))
+                } else if r < 0.66 {
+                    (x, y)
+                } else {
+                    continue;
+                }
+            } else if depart {
+                (alea.entre(part(35), part(65)), alea.entre(part(35), part(65)))
             } else {
-                (alea.entre(10, 90), alea.entre(8, 92))
+                let marge = |cote: u8| if c.bords.iter().any(|b| b.cote == cote) { 24 } else { 10 };
+                (alea.entre(marge(0), e - marge(1)), alea.entre(marge(2), e - marge(3)))
             };
             let d = self.lieux[premier..].iter().map(|l| (l.x - p.0).pow(2) + (l.y - p.1).pow(2)).min().unwrap_or(i32::MAX);
             if d > mieux.1 {
                 mieux = (p, d);
             }
             // Assez loin : on s'arrête, pour garder des distances variées.
-            if d > 22 * 22 {
+            if d > ecart * ecart {
                 break;
             }
         }
         mieux.0
     }
 
-    fn ajouter_lieu(&mut self, theme: &Theme, contree: usize, g: GenreLieu, x: i32, y: i32, alea: &mut Alea) {
+    fn ajouter_lieu(&mut self, theme: &Theme, contree: usize, g: GenreLieu, milieu: Option<&str>, x: i32, y: i32, alea: &mut Alea) {
         let pris = |m: &Monde, n: &str| m.lieux.iter().any(|l| l.nom == n);
         let mut lieu = Lieu {
             nom: String::new(),
@@ -325,13 +479,23 @@ impl Monde {
             lieu.donjon = Some(self.donjons.len());
             self.donjons.push(Donjon::creer(&lieu.nom, forme, salles, ambiances, alea.suivant()));
         } else {
-            let types: Vec<&TypeLieu> = theme.lieux.iter().filter(|t| t.genre == g).collect();
+            let mut types: Vec<&TypeLieu> = theme.lieux.iter().filter(|t| t.genre == g).collect();
+            // Un port seulement là où l'on attend un port, un col devant les montagnes…
+            if g != GenreLieu::Sauvage {
+                let juste = |t: &&TypeLieu| if g == GenreLieu::Frontiere { Some(t.milieu.as_str()) == milieu } else { (t.milieu == "port") == (milieu == Some("port")) };
+                if types.iter().any(juste) {
+                    types.retain(juste);
+                }
+            }
             let t = *alea.choisir(&types);
             lieu.nom = self.nom_neuf(&t.noms, pris, alea);
             lieu.sorte = t.nom.clone();
             lieu.description = alea.choisir(&t.descriptions).clone();
             if !t.milieu.is_empty() {
                 lieu.milieu = t.milieu.clone();
+            }
+            if let Some(m) = milieu {
+                lieu.milieu = m.into();
             }
         }
         self.lieux.push(lieu);
@@ -348,7 +512,7 @@ impl Monde {
             (premier..n).flat_map(|a| (a + 1..n).map(move |b| (a, b))).map(|(a, b)| (a, b, dist(a, b))).collect();
         paires.sort_by(|x, y| x.2.total_cmp(&y.2));
         let mut comp: Vec<usize> = (0..n).collect();
-        let (mut routes, mut extra) = (vec![], alea.entre(2, 3));
+        let (mut routes, mut extra) = (vec![], alea.entre(2, 3) + (n - premier) as i32 / 8);
         for (a, b, d) in paires {
             let boucle = comp[a] == comp[b];
             if boucle && (extra == 0 || !alea.pourcent(40)) {
@@ -447,13 +611,18 @@ mod tests {
     #[test]
     fn contrees_completes_et_reliees() {
         let t = Theme::trouver("medieval-fantastique").unwrap();
-        for g in 0..60 {
+        for g in 0..120 {
             let mut m = Monde::default();
             let mut a = Alea::new(g);
-            for c in 0..3 {
-                let depart = m.ajouter_contree(&t, &t.races, &mut a);
+            let genre = if g % 2 == 0 { TypeMonde::Iles } else { TypeMonde::Continents };
+            for c in 0..4 {
+                let venue = (c > 0).then(|| if genre == TypeMonde::Iles { Passage::Mer } else { [Passage::Desert, Passage::Lac, Passage::Montagne][c % 3] });
+                let depart = m.ajouter_contree(&t, &t.races, genre, venue, &mut a);
+                let contree = m.contrees[c].clone();
                 let n = m.lieux.len() - depart;
-                assert!((8..=12).contains(&n));
+                let taille = TAILLES.iter().find(|t| t.etendue == contree.etendue).unwrap();
+                assert!((taille.lieux.0..=taille.lieux.1).contains(&(n as i32)), "{n}");
+                assert!(c > 0 || contree.etendue <= 140);
                 let mut vus = vec![depart];
                 let mut i = 0;
                 while i < vus.len() {
@@ -465,6 +634,11 @@ mod tests {
                     i += 1;
                 }
                 assert_eq!(vus.len(), n, "graine {g}, contrée {c}");
+                // On peut toujours en sortir : par un port sur une île, par un passage sinon.
+                let sorties: Vec<Passage> = (depart..m.lieux.len()).filter_map(|l| m.sortie(l)).collect();
+                assert!(sorties.len() >= taille.sorties.min(taille.villes));
+                assert!(sorties.iter().all(|s| (*s == Passage::Mer) == contree.ile) && contree.ile == contree.bords.is_empty());
+                assert!(m.lieux[depart..].iter().all(|l| (0..=contree.etendue).contains(&l.x) && (0..=contree.etendue).contains(&l.y)));
             }
             let mut noms: Vec<_> = m.lieux.iter().map(|l| &l.nom).collect();
             noms.sort();

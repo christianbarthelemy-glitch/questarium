@@ -1,5 +1,5 @@
 //! Version 0.6 : le groupe se défait librement, l'aventure a une suite, les récits ne se répètent pas.
-use questarium_noyau::{consignes, ia, monde::EtatQuete, partie::*, personnage::{Etat, Fiche}, regles::*, sauvegarde::*, theme::GenreLieu};
+use questarium_noyau::{consignes, ia, monde::{EtatQuete, TypeMonde}, partie::*, personnage::{Etat, Fiche}, regles::*, sauvegarde::*, theme::GenreLieu};
 
 fn session(n: usize, graine: u64) -> (tempfile::TempDir, Session) {
     let o = Options {
@@ -10,6 +10,7 @@ fn session(n: usize, graine: u64) -> (tempfile::TempDir, Session) {
         mort_definitive: true,
         debut: String::new(),
         groupe: ["guerrier", "mage", "voleur"][..n].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), description: format!("Un {a} balafré."), ..Fiche::default() }).collect(),
+        type_monde: if graine % 2 == 1 { TypeMonde::Iles } else { TypeMonde::Continents },
         graine: Some(graine),
     };
     let tmp = tempfile::tempdir().unwrap();
@@ -95,7 +96,7 @@ fn retirer_un_mort() {
 fn et_ensuite() {
     for graine in 0..12 {
         let (_t, mut s) = session(2, graine);
-        // Une partie d'avant la 0.6 : tout est fini, sauf une quête dont personne n'a parlé.
+        // Tout est fini, sauf une quête dont personne n'a parlé.
         s.partie.monde.quetes.iter_mut().for_each(|q| q.etat = EtatQuete::Rendue);
         s.partie.monde.lieux.iter_mut().for_each(|l| (l.connu, l.visite) = (true, true));
         s.partie.monde.quetes[1].etat = EtatQuete::Cachee;
@@ -128,6 +129,14 @@ fn et_ensuite() {
         let c = s.partie.choix().into_iter().find(|c| matches!(c.action, Action::GagnerContree { .. })).unwrap();
         let Action::GagnerContree { lieu } = c.action else { unreachable!() };
         assert_eq!(s.partie.monde.lieux[lieu].contree, 2);
+        // La première contrée garde sa carte, et l'on peut y retourner.
+        let cartes = questarium_noyau::vue::vue(&s.partie)["cartes"].clone();
+        assert!(cartes.as_array().unwrap().len() == 2 && cartes[0]["finie"] == true && cartes[0]["ici"] == false && cartes[0]["lieux"].as_array().unwrap().len() > 7);
+        let retour = s.partie.choix().into_iter().find(|c| matches!(c.action, Action::GagnerContree { lieu } if s.partie.monde.lieux[lieu].contree == 0)).unwrap();
+        assert!(retour.libelle.starts_with("Retourner"), "{}", retour.libelle);
+        s.agir(retour.action).unwrap();
+        assert_eq!(s.partie.monde.lieux[s.partie.lieu].contree, 0);
+        assert!(s.partie.monde.contrees.iter().all(|c| c.ile == (graine % 2 == 1)));
     }
 }
 

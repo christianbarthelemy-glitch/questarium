@@ -1,4 +1,5 @@
 //! Textes simples, sans IA. Plus tard, l'IA racontera les mêmes faits avec ses mots.
+use crate::monde::Passage;
 use crate::combat::{Combat, Evenement, Fin};
 use crate::hasard::Alea;
 use crate::partie::Moyen;
@@ -236,8 +237,14 @@ pub fn geste(p: &crate::partie::Partie, action: &crate::partie::Action) -> Optio
             let x = &p.monde.lieux[if r.a == p.lieu { r.b } else { r.a }];
             if x.connu { format!("Vous partez pour ce lieu : {}.", x.nom) } else { "Vous suivez une piste inconnue.".into() }
         }
-        PasserFrontiere => "Vous passez dans la contrée voisine.".into(),
-        GagnerContree { lieu } => format!("Vous partez pour une autre contrée : {}.", p.monde.contrees[p.monde.lieux[*lieu].contree]),
+        PasserFrontiere => match p.monde.sortie(p.lieu) {
+            Some(Passage::Mer) => "Vous embarquez vers une terre inconnue.",
+            Some(Passage::Desert) => "Vous entrez dans le désert.",
+            Some(Passage::Lac) => "Vous montez dans la barque du passeur.",
+            _ => "Vous prenez le chemin des hautes montagnes.",
+        }
+        .into(),
+        GagnerContree { lieu } => format!("Vous faites route vers une autre contrée : {}.", p.monde.contrees[p.monde.lieux[*lieu].contree].nom),
         Explorer { personnage } => format!("{} part explorer les environs.", heros(personnage)),
         Auberge => "Vous dormez à l'auberge.".into(),
         Camper { personnage } => format!("Vous campez pour la nuit ; {} choisit l'endroit.", heros(personnage)),

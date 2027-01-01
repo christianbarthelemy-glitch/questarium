@@ -1,6 +1,7 @@
 //! La partie écrite comme un roman de Graphiarium, dans le dossier même de la partie.
 //!
-//! Un chapitre par jour, une scène par lieu, une fiche par personnage, lieu et quête.
+//! Un seul manuscrit, en livres, chapitres et scènes : une scène par lieu traversé, un
+//! chapitre jusqu'à la fin d'une quête, un livre jusqu'à la dernière quête ; une fiche par personnage, lieu et quête.
 //! Le joueur peut tout retoucher, ici ou dans Graphiarium : `partie/roman.json` retient
 //! ce que le programme a écrit, et ce qui a été changé à la main n'est plus jamais
 //! remplacé. La suite de l'histoire s'ajoute alors à la fin de la scène.
@@ -29,9 +30,11 @@ const MODELES: u32 = 3;
 /// Ce que le programme a écrit dans le roman.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Suivi {
-    /// Jour → chapitre.
+    /// Numéros des livres et des chapitres de la partie → leur dossier dans le manuscrit.
     #[serde(default)]
-    chapitres: BTreeMap<i64, String>,
+    livres: BTreeMap<usize, Dossier>,
+    #[serde(default)]
+    chapitres: BTreeMap<usize, Dossier>,
     /// Première entrée de la scène → scène.
     #[serde(default)]
     scenes: BTreeMap<u64, SceneSuivie>,
@@ -41,6 +44,13 @@ pub struct Suivi {
     /// Version des modèles de fiches déjà proposée à cette partie.
     #[serde(default)]
     modeles: u32,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct Dossier {
+    chemin: String,
+    /// Dernier titre écrit par le programme.
+    titre: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -273,8 +283,8 @@ pub fn preparer(dossier: &Path, titre: &str) -> Resultat<()> {
         }
     }
     poser_modeles(&modeles)?;
-    // Chapitre > Scène : la structure ne dépend pas des réglages de Graphiarium.
-    let infos = json!({ "titre": titre, "langue": "fr", "format": graphiarium::VERSION_FORMAT, "niveaux": [] });
+    // Livre > Chapitre > Scène : la structure ne dépend pas des réglages de Graphiarium.
+    let infos = json!({ "titre": titre, "langue": "fr", "format": graphiarium::VERSION_FORMAT, "niveaux": ["Livre"] });
     crate::sauvegarde::ecrire_atomique(&projet, serde_json::to_string_pretty(&infos)?.as_bytes())
 }
 
@@ -294,18 +304,18 @@ pub fn renommer(dossier: &Path, titre: &str) -> Resultat<()> {
 
 struct Scene<'a> {
     jour: i64,
+    chapitre: usize,
     lieu: Option<usize>,
     entrees: Vec<&'a Entree>,
 }
 
-/// Une scène tant qu'on reste au même endroit le même jour.
+/// Une scène tant qu'on reste au même endroit, dans le même chapitre.
 fn decouper(journal: &[Entree]) -> Vec<Scene<'_>> {
     let mut v: Vec<Scene> = vec![];
     for e in journal {
-        let jour = e.minutes / (24 * 60) + 1;
         match v.last_mut() {
-            Some(s) if s.jour == jour && s.lieu == e.lieu => s.entrees.push(e),
-            _ => v.push(Scene { jour, lieu: e.lieu, entrees: vec![e] }),
+            Some(s) if s.chapitre == e.chapitre && s.lieu == e.lieu => s.entrees.push(e),
+            _ => v.push(Scene { jour: e.minutes / (24 * 60) + 1, chapitre: e.chapitre, lieu: e.lieu, entrees: vec![e] }),
         }
     }
     v
@@ -394,7 +404,7 @@ fn fiches_voulues(p: &Partie, objets: bool, races: bool) -> Vec<Voulue> {
         v.push(Voulue {
             cle: cle("lieu", i),
             genre: "lieux",
-            champs: texte(&[("nom", &l.nom), ("image", &l.image), ("sorte", &l.sorte), ("contree", &p.monde.contrees[l.contree]), ("description", if l.visite { &l.description } else { "" })]),
+            champs: texte(&[("nom", &l.nom), ("image", &l.image), ("sorte", &l.sorte), ("contree", &p.monde.contrees[l.contree].nom), ("description", if l.visite { &l.description } else { "" })]),
             liens: vec![],
             relations: vec![],
         });
@@ -802,13 +812,17 @@ impl Suivi {
             }
         }
         self.scenes.values_mut().for_each(|s| s.jusque = s.jusque.min(derniere));
-        let vides: Vec<i64> = self.chapitres.iter().filter(|(_, c)| fs::read_dir(dossier.join(c)).is_ok_and(|d| d.filter_map(Result::ok).all(|e| e.file_name() == "_chapitre.md"))).map(|x| *x.0).collect();
-        let dernier_jour = journal.last().map_or(0, |e| e.minutes / (24 * 60) + 1);
-        for j in vides.into_iter().filter(|j| *j > dernier_jour) {
-            let c = self.chapitres.remove(&j).unwrap();
-            fs::remove_dir_all(dossier.join(c))?;
+        // Les chapitres et les livres de cet avenir aussi, s'ils sont vides.
+        for (suivis, reste, fichier) in [(&mut self.chapitres, p.chapitres.len(), "_chapitre.md"), (&mut self.livres, p.livres.len(), "_livre.md")] {
+            for d in suivis.split_off(&reste).into_values() {
+                let d = dossier.join(d.chemin);
+                if fs::read_dir(&d).is_ok_and(|l| l.filter_map(Result::ok).all(|e| e.file_name() == fichier)) {
+                    fs::remove_dir_all(d)?;
+                }
+            }
         }
 
+        self.titrer(dossier, p)?;
         for s in decouper(journal) {
             let debut = s.entrees[0].n;
             let fin = s.entrees.last().unwrap().n;
@@ -859,7 +873,7 @@ impl Suivi {
                         let suite = ecrire(&s.entrees.iter().copied().filter(|e| e.n > x.jusque).collect::<Vec<_>>(), &contes, &fiche_lieu);
                         x.retouchee = true;
                         if !suite.is_empty() {
-                            x.chemin = self.nouvelle_scene(dossier, s.jour, &titre)?;
+                            x.chemin = self.nouvelle_scene(dossier, p, s.chapitre, &titre)?;
                             let mut doc = graphiarium::lire_document(dossier, &x.chemin)?;
                             doc.corps = suite;
                             graphiarium::ecrire_document(dossier, &x.chemin, &doc)?;
@@ -869,7 +883,7 @@ impl Suivi {
                 x.jusque = fin;
                 self.scenes.insert(debut, x);
             } else {
-                let chemin = self.nouvelle_scene(dossier, s.jour, &titre)?;
+                let chemin = self.nouvelle_scene(dossier, p, s.chapitre, &titre)?;
                 crate::sauvegarde::ecrire_atomique(&dossier.join(&chemin), complet.as_bytes())?;
                 self.scenes.insert(debut, SceneSuivie { chemin, jusque: fin, empreinte: empreinte(&complet), retouchee: false });
             }
@@ -877,16 +891,46 @@ impl Suivi {
         Ok(())
     }
 
-    fn nouvelle_scene(&mut self, dossier: &Path, jour: i64, titre: &str) -> Resultat<String> {
-        let chapitre = match self.chapitres.get(&jour).filter(|c| dossier.join(c).is_dir()) {
-            Some(c) => c.clone(),
+    /// Un chapitre prend le nom de la quête qui l'a terminé, sauf si le joueur l'a renommé.
+    fn titrer(&mut self, dossier: &Path, p: &Partie) -> Resultat<()> {
+        let livres = self.livres.iter_mut().filter_map(|(i, d)| Some((d, p.livres.get(*i)?, "_livre.md")));
+        let chapitres = self.chapitres.iter_mut().filter_map(|(i, d)| Some((d, &p.chapitres.get(*i)?.titre, "_chapitre.md")));
+        for (d, titre, fichier) in livres.chain(chapitres) {
+            let f = format!("{}/{fichier}", d.chemin);
+            if d.titre == *titre || !dossier.join(&f).is_file() {
+                continue;
+            }
+            let mut doc = graphiarium::lire_document(dossier, &f)?;
+            if doc.meta.get("titre").and_then(Value::as_str) == Some(&d.titre) {
+                doc.meta.insert("titre".into(), titre.clone().into());
+                graphiarium::ecrire_document(dossier, &f, &doc)?;
+            }
+            d.titre = titre.clone();
+        }
+        Ok(())
+    }
+
+    fn nouvelle_scene(&mut self, dossier: &Path, p: &Partie, chapitre: usize, titre: &str) -> Resultat<String> {
+        let present = |d: Option<&Dossier>| d.filter(|d| dossier.join(&d.chemin).is_dir()).map(|d| d.chemin.clone());
+        let chemin = match present(self.chapitres.get(&chapitre)) {
+            Some(c) => c,
             None => {
-                let c = graphiarium::creer_chapitre(dossier, &format!("Jour {jour}"))?;
-                self.chapitres.insert(jour, c.clone());
-                c
+                let c = &p.chapitres[chapitre];
+                let livre = match present(self.livres.get(&c.livre)) {
+                    Some(l) => l,
+                    None => {
+                        let titre = p.livres[c.livre].clone();
+                        let chemin = graphiarium::structure::creer_livre(dossier, &titre)?;
+                        self.livres.insert(c.livre, Dossier { chemin: chemin.clone(), titre });
+                        chemin
+                    }
+                };
+                let chemin = graphiarium::structure::creer_chapitre_dans(dossier, &livre, &c.titre)?;
+                self.chapitres.insert(chapitre, Dossier { chemin: chemin.clone(), titre: c.titre.clone() });
+                chemin
             }
         };
-        Ok(graphiarium::creer_scene(dossier, &chapitre, titre)?)
+        Ok(graphiarium::creer_scene(dossier, &chemin, titre)?)
     }
 
     fn fiches_citees(&self, p: &Partie, texte: &str, lieu: Option<usize>) -> Vec<String> {

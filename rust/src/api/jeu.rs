@@ -202,8 +202,12 @@ pub struct Terrain {
     pub details: String,
 }
 
-pub fn terrain() -> Result<Terrain, String> {
-    let (monde, contree, graine) = lire(|s| Ok((s.partie.monde.clone(), s.partie.monde.lieux[s.partie.lieu].contree, s.partie.graine)))?;
+pub fn terrain(contree: u32) -> Result<Terrain, String> {
+    let contree = contree as usize;
+    let (monde, graine) = lire(|s| Ok((s.partie.monde.clone(), s.partie.graine)))?;
+    if contree >= monde.contrees.len() {
+        return Err("Cette contrée n'existe pas.".into());
+    }
     let t = terrain::terrain(&monde, contree, graine);
     Ok(Terrain { cote: t.taille as u32, details: json!(t).to_string(), pixels: t.pixels })
 }

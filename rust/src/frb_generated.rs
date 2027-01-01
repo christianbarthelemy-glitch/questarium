@@ -2528,10 +2528,11 @@ fn wire__crate__api__jeu__terrain_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_contree = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
-                    let output_ok = crate::api::jeu::terrain()?;
+                    let output_ok = crate::api::jeu::terrain(api_contree)?;
                     std::result::Result::Ok(output_ok)
                 })())
             }

@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -33,13 +34,16 @@ void _ecrire(Canvas c, String s, Offset centre, TextStyle style, {double max = 1
 
 /// Le terrain d'une contrée : son image peinte, et ce qui se dessine par-dessus.
 class _Fond {
-  _Fond(this.image, Json d)
+  _Fond(this.image, this.mer, Json d)
       : bord = (d['bord'] as num).toDouble(),
         signes = [for (final s in listeDe(d['signes'])) (s['dessin'] as String, Offset((s['x'] as num).toDouble(), (s['y'] as num).toDouble()), (s['taille'] as num).toDouble())],
         rivieres = [
           for (final r in d['rivieres'] as List) [for (final p in r as List) Offset(((p as List)[0] as num).toDouble(), (p[1] as num).toDouble())],
         ];
   final ui.Image image;
+
+  /// Autour d'une île, la mer que l'on voit toujours ; null ailleurs.
+  final ui.Image? mer;
   final double bord;
   final List<(String, Offset, double)> signes;
   final List<List<Offset>> rivieres;
@@ -47,14 +51,26 @@ class _Fond {
   /// Le terrain ne change jamais : une contrée déjà peinte est gardée.
   static final Map<String, Future<_Fond>> _peints = {};
 
-  static Future<_Fond> de(String cle) => _peints.putIfAbsent(cle, () async {
+  static Future<_Fond> de(Json carte) => _peints.putIfAbsent(carte['cle'] as String, () async {
         try {
-          final t = await noyau.terrain();
-          final fini = Completer<ui.Image>();
-          ui.decodeImageFromPixels(t.pixels, t.cote, t.cote, ui.PixelFormat.rgba8888, fini.complete);
-          return _Fond(await fini.future, jsonDecode(t.details) as Json);
+          final t = await noyau.terrain(contree: carte['numero'] as int);
+          Future<ui.Image> image(Uint8List points) {
+            final fini = Completer<ui.Image>();
+            ui.decodeImageFromPixels(points, t.cote, t.cote, ui.PixelFormat.rgba8888, fini.complete);
+            return fini.future;
+          }
+
+          ui.Image? mer;
+          if (carte['ile'] == true) {
+            final masque = Uint8List(t.pixels.length);
+            for (var i = 3; i < masque.length; i += 4) {
+              if (t.pixels[i] < 255) masque[i] = 255;
+            }
+            mer = await image(masque);
+          }
+          return _Fond(await image(t.pixels), mer, jsonDecode(t.details) as Json);
         } catch (_) {
-          unawaited(_peints.remove(cle));
+          unawaited(_peints.remove(carte['cle']));
           rethrow;
         }
       });
@@ -63,6 +79,8 @@ class _Fond {
 class CarteContree extends StatelessWidget {
   const CarteContree({super.key, required this.carte, this.agrandir = true});
   final Json carte;
+
+  /// Petite carte à côté du récit : d'une grande contrée, elle montre les environs du groupe.
   final bool agrandir;
 
   @override
@@ -72,10 +90,10 @@ class CarteContree extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: FutureBuilder<_Fond>(
-          future: _Fond.de(carte['cle'] as String),
+          future: _Fond.de(carte),
           builder: (context, s) => Semantics(
             label: 'Carte de la contrée ${carte['contree']}',
-            child: RepaintBoundary(child: CustomPaint(painter: _PeintreContree(carte, s.data), child: const SizedBox.expand())),
+            child: RepaintBoundary(child: CustomPaint(painter: _PeintreContree(carte, s.data, agrandir), child: const SizedBox.expand())),
           ),
         ),
       ),
@@ -91,23 +109,92 @@ class CarteContree extends StatelessWidget {
     ]);
   }
 
-  void _ouvrir(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(carte['contree'] as String)),
-          body: SafeArea(
-            child: InteractiveViewer(
-              maxScale: 5,
-              child: Center(child: Padding(padding: const EdgeInsets.all(12), child: CarteContree(carte: carte, agrandir: false))),
+  void _ouvrir(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EcranCartes(numero: carte['numero'] as int)));
+}
+
+/// Toutes les cartes de l'aventure : celles des contrées terminées restent là.
+class EcranCartes extends StatefulWidget {
+  const EcranCartes({super.key, required this.numero});
+  final int numero;
+  @override
+  State<EcranCartes> createState() => _EcranCartesState();
+}
+
+class _EcranCartesState extends State<EcranCartes> {
+  late int _numero = widget.numero;
+  final _vue = TransformationController();
+  String _cadree = '';
+
+  @override
+  void dispose() {
+    _vue.dispose();
+    super.dispose();
+  }
+
+  /// Au départ, la carte est centrée sur le groupe, ou entière s'il est ailleurs.
+  void _cadrer(Json carte, Size ecran, double cote, double mini) {
+    final cle = '${carte['numero']} $ecran';
+    if (_cadree == cle) return;
+    _cadree = cle;
+    final ici = listeDe(carte['lieux']).where((l) => l['ici'] == true).firstOrNull;
+    final z = ici == null ? mini : 1.0, u = cote * z / ((carte['etendue'] as num) + 16);
+    double place(double libre, num? centre) {
+      if (cote * z <= libre || centre == null) return (libre - cote * z) / 2;
+      return (libre / 2 - (centre + 8) * u).clamp(libre - cote * z, 0.0);
+    }
+
+    _vue.value = Matrix4.diagonal3Values(z, z, 1)..setTranslationRaw(place(ecran.width, ici?['x'] as num?), place(ecran.height, ici?['y'] as num?), 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cartes = listeDe(Jeu.instance.vue!['cartes']);
+    final carte = cartes.firstWhere((c) => c['numero'] == _numero);
+    String nom(Json c) => '${c['contree']}${c['ici'] == true ? ' (vous êtes ici)' : c['finie'] == true ? ' (terminée)' : ''}';
+    return Scaffold(
+      appBar: AppBar(title: Text(nom(carte))),
+      body: SafeArea(
+        child: Column(children: [
+          if (cartes.length > 1)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Row(children: [
+                for (final c in cartes)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(label: Text(nom(c)), selected: c['numero'] == _numero, onSelected: (_) => setState(() => _numero = c['numero'] as int)),
+                  ),
+              ]),
             ),
+          Expanded(
+            child: LayoutBuilder(builder: (context, c) {
+              final petit = min(c.maxWidth, c.maxHeight);
+              final cote = max(petit, ((carte['etendue'] as num) + 16) * 5.2), mini = petit / cote;
+              _cadrer(carte, c.biggest, cote, mini);
+              return InteractiveViewer(
+                transformationController: _vue,
+                constrained: false,
+                minScale: mini,
+                maxScale: 5,
+                boundaryMargin: EdgeInsets.symmetric(horizontal: max(0, c.maxWidth - petit), vertical: max(0, c.maxHeight - petit)),
+                child: SizedBox.square(dimension: cote, child: CarteContree(key: ValueKey(_numero), carte: carte, agrandir: false)),
+              );
+            }),
           ),
-        ),
-      ));
+        ]),
+      ),
+    );
+  }
 }
 
 class _PeintreContree extends CustomPainter {
-  _PeintreContree(this.carte, this.fond);
+  _PeintreContree(this.carte, this.fond, this.environs);
   final Json carte;
   final _Fond? fond;
+
+  /// Seulement les environs du groupe, si la contrée est grande.
+  final bool environs;
 
   static const _parchemin = Color(0xFFE2D3AF);
 
@@ -116,10 +203,18 @@ class _PeintreContree extends CustomPainter {
     final cadre = Offset.zero & size;
     canvas.drawRect(cadre, Paint()..color = _parchemin);
     final f = fond, bord = f?.bord ?? 8.0;
-    final u = size.width / (100 + 2 * bord);
-    Offset pos(num x, num y) => Offset((x + bord) * u, (y + bord) * u);
+    final entiere = (carte['etendue'] as num) + 2 * bord, largeur = environs ? min(entiere, 124.0) : entiere;
+    final u = size.width / largeur;
+    final ici = listeDe(carte['lieux']).where((l) => l['ici'] == true).firstOrNull;
+    // Le coin de la carte que l'on montre.
+    double coin(num? v) => v == null ? 0 : (v + bord - largeur / 2).clamp(0.0, entiere - largeur);
+    final ox = coin(ici?['x'] as num?), oy = coin(ici?['y'] as num?);
+    Offset pos(num x, num y) => Offset((x + bord - ox) * u, (y + bord - oy) * u);
+    var morceau = Rect.zero;
     if (f != null) {
-      canvas.drawImageRect(f.image, Offset.zero & Size(f.image.width.toDouble(), f.image.height.toDouble()), cadre, Paint()..filterQuality = FilterQuality.medium);
+      final pt = f.image.width / entiere;
+      morceau = Rect.fromLTWH(ox * pt, oy * pt, largeur * pt, largeur * pt);
+      canvas.drawImageRect(f.image, morceau, cadre, Paint()..filterQuality = FilterQuality.medium);
       for (final r in f.rivieres) {
         for (var i = 1; i < r.length; i++) {
           // La rivière s'élargit vers la mer.
@@ -136,10 +231,12 @@ class _PeintreContree extends CustomPainter {
       _route(canvas, pos(r['ax'] as num, r['ay'] as num), pos(r['bx'] as num, r['by'] as num), u, sure: r['sure'] == true);
     }
     if (f != null) {
+      final visible = cadre.inflate(u * 6);
       for (final (dessin, o, t) in f.signes) {
-        dessinerSigne(canvas, dessin, pos(o.dx, o.dy), t, u);
+        final p = pos(o.dx, o.dy);
+        if (visible.contains(p)) dessinerSigne(canvas, dessin, p, t, u);
       }
-      _brume(canvas, cadre, u, pos, lieux, routes);
+      _brume(canvas, cadre, u, pos, lieux, routes, f.mer, morceau);
     }
     for (final r in routes) {
       if (r['sure'] != true) {
@@ -206,9 +303,14 @@ class _PeintreContree extends CustomPainter {
   }
 
   /// Ce que le groupe n'a pas vu reste sous le parchemin.
-  void _brume(Canvas c, Rect cadre, double u, Offset Function(num, num) pos, List<Json> lieux, List<Json> routes) {
+  void _brume(Canvas c, Rect cadre, double u, Offset Function(num, num) pos, List<Json> lieux, List<Json> routes, ui.Image? mer, Rect morceau) {
     c.saveLayer(cadre, Paint());
     c.drawRect(cadre, Paint()..color = _parchemin.withValues(alpha: 0.96));
+    if (mer != null) {
+      c.drawImageRect(mer, morceau, cadre, Paint()
+        ..blendMode = BlendMode.dstOut
+        ..filterQuality = FilterQuality.medium);
+    }
     final gomme = Paint()
       ..blendMode = BlendMode.dstOut
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 2.6);
@@ -230,7 +332,7 @@ class _PeintreContree extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PeintreContree o) => o.carte != carte || o.fond != fond;
+  bool shouldRepaint(_PeintreContree o) => o.carte != carte || o.fond != fond || o.environs != environs;
 }
 
 class PlanDonjon extends StatelessWidget {

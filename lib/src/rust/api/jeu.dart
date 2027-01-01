@@ -145,7 +145,8 @@ Future<String> illustrer({
   extension_: extension_,
 );
 
-Future<Terrain> terrain() => RustLib.instance.api.crateApiJeuTerrain();
+Future<Terrain> terrain({required int contree}) =>
+    RustLib.instance.api.crateApiJeuTerrain(contree: contree);
 
 /// Fiche d'un personnage ou d'un lieu (« habitant:3 »), pour l'ouvrir depuis le jeu.
 Future<String?> ficheDe({required String cle}) =>

@@ -41,19 +41,20 @@ pub(crate) fn ecrire_atomique(chemin: &Path, contenu: &[u8]) -> Resultat<()> {
 }
 
 fn lire_partie(chemin: &Path) -> Resultat<Partie> {
-    let mut p: Partie = serde_json::from_slice(&fs::read(chemin)?)?;
-    if p.version > VERSION {
+    let v: serde_json::Value = serde_json::from_slice(&fs::read(chemin)?)?;
+    let version = v["version"].as_u64().unwrap_or(0);
+    if version > 0 && version < u64::from(VERSION) {
+        return Err(Erreur::Regle("Cette partie a été commencée avant la version 0.7 de Questarium, qui ne sait plus la continuer. Rien n'est effacé : son récit reste lisible dans Graphiarium.".into()));
+    }
+    if version > u64::from(VERSION) {
         return Err(Erreur::Regle("Cette partie vient d'une version plus récente de Questarium.".into()));
     }
+    let mut p: Partie = serde_json::from_value(v)?;
     let theme = Theme::trouver(&p.theme)?;
-    p.monde.habitants.iter_mut().for_each(|h| h.doter(&theme)); // parties d'avant la 0.4
+    p.monde.habitants.iter_mut().for_each(|h| h.doter(&theme));
     if p.races.is_empty() {
-        p.races = theme.races.clone(); // parties d'avant la 0.5
+        p.races = theme.races.clone();
     }
-    if p.version < 2 {
-        p.racontee = p.derniere; // l'IA ne raconte pas tout le passé
-    }
-    p.version = VERSION;
     Ok(p)
 }
 
@@ -91,8 +92,9 @@ impl Session {
     }
 
     pub fn ouvrir(dossier: &Path) -> Resultat<Session> {
-        moderniser(dossier)?;
-        let mut partie = lire_partie(&dossier.join("partie/etat.json"))?;
+        let etat = dossier.join("partie/etat.json");
+        // Avant la 0.3, l'état était à la racine : le message le dira.
+        let mut partie = lire_partie(&if etat.exists() { etat } else { dossier.join("etat.json") })?;
         roman::preparer(dossier, &partie.titre)?;
         if let Some(t) = roman::titre(dossier) {
             partie.titre = t;
@@ -117,10 +119,12 @@ impl Session {
 
     /// Reprend ce que le joueur a corrigé dans les fiches.
     pub fn relire_fiches(&mut self) -> Resultat<()> {
-        // Le texte sur le monde, écrit dans les réglages de l'aventure.
+        // Le texte sur le monde et la sorte de monde, choisis dans les réglages de l'aventure.
         let reglages = fs::read(self.dossier.join("partie/aventure.json")).ok().and_then(|t| serde_json::from_slice::<serde_json::Value>(&t).ok());
+        let genre = reglages.as_ref().and_then(|v| serde_json::from_value(v["type_monde"].clone()).ok()).unwrap_or(self.partie.type_monde);
         let univers: String = reglages.map_or(String::new(), |v| v["monde"].as_str().unwrap_or_default().trim().chars().take(4000).collect());
-        let change = univers != self.partie.univers;
+        let change = univers != self.partie.univers || genre != self.partie.type_monde;
+        self.partie.type_monde = genre;
         self.partie.univers = univers;
         if self.roman.relire_fiches(&self.dossier, &mut self.partie)? || change {
             self.enregistrer()?;
@@ -301,22 +305,6 @@ impl Session {
         self.roman.mettre_a_jour(&self.dossier, &self.partie, &self.journal)?;
         self.relire_fiches()
     }
-}
-
-/// Avant la 0.3, l'état était à la racine du dossier. L'état passe en dernier : une
-/// coupure au milieu se reprend à l'ouverture suivante.
-fn moderniser(dossier: &Path) -> Resultat<()> {
-    if !dossier.join("etat.json").exists() || dossier.join("partie/etat.json").exists() {
-        return Ok(());
-    }
-    lire_partie(&dossier.join("etat.json"))?; // ne rien déplacer si ce n'est pas une partie
-    fs::create_dir_all(dossier.join("partie"))?;
-    for f in ["journal", "sauvegardes", "etat.json"] {
-        if dossier.join(f).exists() && !dossier.join("partie").join(f).exists() {
-            fs::rename(dossier.join(f), dossier.join("partie").join(f))?;
-        }
-    }
-    Ok(())
 }
 
 /// Une partie de la liste d'accueil.

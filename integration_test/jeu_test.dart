@@ -48,6 +48,7 @@ void main() {
     await t.tap(find.text('Nouvelle partie'));
     await t.pumpAndSettle();
     await t.tap(find.text('Facile'));
+    await t.tap(find.byKey(const Key('monde-iles')));
     // La race du premier personnage, avec ce qu'elle change.
     await t.ensureVisible(find.byKey(const Key('race')).first);
     await t.pumpAndSettle();
@@ -78,6 +79,8 @@ void main() {
     final nombre = listeDe(jeu.vue!['groupe']).length, parti = listeDe(jeu.vue!['groupe']).last['nom'] as String;
     await t.tap(find.text('Groupe').last);
     await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text(parti), 100, scrollable: find.descendant(of: find.byType(PanneauGroupe), matching: find.byType(Scrollable)).at(1));
+    await t.pumpAndSettle();
     await t.tap(find.text(parti).first);
     await t.pumpAndSettle();
     await capturer(t, 'fiche-separer');
@@ -86,7 +89,21 @@ void main() {
     await t.tap(find.byKey(const Key('confirmer-separation')));
     await jusqua(t, () => !jeu.occupe && listeDe(jeu.vue!['habitants']).any((h) => h['nom'] == parti));
     expect(listeDe(jeu.vue!['groupe']).where((h) => h['etat'] == 'debout'), hasLength(nombre - 1));
+    // Les blocs du panneau : on change leur taille, on les replie, et c'est retenu.
+    double haut(String id) => t.getTopLeft(find.byKey(Key('bloc-$id'))).dy;
+    final avant = haut('sac');
+    await t.drag(find.byKey(const Key('poignee-sac')), const Offset(0, -80));
+    await t.pumpAndSettle();
+    expect(haut('sac'), lessThan(avant - 30));
+    expect(Reglages.instance.blocs, isNotEmpty);
     await capturer(t, 'separe');
+    final quetes = haut('quetes');
+    await t.tap(find.byKey(const Key('bloc-sac')));
+    await t.pumpAndSettle();
+    expect(Reglages.instance.blocsFermes, contains('sac'));
+    expect(haut('quetes'), isNot(quetes));
+    await t.tap(find.byKey(const Key('bloc-sac')));
+    await t.pumpAndSettle();
     await t.tap(find.text('Récit').last);
     await t.pumpAndSettle();
     if (nombre == 2) {
@@ -118,7 +135,9 @@ void main() {
     final hasard = Random(7);
     final donjon = (listeDe(jeu.vue!['quetes']).first['titre'] as String).split(' : ').last;
     var combats = 0, donjons = 0;
-    for (var i = 0; i < 600 && (i < 100 || combats == 0 || donjons == 0) && jeu.vue!['perdue'] != true; i++) {
+    for (var i = 0; i < 1500 && (i < 100 || combats == 0 || donjons == 0); i++) {
+      // Tout le groupe est tombé : on reprend, comme le ferait le joueur.
+      if (jeu.vue!['perdue'] == true) expect(await jeu.restaurer(0), isNull);
       final choix = listeDe(jeu.vue!['choix']).where((c) => c['categorie'] != 'groupe').toList();
       final entrer = choix.where((c) => (c['action'] as Json)['type'] == 'entrer_donjon').toList();
       final bouger = choix.where((c) => c['categorie'] == 'voyager' || c['categorie'] == 'avancer').toList();
@@ -181,5 +200,46 @@ void main() {
     await jusqua(t, () => find.text('Mes parties').evaluate().isNotEmpty);
     expect(r.aventure, isNull);
     expect(r.imageStyle, general);
+
+    // D'une île à l'autre par les ports : la carte de la première reste, et l'on y revient.
+    final erreur = await jeu.creer({
+      'titre': 'Archipel', 'theme': 'medieval-fantastique', 'tonalite': 'cosy', 'difficulte': 'tranquille', 'mort_definitive': false, 'type_monde': 'iles', 'debut': '', 'graine': 5,
+      'groupe': [{'nom': 'Ysaline', 'archetype': 'rodeur'}],
+    });
+    expect(erreur, isNull);
+    unawaited(Navigator.of(t.element(find.text('Mes parties'))).push(MaterialPageRoute<void>(builder: (_) => const EcranPartie())));
+    await t.pumpAndSettle();
+    final premiere = (jeu.vue!['carte'] as Json)['contree'];
+    expect(find.text('Livre 1 : $premiere'), findsOneWidget);
+    expect(await jeu.agir({'type': 'passer_frontiere'}), isNull);
+    await t.pumpAndSettle();
+    expect(listeDe(jeu.vue!['cartes']), hasLength(2));
+    expect((jeu.vue!['carte'] as Json)['contree'], isNot(premiere));
+    await capturer(t, 'ile');
+    await t.tap(find.text('Carte').last);
+    await t.pumpAndSettle();
+    await capturer(t, 'ile-carte');
+    await t.tap(find.byTooltip('Agrandir la carte'));
+    await t.pumpAndSettle();
+    await capturer(t, 'cartes-ici');
+    await t.tap(find.widgetWithText(ChoiceChip, '$premiere'));
+    await t.pumpAndSettle();
+    await capturer(t, 'cartes-premiere');
+    await t.tap(find.byType(BackButton).last);
+    await t.pumpAndSettle();
+    final retour = listeDe(jeu.vue!['choix']).firstWhere((c) => '${c['libelle']}'.startsWith('Retourner'));
+    expect(await jeu.agir(retour['action'] as Json), isNull);
+    await t.pumpAndSettle();
+    expect((jeu.vue!['carte'] as Json)['contree'], premiere);
+
+    // Sur un grand écran, les blocs et la largeur des panneaux.
+    if (!Platform.isIOS) {
+      await liaison.setSurfaceSize(const Size(1133, 744));
+      await t.pumpAndSettle();
+      await t.drag(find.byKey(const Key('largeur-groupe')), const Offset(60, 0));
+      await t.pumpAndSettle();
+      expect(Reglages.instance.largeurGroupe, greaterThan(300));
+      await capturer(t, 'paysage');
+    }
   });
 }

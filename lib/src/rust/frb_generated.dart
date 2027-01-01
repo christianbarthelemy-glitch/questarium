@@ -382,7 +382,7 @@ abstract class RustLibApi extends BaseApi {
     required String destination,
   });
 
-  Future<Terrain> crateApiJeuTerrain();
+  Future<Terrain> crateApiJeuTerrain({required int contree});
 
   Future<int> crateApiSynchroTesterNextcloud({
     required String adresse,
@@ -2699,11 +2699,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<Terrain> crateApiJeuTerrain() {
+  Future<Terrain> crateApiJeuTerrain({required int contree}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_32(contree, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2716,14 +2717,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiJeuTerrainConstMeta,
-        argValues: [],
+        argValues: [contree],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiJeuTerrainConstMeta =>
-      const TaskConstMeta(debugName: "terrain", argNames: []);
+      const TaskConstMeta(debugName: "terrain", argNames: ["contree"]);
 
   @override
   Future<int> crateApiSynchroTesterNextcloud({

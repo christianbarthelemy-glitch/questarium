@@ -1,6 +1,8 @@
 // Tous les réglages derrière la roue dentée, comme dans Graphiarium.
 import 'dart:io';
 import 'dart:math';
+import '../jeu.dart';
+import '../widgets/choix_monde.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -186,6 +188,13 @@ class _AventureState extends State<_Aventure> {
         ),
         vers(Icons.public, 'Fiches de cette aventure', 'Personnages, lieux, quêtes, objets et races : à lire, corriger ou compléter.', () => ouvrirUnivers(context)),
       ]),
+      if (Jeu.instance.vue != null)
+        _section(context, 'Le monde', aide: 'Vaut pour les contrées que vous découvrirez ensuite ; celles que vous connaissez ne changent pas.', [
+          ChoixMonde(
+            valeur: r.aventure?.typeMonde ?? Jeu.instance.vue!['type_monde'] as String,
+            choisir: (v) => setState(() => r.modifier((r) => r.aventure?.typeMonde = v)),
+          ),
+        ]),
       _section(context, 'Images, musiques et présentation', [for (final g in groupesAventure.keys) PropreAventure(g, nommer: true)],
           aide: "Activez une ligne pour que l'aventure ait ses propres choix, puis réglez-les dans l'onglet du même nom."),
       _section(context, 'Fiches et relations', aide: 'Choisis « pour cette partie », ils ne changent rien à vos autres aventures.', [

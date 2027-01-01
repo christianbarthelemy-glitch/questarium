@@ -1,5 +1,6 @@
 // Nouvelle partie : thème, tonalité, difficulté, puis le groupe.
 import 'dart:math';
+import '../widgets/choix_monde.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -92,6 +93,7 @@ class _EcranCreationState extends State<EcranCreation> {
   String _tonalite = 'serieuse';
   String _difficulte = 'normal';
   bool _mort = true;
+  String _monde = 'continents';
   final _groupe = <_Heros>[];
   bool _envoi = false;
   bool _cherche = false;
@@ -132,6 +134,7 @@ class _EcranCreationState extends State<EcranCreation> {
         'tonalite': _tonalite,
         'difficulte': _difficulte,
         'mort_definitive': _mort && _tonalite != 'cosy',
+        'type_monde': _monde,
         'debut': _debut.text,
         'groupe': [for (final h in _groupe) h.versJson()],
       };
@@ -208,6 +211,8 @@ class _EcranCreationState extends State<EcranCreation> {
                 TextField(controller: _titre, decoration: const InputDecoration(labelText: 'Titre de la partie', border: OutlineInputBorder())),
                 titre('Thème'),
                 Text('${_theme['nom']} : ${_theme['description']}'),
+                titre('Monde'),
+                ChoixMonde(valeur: _monde, choisir: (v) => setState(() => _monde = v)),
                 titre('Tonalité'),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   for (final e in tonalites.entries)

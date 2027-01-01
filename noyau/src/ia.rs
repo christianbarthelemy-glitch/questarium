@@ -72,9 +72,9 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
     let t = p.theme();
     let l = &p.monde.lieux[p.lieu];
     let mut v = vec![
-        format!("Univers : {}. {}", t.nom, t.description),
+        format!("Univers : {}. {} {}", t.nom, t.description, p.type_monde.phrase()),
         format!("Moment : jour {}, {} h {:02}, {}.", p.jour(), p.minutes / 60 % 24, p.minutes % 60, p.meteo),
-        format!("Lieu : {} ({}), contrée {}. {}", l.nom, l.sorte.to_lowercase(), p.monde.contrees[l.contree], l.description),
+        format!("Lieu : {} ({}), contrée {}{}. {}", l.nom, l.sorte.to_lowercase(), p.monde.contrees[l.contree].nom, if p.monde.contrees[l.contree].ile { " (une île)" } else { "" }, l.description),
     ];
     if !p.univers.is_empty() {
         v.insert(1, format!("Ce monde, selon le joueur, à respecter : {}", couper(&p.univers, taille / 8)));
@@ -536,7 +536,7 @@ pub fn demande_debuts(o: &Options, idee: &str) -> Option<Vec<Message>> {
     Some(consignes::messages(&consigne("debuts"), &[
         ("tonalite", o.tonalite.nom()),
         ("consigne_tonalite", o.tonalite.consigne()),
-        ("univers", &format!("{}. {}", t.nom, t.description)),
+        ("univers", &format!("{}. {} {}", t.nom, t.description, o.type_monde.phrase())),
         ("groupe", groupe.trim_end()),
         ("idee", &couper(idee.trim(), 1500)),
     ]))

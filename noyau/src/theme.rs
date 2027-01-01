@@ -23,6 +23,9 @@ pub struct Theme {
     pub adversaires: Vec<TypeAdversaire>,
     pub lieux: Vec<TypeLieu>,
     pub contrees: Vec<String>,
+    /// Noms des contrées d'un monde d'îles.
+    #[serde(default)]
+    pub iles: Vec<String>,
     pub prenoms: Vec<String>,
     pub metiers: Vec<String>,
     pub temperaments: Vec<String>,

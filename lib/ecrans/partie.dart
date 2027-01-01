@@ -4,6 +4,7 @@ import '../jeu.dart';
 import '../musique.dart';
 import '../reglages.dart';
 import '../stockage.dart';
+import '../widgets/blocs.dart';
 import '../widgets/cartes.dart';
 import '../widgets/choix.dart';
 import '../widgets/groupe.dart';
@@ -33,6 +34,13 @@ class EcranPartie extends StatefulWidget {
 }
 
 class _EcranPartieState extends State<EcranPartie> {
+  /// Largeurs des panneaux pendant qu'on les glisse.
+  double? _gauche, _droite;
+  Future<void> _retenir() => Reglages.instance.modifier((r) {
+        r.largeurGroupe = _gauche ?? r.largeurGroupe;
+        r.largeurLieu = _droite ?? r.largeurLieu;
+      });
+
   @override
   void initState() {
     super.initState();
@@ -94,7 +102,7 @@ class _EcranPartieState extends State<EcranPartie> {
   Widget _ecran() => ListenableBuilder(
         listenable: Listenable.merge([Jeu.instance, Reglages.instance]),
         builder: (context, _) {
-          final vue = Jeu.instance.vue!;
+          final vue = Jeu.instance.vue!, histoire = vue['histoire'] as Json;
           final recit = _Centre(
             vue: vue,
             agir: (a) => _agir(context, a),
@@ -106,7 +114,7 @@ class _EcranPartieState extends State<EcranPartie> {
           final barre = AppBar(
             title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(vue['titre'] as String, style: Theme.of(context).textTheme.titleMedium),
-              Text('Jour ${vue['jour']}, ${vue['heure']}, ${vue['meteo']}', style: Theme.of(context).textTheme.bodySmall),
+              Text('Jour ${vue['jour']}, ${vue['heure']}, ${vue['meteo']}. Livre ${histoire['livre']}, chapitre ${histoire['chapitre']}', style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.ellipsis),
             ]),
             actions: [
               const BoutonDessiner(sujet: {'type': 'scene'}, texte: 'Illustrer cette scène', discret: true),
@@ -118,14 +126,16 @@ class _EcranPartieState extends State<EcranPartie> {
           );
           return LayoutBuilder(builder: (context, c) {
             if (c.maxWidth >= 1050) {
+              final gauche = (_gauche ?? Reglages.instance.largeurGroupe ?? 290).clamp(200, c.maxWidth * 0.36).toDouble();
+              final droite = (_droite ?? Reglages.instance.largeurLieu ?? (c.maxWidth >= 1350 ? 440 : 320)).clamp(240, c.maxWidth * 0.42).toDouble();
               return Scaffold(
                 appBar: barre,
                 body: SafeArea(child: Row(children: [
-                  SizedBox(width: 280, child: groupe),
-                  const VerticalDivider(width: 1),
+                  SizedBox(width: gauche, child: groupe),
+                  PoigneeLargeur(key: const Key('largeur-groupe'), glisser: (d) => setState(() => _gauche = (gauche + d).clamp(200, c.maxWidth * 0.36)), fini: _retenir),
                   Expanded(child: recit),
-                  const VerticalDivider(width: 1),
-                  SizedBox(width: c.maxWidth >= 1350 ? 440 : 320, child: lieu),
+                  PoigneeLargeur(key: const Key('largeur-lieu'), glisser: (d) => setState(() => _droite = (droite - d).clamp(240, c.maxWidth * 0.42)), fini: _retenir),
+                  SizedBox(width: droite, child: lieu),
                 ])),
               );
             }
@@ -216,7 +226,7 @@ class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin, Wi
           data: themePage(context),
           child: ColoredBox(
             color: Reglages.instance.couleurPage == null ? Colors.transparent : Color(Reglages.instance.couleurPage!),
-            child: PanneauRecit(journal: listeDe(vue['journal']), cache: jeu.reprise, pied: _Pied(vue: vue)),
+            child: PanneauRecit(journal: listeDe(vue['journal']), chapitres: listeDe((vue['histoire'] as Json)['chapitres']), cache: jeu.reprise, pied: _Pied(vue: vue)),
           ),
         ),
       ),

@@ -47,8 +47,11 @@ Widget menuSelection(BuildContext context, SelectableRegionState region) {
 
 /// Le récit, du plus ancien au plus récent ; reste calé en bas.
 class PanneauRecit extends StatelessWidget {
-  const PanneauRecit({super.key, required this.journal, this.pied, this.cache});
+  const PanneauRecit({super.key, required this.journal, this.chapitres = const [], this.pied, this.cache});
   final List<Json> journal;
+
+  /// Les chapitres de l'aventure, pour annoncer celui qui commence.
+  final List<Json> chapitres;
 
   /// Récit en train d'être raconté autrement : le premier fait qu'il raconte.
   final int? cache;
@@ -58,7 +61,6 @@ class PanneauRecit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context), s = t.colorScheme;
     final entrees = [for (final e in fusionner(journal)) if (cache == null || e['genre'] != 'conte' || e['depuis'] != cache) e];
     return SelectionArea(
       contextMenuBuilder: menuSelection,
@@ -68,7 +70,18 @@ class PanneauRecit extends StatelessWidget {
         itemCount: entrees.length + 1,
         itemBuilder: (context, i) {
           if (i == 0) return pied ?? const SizedBox.shrink();
-          final e = entrees[entrees.length - i];
+          final e = entrees[entrees.length - i], avant = i < entrees.length ? entrees[entrees.length - i - 1] : null;
+          final entree = _entree(context, e);
+          final n = e['chapitre'] as int? ?? 0;
+          if (n >= chapitres.length || (avant == null ? e['n'] != 1 : avant['chapitre'] == n)) return entree;
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_TitreChapitre(chapitres[n], nouveauLivre: chapitres[n]['numero'] == 1), entree]);
+        },
+      ),
+    );
+  }
+
+  Widget _entree(BuildContext context, Json e) {
+          final t = Theme.of(context), s = t.colorScheme;
           final genre = e['genre'], tirage = e['tirage'] as Json?;
           final style = switch (genre) {
             'info' => t.textTheme.bodyMedium?.copyWith(color: s.primary, fontWeight: FontWeight.w600),
@@ -114,8 +127,24 @@ class PanneauRecit extends StatelessWidget {
                 ),
             ]),
           );
-        },
-      ),
+  }
+}
+
+/// « Livre 2 : Île Verte », puis « Chapitre 1 ». Le nom de la quête n'est donné qu'à la fin.
+class _TitreChapitre extends StatelessWidget {
+  const _TitreChapitre(this.chapitre, {required this.nouveauLivre});
+  final Json chapitre;
+  final bool nouveauLivre;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context), titre = chapitre['titre'] as String, numero = 'Chapitre ${chapitre['numero']}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      child: Column(children: [
+        if (nouveauLivre) Text('Livre ${chapitre['livre']} : ${chapitre['titre_livre']}', style: t.textTheme.titleLarge, textAlign: TextAlign.center),
+        Text(titre == numero ? numero : '$numero : $titre', style: t.textTheme.titleMedium, textAlign: TextAlign.center),
+      ]),
     );
   }
 }

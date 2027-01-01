@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
+import 'blocs.dart';
 import 'image_partie.dart';
 
 /// Une barre lisible aussi sans la couleur : les nombres sont toujours écrits.
@@ -39,10 +40,14 @@ class PanneauGroupe extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
-    final quetes = listeDe(vue['quetes']);
+    // Ce qui reste à faire d'abord.
+    bool faite(Json q) => q['etat'] == 'rendue' || q['etat'] == 'perdue';
+    final toutes = listeDe(vue['quetes']), quetes = [...toutes.where((q) => !faite(q)), ...toutes.where(faite)];
     final souvenirs = (vue['souvenirs'] as List).cast<String>();
     final informations = listeDe(vue['informations']);
-    return ListView(padding: const EdgeInsets.all(12), children: [
+    const rien = Padding(padding: EdgeInsets.all(4), child: Text('Rien pour le moment.'));
+    return PanneauBlocs(blocs: [
+      Bloc('groupe', 'Personnages', part: 4, [
       for (final h in listeDe(vue['groupe']).where((h) => h['etat'] != 'parti' && h['retire'] != true))
         Card(
           clipBehavior: Clip.antiAlias,
@@ -80,11 +85,15 @@ class PanneauGroupe extends StatelessWidget {
           subtitle: const Text('Vous accompagne'),
           trailing: BoutonSeparer(nom: h['nom'] as String, action: {'type': 'congedier', 'habitant': h['numero']}),
         ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
-        child: Text('${vue['or']} ${vue['monnaie']}\n${vue['nom_remede']} : ${vue['remedes']}${[for (final o in vue['objets'] as List) '\n$o'].join()}'),
-      ),
-      if (quetes.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(4, 16, 4, 4), child: Text('Quêtes', style: t.textTheme.titleMedium)),
+      ]),
+      Bloc('sac', 'Bourse et objets', part: 0.9, [
+        Padding(
+          padding: const EdgeInsets.all(4),
+          child: Text('${vue['or']} ${vue['monnaie']}\n${vue['nom_remede']} : ${vue['remedes']}${[for (final o in vue['objets'] as List) '\n$o'].join()}'),
+        ),
+      ]),
+      Bloc('quetes', 'Quêtes', part: 1.6, [
+        if (quetes.isEmpty) rien,
       for (final q in quetes)
         ListTile(
           dense: true,
@@ -98,35 +107,22 @@ class PanneauGroupe extends StatelessWidget {
             _ => 'Terminée',
           }),
         ),
-      if (informations.isNotEmpty)
-        ExpansionTile(
-          key: const PageStorageKey('informations'),
-          initiallyExpanded: true,
-          tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-          shape: const Border(),
-          title: const Text('Ce que vous avez appris'),
-          expandedCrossAxisAlignment: CrossAxisAlignment.start,
-          childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-          children: [
-            for (final i in informations.take(40))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(i['texte'] as String),
-                  Text('${i['source']}, jour ${i['jour']}', style: t.textTheme.bodySmall),
-                ]),
-              ),
-          ],
-        ),
-      if (souvenirs.isNotEmpty)
-        ExpansionTile(
-          tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-          shape: const Border(),
-          title: const Text('Ce que le monde retient'),
-          expandedCrossAxisAlignment: CrossAxisAlignment.start,
-          childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-          children: [for (final s in souvenirs.reversed.take(30)) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(s))],
-        ),
+      ]),
+      Bloc('appris', 'Ce que vous avez appris', part: 1.6, [
+        if (informations.isEmpty) rien,
+        for (final i in informations.take(40))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(i['texte'] as String),
+              Text('${i['source']}, jour ${i['jour']}', style: t.textTheme.bodySmall),
+            ]),
+          ),
+      ]),
+      Bloc('monde', 'Ce que le monde retient', [
+        if (souvenirs.isEmpty) rien,
+        for (final s in souvenirs.reversed.take(30)) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 6), child: Text(s)),
+      ]),
     ]);
   }
 }
