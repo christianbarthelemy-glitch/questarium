@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'ia/assistant.dart';
 import 'jeu.dart';
 import 'reglages.dart';
 import 'src/rust/api/jeu.dart' as noyau;
@@ -49,6 +50,8 @@ class Paysage extends ChangeNotifier {
     ouvert = true;
     notifyListeners();
     try {
+      // Sur iPad, la mémoire se partage : le modèle d'IA la rend pendant la marche, et revient au récit suivant.
+      if (Platform.isIOS) AssistantIa.instance.liberer();
       // Sur iPad, Godot ne se lance qu'une fois : la prise reste ouverte, on lui dit de reprendre.
       if (Platform.isIOS && _ecoute != null) {
         await noyau.rafraichirPaysage(retour: true);
@@ -147,7 +150,7 @@ class BoutonPaysage extends StatelessWidget {
   final Json vue;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([Paysage.instance, Reglages.instance]),
+        listenable: Listenable.merge([Paysage.instance, Reglages.instance, Jeu.instance]),
         builder: (context, _) {
           if (!Reglages.instance.paysageActif) return const SizedBox.shrink();
           final marchable = vue['marchable'], ouvert = Paysage.instance.ouvert, t = Theme.of(context);
@@ -163,7 +166,7 @@ class BoutonPaysage extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               FilledButton.icon(
                 key: const Key('marcher'),
-                onPressed: marchable != true || ouvert
+                onPressed: marchable != true || ouvert || Jeu.instance.occupe
                     ? null
                     : () async {
                         final e = await Paysage.instance.ouvrir();
