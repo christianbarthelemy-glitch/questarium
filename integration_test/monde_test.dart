@@ -128,8 +128,13 @@ void main() {
     await capturer(t, 'partie-09');
 
     // La planète : du globe à la région.
-    if (!Platform.isIOS) await liaison.setSurfaceSize(const Size(1133, 744));
+    if (!Platform.isIOS && Platform.environment['QUESTARIUM_DEBOUT'] == null) await liaison.setSurfaceSize(const Size(1133, 744));
     await calme(t, 10);
+    // Debout, comme sur l'iPad simulé, la carte est dans son onglet.
+    if (find.byKey(const Key('voir-planete')).evaluate().isEmpty) {
+      await t.tap(find.text('Carte').last);
+      await calme(t, 15);
+    }
     await t.ensureVisible(find.byKey(const Key('voir-planete')));
     await t.tap(find.byKey(const Key('voir-planete')));
     await calme(t, 40);

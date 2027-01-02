@@ -39,6 +39,16 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  /// Une page de réglages ne construit que ce qui est près de l'écran, que le clavier raccourcit.
+  Future<void> atteindre(WidgetTester t, String cle) async {
+    final but = find.byKey(Key(cle));
+    for (var i = 0; i < 30 && but.evaluate().isEmpty; i++) {
+      await t.drag(find.byType(ListView).last, const Offset(0, -200));
+      await t.pumpAndSettle();
+    }
+    await t.ensureVisible(but);
+  }
+
   testWidgets('créer, jouer, reprendre', (t) async {
     expect(Platform.isIOS || Platform.environment['QUESTARIUM_DOSSIER'] != null, isTrue, reason: 'le test ne doit pas toucher aux vraies parties');
     // La taille d'un iPad mini, pour trouver ici ce qui n'y tiendrait pas.
@@ -116,16 +126,19 @@ void main() {
     await t.tap(find.byIcon(Icons.settings_outlined).first);
     await t.pumpAndSettle();
     await jusqua(t, () => find.byKey(const Key('monde')).evaluate().isNotEmpty);
+    // Sur l'iPad, le clavier prend une partie de l'écran.
+    if (!Platform.isIOS) await liaison.setSurfaceSize(const Size(744, 700));
+    await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('monde')), 'La magie est interdite.');
     // La difficulté et la mort définitive changent en cours de route.
-    await t.ensureVisible(find.byKey(const Key('mort-definitive')));
+    await atteindre(t, 'mort-definitive');
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('difficulte-difficile')));
     await t.tap(find.byKey(const Key('mort-definitive')));
     await t.pumpAndSettle();
     await capturer(t, 'reglages-difficulte');
     final mortelle = r.aventure!.mortDefinitive;
-    await t.ensureVisible(find.byKey(const Key('propre-images')));
+    await atteindre(t, 'propre-images');
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('propre-images')));
     await t.pumpAndSettle();
