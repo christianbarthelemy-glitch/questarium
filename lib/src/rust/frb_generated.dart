@@ -135,6 +135,7 @@ abstract class RustLibApi extends BaseApi {
     required String modele,
     String? projection,
     required int contexte,
+    required bool puce,
   });
 
   String crateApiJeuConsignesDefaut();
@@ -882,6 +883,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String modele,
     String? projection,
     required int contexte,
+    required bool puce,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -890,6 +892,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(modele, serializer);
           sse_encode_opt_String(projection, serializer);
           sse_encode_u_32(contexte, serializer);
+          sse_encode_bool(puce, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -902,7 +905,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiIaChargerModeleIaConstMeta,
-        argValues: [modele, projection, contexte],
+        argValues: [modele, projection, contexte, puce],
         apiImpl: this,
       ),
     );
@@ -910,7 +913,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiIaChargerModeleIaConstMeta => const TaskConstMeta(
     debugName: "charger_modele_ia",
-    argNames: ["modele", "projection", "contexte"],
+    argNames: ["modele", "projection", "contexte", "puce"],
   );
 
   @override
@@ -3641,14 +3644,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   InfosModele dco_decode_infos_modele(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return InfosModele(
       nom: dco_decode_String(arr[0]),
       architecture: dco_decode_String(arr[1]),
       contexteEntrainement: dco_decode_u_32(arr[2]),
       contexte: dco_decode_u_32(arr[3]),
       vision: dco_decode_bool(arr[4]),
+      puce: dco_decode_String(arr[5]),
     );
   }
 
@@ -4159,12 +4163,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_contexteEntrainement = sse_decode_u_32(deserializer);
     var var_contexte = sse_decode_u_32(deserializer);
     var var_vision = sse_decode_bool(deserializer);
+    var var_puce = sse_decode_String(deserializer);
     return InfosModele(
       nom: var_nom,
       architecture: var_architecture,
       contexteEntrainement: var_contexteEntrainement,
       contexte: var_contexte,
       vision: var_vision,
+      puce: var_puce,
     );
   }
 
@@ -4745,6 +4751,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.contexteEntrainement, serializer);
     sse_encode_u_32(self.contexte, serializer);
     sse_encode_bool(self.vision, serializer);
+    sse_encode_String(self.puce, serializer);
   }
 
   @protected

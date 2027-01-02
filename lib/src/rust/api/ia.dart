@@ -25,15 +25,17 @@ Future<List<String>> projectionsPrisesEnCharge() =>
     RustLib.instance.api.crateApiIaProjectionsPrisesEnCharge();
 
 /// Charge un modèle GGUF (et sa projection d'images « mmproj » s'il y en a une).
-/// `contexte` : mémoire de lecture, en jetons (4096, 8192…).
+/// `contexte` : mémoire de lecture, en jetons (4096, 8192…). `puce` : utiliser la puce graphique, sous Linux.
 Future<InfosModele> chargerModeleIa({
   required String modele,
   String? projection,
   required int contexte,
+  required bool puce,
 }) => RustLib.instance.api.crateApiIaChargerModeleIa(
   modele: modele,
   projection: projection,
   contexte: contexte,
+  puce: puce,
 );
 
 /// Libère la mémoire occupée par le modèle.
@@ -211,12 +213,16 @@ class InfosModele {
   /// Le modèle sait lire des images (fichier de projection chargé).
   final bool vision;
 
+  /// Puce graphique utilisée ; vide : le processeur seul.
+  final String puce;
+
   const InfosModele({
     required this.nom,
     required this.architecture,
     required this.contexteEntrainement,
     required this.contexte,
     required this.vision,
+    required this.puce,
   });
 
   @override
@@ -225,7 +231,8 @@ class InfosModele {
       architecture.hashCode ^
       contexteEntrainement.hashCode ^
       contexte.hashCode ^
-      vision.hashCode;
+      vision.hashCode ^
+      puce.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -236,7 +243,8 @@ class InfosModele {
           architecture == other.architecture &&
           contexteEntrainement == other.contexteEntrainement &&
           contexte == other.contexte &&
-          vision == other.vision;
+          vision == other.vision &&
+          puce == other.puce;
 }
 
 /// Un message de la conversation : rôle « system », « user » ou « assistant ».

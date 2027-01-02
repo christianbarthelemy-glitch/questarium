@@ -204,6 +204,12 @@ class Reglages extends ChangeNotifier {
   List<Map<String, dynamic>> iaInterrompus = [];
   int iaContexte = 6144;
 
+  /// Linux : l'IA locale utilise la puce graphique. Coupé tout seul si elle fait fermer Questarium.
+  bool iaPuce = true;
+
+  /// Réponses d'affilée que la puce graphique n'a pas finies, Questarium s'étant fermé.
+  int iaPuceEchecs = 0;
+
   // ----- Images
 
   /// « en_ligne », « serveur » (un ordinateur chez soi), « local » (cet iPad) ou « aucune ».
@@ -371,6 +377,8 @@ class Reglages extends ChangeNotifier {
       iaInstalles = [for (final m in (j['iaInstalles'] as List? ?? const [])) (m as Map).cast<String, dynamic>()];
       iaInterrompus = [for (final m in (j['iaInterrompus'] as List? ?? const [])) (m as Map).cast<String, dynamic>()];
       iaContexte = (j['iaContexte'] as int?) ?? iaContexte;
+      iaPuce = (j['iaPuce'] as bool?) ?? iaPuce;
+      iaPuceEchecs = (j['iaPuceEchecs'] as int?) ?? iaPuceEchecs;
       imageSource = (j['imageSource'] as String?) ?? imageSource;
       imageFournisseur = (j['imageFournisseur'] as String?) ?? imageFournisseur;
       imageServeur = (j['imageServeur'] as String?) ?? imageServeur;
@@ -437,6 +445,8 @@ class Reglages extends ChangeNotifier {
             'iaInstalles': iaInstalles,
             'iaInterrompus': iaInterrompus,
             'iaContexte': iaContexte,
+            'iaPuce': iaPuce,
+            'iaPuceEchecs': iaPuceEchecs,
             'imageModeles': imageModeles,
             'theme': theme.name,
             'romansAilleurs': romansAilleurs,

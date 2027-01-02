@@ -242,6 +242,23 @@ class _ReglagesIaState extends State<ReglagesIa> {
                 if (v != null) r.modifier((r) => r.iaContexte = v);
               },
             ),
+            if (Platform.isLinux)
+              SwitchListTile(
+                key: const Key('puce'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Utiliser la puce graphique'),
+                subtitle: Text(switch (AssistantIa.instance.puce) {
+                  _ when !r.iaPuce => "L'IA travaille sur le processeur seul, avec un texte plus court à relire. Questarium coupe ce réglage de lui-même si la puce graphique le fait fermer.",
+                  null => "L'IA lit la situation plus vite. S'il n'y a pas de puce utilisable, le processeur s'en charge.",
+                  '' => "Aucune puce graphique utilisable, ou pas assez de mémoire pour ce modèle : l'IA travaille sur le processeur.",
+                  final p => 'En service : $p.',
+                }),
+                value: r.iaPuce,
+                onChanged: (v) => r.modifier((r) {
+                  r.iaPuce = v;
+                  r.iaPuceEchecs = 0;
+                }),
+              ),
             if (choisi != null && _verdict(choisi) != null) ...[
               const SizedBox(height: 6),
               _LigneVerdict(_verdict(choisi)!),

@@ -39,8 +39,8 @@ Version: ${VERSION}
 Section: games
 Priority: optional
 Architecture: amd64
-Depends: libgtk-3-0 | libgtk-3-0t64, pulseaudio-utils, libgomp1, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good
-Recommends: gstreamer1.0-libav, libvulkan1, mesa-vulkan-drivers
+Depends: libgtk-3-0 | libgtk-3-0t64, pulseaudio-utils, libgomp1, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, libvulkan1
+Recommends: gstreamer1.0-libav, mesa-vulkan-drivers
 Maintainer: Questarium
 Description: Jeu de rôle solo
  Un monde à explorer, des donjons tirés au hasard, des combats au tour par tour

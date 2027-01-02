@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import '../reglages.dart';
 import '../src/rust/api/ia.dart';
@@ -55,7 +56,20 @@ class AssistantIa {
   }
 
   /// Place pour la situation, en caractères (environ trois par jeton, réponse déduite).
-  int get taille => Reglages.instance.iaEnLigne ? Reglages.instance.iaContexteEnLigne * 3 : Reglages.instance.iaContexte * 3 ~/ 2;
+  /// Sans puce graphique, lire prend presque tout le temps : la consigne est raccourcie, sauf si
+  /// le joueur a demandé une plus longue mémoire de lecture.
+  int get taille {
+    final r = Reglages.instance;
+    if (r.iaEnLigne) return r.iaContexteEnLigne * 3;
+    final t = r.iaContexte * 3 ~/ 2;
+    return puce == '' && r.iaContexte == contextesIa.keys.first ? min(t, tailleSansPuce) : t;
+  }
+
+  static const tailleSansPuce = 7500;
+
+  /// Puce graphique du modèle chargé, vide si c'est le processeur, null tant qu'on ne sait pas.
+  String? puce;
+  bool? _puceVoulue;
 
   /// Service configuré, ou modèle présent sur l'appareil.
   Future<bool> pret() async {
@@ -85,7 +99,7 @@ class AssistantIa {
     final chemin = m.chemin(await dossierModelesIa());
     if (!await File(chemin).exists()) throw const IaException("Le modèle choisi n'est pas téléchargé : ouvrez les réglages de l'IA.");
     final contexte = Reglages.instance.iaContexte;
-    if (_cheminCharge == chemin && _contexteCharge == contexte && _voit == voir) return;
+    if (_cheminCharge == chemin && _contexteCharge == contexte && _voit == voir && _puceVoulue == Reglages.instance.iaPuce) return;
     final projection = voir ? _projection(m, await dossierModelesIa()) : null;
     if (voir && (projection == null || !await projectionUtilisable(projection))) {
       throw const IaException("Ce modèle ne sait pas encore lire les images : dans les réglages de l'IA, ajoutez-lui la lecture des images.");
@@ -93,7 +107,11 @@ class AssistantIa {
     // Le moteur (llama.cpp) arrête tout le programme sur certaines erreurs : une trace est
     // laissée avant de charger ou de générer. Si elle est encore là au lancement suivant,
     // le modèle a fait fermer Questarium, et on ne recommence pas sans le dire.
-    final trace = await _traceIa();
+    var trace = await _traceIa();
+    if (trace != null && trace.puce) {
+      await _puceEnCause();
+      trace = null;
+    }
     if (trace != null && trace.chemin == chemin) {
       throw IaException("La dernière fois, Questarium s'est fermé pendant que ce modèle ${trace.etape} "
           "(mémoire insuffisante, famille trop récente ou fichier incomplet). Choisissez un autre modèle dans les réglages de l'IA ; "
@@ -103,8 +121,11 @@ class AssistantIa {
     if (erreur != null) throw IaException(erreur);
     try {
       _cheminCharge = null;
-      await _poserTraceIa(chemin, 'se chargeait');
-      await chargerModeleIa(modele: chemin, projection: projection, contexte: contexte);
+      puce = null;
+      final voulue = Reglages.instance.iaPuce;
+      await _poserTraceIa(chemin, 'se chargeait', puce: Platform.isLinux && voulue);
+      puce = (await chargerModeleIa(modele: chemin, projection: projection, contexte: contexte, puce: voulue)).puce;
+      _puceVoulue = voulue;
       await effacerTraceIa();
       _cheminCharge = chemin;
       _contexteCharge = contexte;
@@ -113,6 +134,19 @@ class AssistantIa {
       await effacerTraceIa();
       throw IaException('$e');
     }
+  }
+
+  /// Questarium s'est fermé pendant que la puce graphique travaillait. Le joueur a pu fermer la
+  /// fenêtre lui-même : on ne s'en passe qu'à la deuxième fois d'affilée.
+  Future<void> _puceEnCause() async {
+    await effacerTraceIa();
+    Reglages.instance.modifier((r) {
+      r.iaPuceEchecs++;
+      if (r.iaPuceEchecs >= 2) {
+        r.iaPuce = false;
+        r.iaPuceEchecs = 0;
+      }
+    });
   }
 
   Future<void> _file = Future.value();
@@ -174,7 +208,8 @@ class AssistantIa {
       // Arrêté ou caché pendant le chargement du modèle.
       if (_arrets != arrets) return;
       if (_pauses != pauses) continue;
-      if (_cheminCharge != null) await _poserTraceIa(_cheminCharge!, 'rédigeait une réponse');
+      final surPuce = Platform.isLinux && (puce ?? '') != '';
+      if (_cheminCharge != null) await _poserTraceIa(_cheminCharge!, 'rédigeait une réponse', puce: surPuce);
       try {
         await for (final f in moteurEssai?.generer() ?? genererIa(messages: messages, image: image, maxJetons: maxJetons, temperature: temperature)) {
           if (f.erreur != null) {
@@ -194,6 +229,7 @@ class AssistantIa {
       if (_pauses == pauses) {
         if (erreur == null) {
           if (panne != null) unawaited(PannesIa.noter(panne.message, reparee: true));
+          if (surPuce && Reglages.instance.iaPuceEchecs > 0) Reglages.instance.modifier((r) => r.iaPuceEchecs = 0);
           return;
         }
         // Un calcul raté peut n'être que passager : le modèle est rechargé, et la demande refaite une fois.
@@ -229,9 +265,9 @@ List<MessageIa> lireMessages(Object? json) =>
 
 Future<File> _fichierTrace() async => File('${await dossierApplication()}/ia-en-cours.json');
 
-Future<void> _poserTraceIa(String chemin, String etape) async {
+Future<void> _poserTraceIa(String chemin, String etape, {bool puce = false}) async {
   try {
-    await (await _fichierTrace()).writeAsString(jsonEncode({'chemin': chemin, 'etape': etape, 'pid': pid}), flush: true);
+    await (await _fichierTrace()).writeAsString(jsonEncode({'chemin': chemin, 'etape': etape, 'pid': pid, 'puce': puce}), flush: true);
   } catch (_) {}
 }
 
@@ -242,13 +278,13 @@ Future<void> effacerTraceIa() async {
   } catch (_) {}
 }
 
-Future<({String chemin, String etape})?> _traceIa() async {
+Future<({String chemin, String etape, bool puce})?> _traceIa() async {
   try {
     final f = await _fichierTrace();
     if (!await f.exists()) return null;
     final j = jsonDecode(await f.readAsString()) as Map;
     if (j['pid'] == pid) return null;
-    return (chemin: '${j['chemin']}', etape: '${j['etape'] ?? 'travaillait'}');
+    return (chemin: '${j['chemin']}', etape: '${j['etape'] ?? 'travaillait'}', puce: j['puce'] == true);
   } catch (_) {
     return null;
   }
