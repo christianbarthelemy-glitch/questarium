@@ -5,9 +5,12 @@ use crate::reglementation::{R, regle};
 use crate::regles::{Carac, Competence};
 use crate::theme::Theme;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 pub const EFFETS_MAX: usize = 3;
 pub const NIVEAU_SORT_MAX: u8 = 5;
+/// Énergie que demande un sort de chaque niveau.
+const COUTS: [i32; NIVEAU_SORT_MAX as usize] = [2, 3, 4, 6, 8];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -118,6 +121,10 @@ impl Default for Sur {
     }
 }
 impl Sur {
+    pub fn tous() -> impl Iterator<Item = Sur> {
+        let atouts = [Atout::Defense, Atout::Armure, Atout::Vie, Atout::Degats].map(Sur::Atout);
+        Carac::TOUTES.map(Sur::Carac).into_iter().chain(Competence::TOUTES.map(Sur::Competence)).chain(atouts)
+    }
     pub fn nom(self, t: &Theme) -> &str {
         match self {
             Sur::Carac(c) => c.nom(),
@@ -277,6 +284,29 @@ impl Charme {
     }
 }
 
+/// Les mots de la magie : ce que l'on peut choisir pour inventer un sort ou un objet.
+pub fn vocabulaire(t: &Theme) -> Value {
+    let familles = GenreCharme::TOUS.iter().map(|x| {
+        // Les cibles que les règles acceptent pour cet effet.
+        let cibles = Cible::TOUTES.iter().filter(|(c, _)| {
+            let mut e = Charme { genre: x.genre, force: 1, cible: *c, ..Default::default() };
+            e.borner();
+            e.cible == *c
+        });
+        let mut v = json!(x);
+        v["cibles"] = cibles.map(|c| json!(c.0)).collect();
+        v
+    });
+    json!({
+        "familles": familles.collect::<Vec<_>>(),
+        "sur": Sur::tous().map(|s| json!({ "id": s, "nom": s.nom(t), "max": s.max() })).collect::<Vec<_>>(),
+        "cibles": Cible::TOUTES.iter().map(|(c, n)| json!({ "id": c, "nom": n })).collect::<Vec<_>>(),
+        "genres": GenreObjet::TOUS.iter().map(|(c, n)| json!({ "id": c, "nom": n })).collect::<Vec<_>>(),
+        "recharges": Recharge::TOUTES.iter().map(|(c, n)| json!({ "id": c, "nom": n })).collect::<Vec<_>>(),
+        "couts": COUTS,
+    })
+}
+
 /// Un dé, et la force du sort : 2 vaut l'attaque magique de toujours.
 pub fn degats(de: i32, force: i32) -> i32 {
     de * force / 2 + force
@@ -302,7 +332,7 @@ impl Sort {
     }
     /// Énergie dépensée.
     pub fn cout(&self) -> i32 {
-        [2, 3, 4, 6, 8][usize::from(self.niveau.clamp(1, NIVEAU_SORT_MAX)) - 1]
+        COUTS[usize::from(self.niveau.clamp(1, NIVEAU_SORT_MAX)) - 1]
     }
     /// Le niveau que demandent ces effets : c'est le programme qui fixe le prix d'un sort inventé.
     pub fn niveau_juste(effets: &[Charme]) -> u8 {
@@ -450,6 +480,7 @@ fn zero(n: &u32) -> bool {
 impl ObjetMagique {
     pub fn borner(&mut self) {
         self.nom = self.nom.trim().chars().take(60).collect();
+        self.description = self.description.trim().chars().take(240).collect();
         self.effets.truncate(EFFETS_MAX);
         self.effets.iter_mut().for_each(Charme::borner);
         self.rang = self.rang.clamp(1, 5);

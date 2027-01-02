@@ -124,7 +124,7 @@ jobs:
             XDG_DATA_HOME="$RUNNER_TEMP/donnees" QUESTARIUM_DOSSIER="$RUNNER_TEMP/parties-paysage" xvfb-run -a -s "-screen 0 1500x950x24" flutter test integration_test/paysage_test.dart -d linux
       - name: Partie jouée de bout en bout
         run: |
-          for t in jeu ia musique monde; do
+          for t in jeu ia musique monde magie; do
             XDG_DATA_HOME="$RUNNER_TEMP/donnees" QUESTARIUM_DOSSIER="$RUNNER_TEMP/parties-$t" xvfb-run -a -s "-screen 0 1500x950x24" flutter test "integration_test/${t}_test.dart" -d linux
           done
       - run: flutter build linux --release

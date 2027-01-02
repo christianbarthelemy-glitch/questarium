@@ -3,9 +3,11 @@
 //! L'IA a deux métiers. L'interprète traduit ce que le joueur écrit en une action
 //! ou un plan ; le conteur met en mots ce que le programme a décidé. Aucun des deux
 //! ne modifie la partie : une réponse illisible ne peut rien casser.
+use crate::charme::{Charme, Cible, GenreCharme, Sort, Sur};
 use crate::consignes::{self, consigne};
 use crate::donjon::Contenu;
 use crate::libre::{Effet, Force, GenreEffet, Plan, simplifier, trouver};
+use crate::magie::{GesteMagie, Vise};
 use crate::monde::EtatQuete;
 use crate::partie::*;
 use crate::personnage::{Etat, Fiche, Genre, TOTAL_CARACS, TOTAL_COMPETENCES};
@@ -188,6 +190,7 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
         }
     }
     v.extend(monde_qui_bouge(p));
+    v.extend(magie_du_groupe(p, &t));
     v.push(format!("Possessions : {} {}, {} × {}{}.", p.or, t.monnaie, p.remedes, t.remede.to_lowercase(), p.objets.iter().map(|o| format!(", {o}")).collect::<String>()));
     if let Some(c) = &p.combat {
         v.push(format!("COMBAT en cours, tour {}. C'est à {} d'agir.", c.tour, c.combattants[c.actif()].nom));
@@ -386,6 +389,8 @@ pub fn demande_action(p: &Partie, journal: &[Entree], intention: &str, taille: u
     let competences = lignes(Competence::TOUTES.iter().map(|c| format!("- {} : {}", id(c), t.competence(*c))).collect());
     // Les lieux lointains passent par l'effet « aller » : leur liste serait longue, et n'apprendrait rien.
     let actions = lignes(p.choix().iter().enumerate().filter(|(_, c)| !matches!(c.action, Action::Itineraire { .. })).map(|(i, c)| format!("{}. {}{}", i + 1, if c.categorie == Categorie::Acheter { "Acheter : " } else { "" }, c.libelle)).collect());
+    let magie = magie_possible(p);
+    let actions = if magie.is_empty() { actions } else { format!("{actions}\n{}", sorts_numerotes(p)) };
     let moment = if en_combat {
         "Un combat est en cours : attaquer, se protéger, parlementer et fuir sont toujours possibles."
     } else {
@@ -393,12 +398,38 @@ pub fn demande_action(p: &Partie, journal: &[Entree], intention: &str, taille: u
 Proposer à un habitant de rejoindre le groupe pour de bon : c'est l'action « Recruter » de la liste, si elle y est.\n\
 Attaquer quelqu'un, ou riposter dans une bagarre racontée juste avant : l'effet « combattre »."
     };
+    let moment = &format!("{moment}{magie}");
     let c = consigne("comprendre");
     let prise = c.systeme.len() + c.demande.len() + effets.len() + competences.len() + moment.len() + actions.len() + intention.len();
     let s = situation(p, journal, u64::MAX, taille.saturating_sub(prise).max(2500), false);
     consignes::messages(&c, &[
         ("competences", &competences), ("effets", &effets), ("moment", moment), ("monde", &s.monde), ("situation", &s.valeur(&c)), ("deja_lu", &s.passe), ("actions", &actions), ("texte", intention.trim()),
     ])
+}
+
+/// Ce que le conteur doit savoir de la magie : ce qui brille, ce qui agit, ce que chacun sait faire.
+fn magie_du_groupe(p: &Partie, t: &Theme) -> Vec<String> {
+    let noms = |v: &mut dyn Iterator<Item = &str>| v.take(8).collect::<Vec<_>>().join(", ");
+    let mut v = vec![];
+    for h in p.groupe.iter().filter(|h| h.debout()) {
+        let mut l = vec![];
+        if !h.sorts.is_empty() && h.niveau(Competence::Pouvoir) > 0 {
+            l.push(format!("connaît les sorts {}", noms(&mut h.sorts.iter().filter_map(|s| t.sort(s)).map(|s| s.nom.as_str()))));
+        }
+        if !h.porte.is_empty() {
+            l.push(format!("porte sur soi {}", noms(&mut h.porte.iter().map(|o| o.nom_vu()))));
+        }
+        if !h.charmes.is_empty() {
+            l.push(format!("est sous l'effet de {}", noms(&mut h.charmes.iter().map(|c| c.source.as_str()))));
+        }
+        if !l.is_empty() {
+            v.push(format!("{} {}.", h.nom, l.join(" ; ")));
+        }
+    }
+    if !p.sac.is_empty() {
+        v.push(format!("Objets magiques dans le sac : {}.", noms(&mut p.sac.iter().map(|o| o.nom_vu()))));
+    }
+    v
 }
 
 pub(crate) fn id<T: Serialize>(x: &T) -> String {
@@ -428,6 +459,85 @@ fn lire_acteur(p: &Partie, nom: &str, c: Competence) -> usize {
     trouver(debout().map(|(i, h)| (i, h.nom.as_str())), nom).or_else(|| debout().max_by_key(|(_, h)| h.chance_brute(c)).map(|x| x.0)).unwrap_or(0)
 }
 
+/// Les sorts connus, à la suite des actions de la liste.
+fn sorts_numerotes(p: &Partie) -> String {
+    let (t, n) = (p.theme(), p.choix().len());
+    p.sorts_offerts().iter().enumerate().map(|(i, (q, s))| format!("{}. Lancer le sort « {} » ({}) : {}", n + i + 1, s.nom, p.groupe[*q].nom, s.en_mots(&t))).collect::<Vec<_>>().join("\n")
+}
+
+/// Comment dire un sort, quand quelqu'un peut en lancer. Vide sinon.
+fn magie_possible(p: &Partie) -> String {
+    let noms: Vec<&str> = p.lanceurs().into_iter().map(|q| p.groupe[q].nom.as_str()).collect();
+    if noms.is_empty() {
+        return String::new();
+    }
+    let familles = GenreCharme::TOUS.iter().map(|f| format!("- {} (force 1{}) : {}", id(&f.genre), if f.force_max > 1 { format!(" à {}", f.force_max) } else { String::new() }, f.aide)).collect::<Vec<_>>().join("\n");
+    let sur = Sur::tous().map(|s| id(&s)).collect::<Vec<_>>().join(", ");
+    let cibles = Cible::TOUTES.iter().map(|(c, n)| format!("{} ({n})", id(c))).collect::<Vec<_>>().join(", ");
+    format!(
+        "\nMagie : {} {} lancer des sorts.\n\
+Un sort de la liste : choix = son numéro, et ajoute \"cible\":\"nom de celui, celle ou ce qu'il vise\".\n\
+Un sort que le joueur décrit lui-même et qui n'est pas dans la liste : choix 0, et ajoute \"cible\" et \
+\"sort\":{{\"nom\":\"...\",\"effets\":[{{\"type\":\"blesser\",\"force\":2,\"cible\":\"adversaire\"}}]}}. \
+De 1 à 3 effets, à la mesure de ce que dit le texte : le programme en calcule le coût et la difficulté. N'ajoute jamais « sort » si le texte ne parle pas de magie.\n\
+Types d'effets magiques :\n{familles}\n\
+Pour ameliorer seulement, ajoute \"sur\", un seul parmi {sur} (de 1 à 3, mais de 1 à 20 pour defense et vie), et \"minutes\".\n\
+Cibles d'un effet : {cibles}.",
+        recit::enumerer(&noms),
+        if noms.len() > 1 { "peuvent" } else { "peut" },
+    )
+}
+
+/// Ce que vise un sort, d'après le nom écrit par l'IA.
+fn lire_vise(p: &Partie, qui: usize, s: &Sort, nom: &str) -> Vise {
+    let v = p.visees(qui, s, crate::magie::Source::Energie { manque: 0 }).unwrap_or_default();
+    trouver(v.iter().enumerate().map(|(i, x)| (i, x.nom.as_str())), nom).or((v.len() == 1).then_some(0)).map_or(Vise::Rien, |i| v[i].vise)
+}
+
+/// Le sort que l'IA a compris, connu ou inventé.
+fn lire_sort(p: &Partie, v: &Value, choix: usize) -> Option<GesteMagie> {
+    let lanceurs = p.lanceurs();
+    let voulu = trouver(lanceurs.iter().map(|q| (*q, p.groupe[*q].nom.as_str())), &mot(&v["personnage"]));
+    let w = &v["sort"];
+    let cible = [&v["cible"], &w["cible"], &v["reussite"][0]["cible"]].into_iter().map(mot).find(|c| !c.is_empty()).unwrap_or_default();
+    let offerts = p.sorts_offerts();
+    let lancer = |q: usize, s: &Sort| GesteMagie::Lancer { personnage: q, sort: s.id.clone(), vise: lire_vise(p, q, s, &cible) };
+    if let Some((q, s)) = choix.checked_sub(p.choix().len() + 1).and_then(|i| offerts.get(i)) {
+        // Le même sort, par celui que le joueur a nommé.
+        let q = offerts.iter().find(|(x, y)| Some(*x) == voulu && y.id == s.id).map_or(*q, |x| x.0);
+        return Some(lancer(q, s));
+    }
+    let nom = mot(if w.is_string() { w } else { &w["nom"] });
+    let connu = |q: &usize| {
+        let t = p.theme();
+        p.groupe[*q].sorts.iter().filter_map(|s| t.sort(s)).find(|s| simplifier(&s.nom) == simplifier(&nom)).cloned()
+    };
+    if let Some((q, s)) = voulu.iter().chain(&lanceurs).find_map(|q| Some((*q, connu(q)?))) {
+        return Some(lancer(q, &s));
+    }
+    let effets: Vec<Charme> = w["effets"]
+        .as_array()?
+        .iter()
+        .filter_map(|e| {
+            let genre = depuis_id(&e["type"]).or_else(|| trouver(GenreCharme::TOUS.iter().enumerate().map(|(i, f)| (i, f.nom)), e["type"].as_str()?).map(|i| GenreCharme::TOUS[i].genre))?;
+            let force = e["force"].as_i64().or_else(|| e["force"].as_str()?.trim().parse().ok()).unwrap_or(match depuis_id::<Force>(&e["force"]) {
+                Some(Force::Petite) => 1,
+                Some(Force::Grande) => 3,
+                _ => 2,
+            });
+            Some(Charme { genre, sur: depuis_id(&e["sur"]), force: force.clamp(1, 20) as i32, cible: depuis_id(&e["cible"]).unwrap_or_default(), minutes: e["minutes"].as_i64().unwrap_or(0) })
+        })
+        .collect();
+    if effets.is_empty() {
+        return None;
+    }
+    let mut sort = Sort { nom, effets, niveau: 1, ..Default::default() };
+    sort.borner();
+    let qui = voulu.or_else(|| lanceurs.iter().copied().max_by_key(|q| p.groupe[*q].niveau(Competence::Pouvoir)))?;
+    let vise = lire_vise(p, qui, &sort, &cible);
+    Some(GesteMagie::Inventer { personnage: qui, sort, vise })
+}
+
 /// Lit la réponse de l'interprète. `None` : illisible, à redemander.
 pub fn lire_action(p: &Partie, reponse: &str, intention: &str) -> Option<Action> {
     let v = objet_json(reponse)?;
@@ -438,6 +548,9 @@ pub fn lire_action(p: &Partie, reponse: &str, intention: &str) -> Option<Action>
             Some(q) => c.action.par(q),
             None => c.action,
         });
+    }
+    if let Some(faire) = lire_sort(p, &v, numero) {
+        return Some(Action::Magie { faire });
     }
     // Ni choix ni rien d'utilisable : ce n'est pas une réponse.
     if v.get("epreuve").is_none() && v.get("reussite").is_none() {

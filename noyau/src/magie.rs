@@ -61,6 +61,8 @@ pub enum GesteMagie {
     /// Verser son énergie dans un objet.
     Verser { personnage: usize, objet: u32 },
     Jeter { objet: u32 },
+    /// Lui donner un autre nom et une autre description, écrits par le joueur ou par l'IA.
+    Nommer { objet: u32, nom: String, #[serde(default)] description: String },
     Acheter { numero: usize },
     Vendre { objet: u32 },
     Expertiser { objet: u32 },
@@ -245,7 +247,7 @@ impl Partie {
             None => (0..self.groupe.len()).filter(|i| self.groupe[*i].debout()).collect(),
         }
     }
-    fn lanceurs(&self) -> Vec<usize> {
+    pub(crate) fn lanceurs(&self) -> Vec<usize> {
         self.agissants().into_iter().filter(|i| self.groupe[*i].niveau(Competence::Pouvoir) > 0).collect()
     }
     pub(crate) fn energie_de(&self, qui: usize) -> i32 {

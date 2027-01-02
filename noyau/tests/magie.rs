@@ -341,3 +341,54 @@ fn voir_et_ouvrir_dans_un_donjon() {
     assert!(vues(&q) == q.monde.donjons[d].salles.len() && vues(&p) < vues(&q));
     assert!(q.monde.donjons[d].passages.iter().all(|x| x.etat != EtatPassage::Secret));
 }
+
+/// Les sorts écrits librement : l'IA les voit dans la liste, ou les traduit en effets.
+#[test]
+fn des_sorts_ecrits_librement() {
+    use questarium_noyau::ia::{demande_action, lire_action};
+    let p = partie(3, &[]);
+    let m = demande_action(&p, &[], "je fais jaillir une source", 60000);
+    let texte = m.iter().map(|m| m.contenu.as_str()).collect::<String>();
+    assert!(texte.contains("Types d'effets magiques") && texte.contains("- blesser (force 1 à 5)"));
+    assert!(!texte.contains("{familles}") && !texte.contains("\"\""), "{texte}");
+    let (k, (q, s)) = p.sorts_offerts().into_iter().enumerate().next().expect("un sort au moins");
+    let n = p.choix().len() + k + 1;
+    assert!(texte.contains(&format!("{n}. Lancer le sort « {} »", s.nom)));
+    let lire = |r: &str| lire_action(&p, r, "texte");
+    let Some(Action::Magie { faire: GesteMagie::Lancer { personnage, sort, .. } }) = lire(&format!("{{\"choix\":{n}}}")) else { panic!() };
+    assert_eq!((personnage, sort), (q, s.id.clone()));
+    // Un nom connu vaut un numéro.
+    assert!(matches!(lire(&format!("{{\"choix\":0,\"sort\":{{\"nom\":\"{}\"}}}}", s.nom.to_uppercase())), Some(Action::Magie { faire: GesteMagie::Lancer { .. } })));
+    // Un sort inventé, avec des mots approximatifs.
+    let r = r#"Voici : {"choix":0,"personnage":"","cible":"","sort":{"nom":"Peau d'écorce","effets":[{"type":"améliorer","sur":"defense","force":"8","cible":"groupe","minutes":120},{"type":"soigner","force":"petite","cible":"groupe"},{"type":"inconnu"}]}}"#;
+    let Some(Action::Magie { faire: GesteMagie::Inventer { sort, personnage, .. } }) = lire(r) else { panic!() };
+    assert_eq!(sort.effets.len(), 2);
+    assert_eq!((sort.effets[0].force, sort.effets[1].force), (8, 1));
+    let mut q = p.clone();
+    q.agir_en_disant(lire(r).unwrap(), "Que nos peaux deviennent écorce !").unwrap();
+    assert!(q.groupe[personnage].energie < p.groupe[personnage].energie);
+    // Sans magicien, rien de tout cela ; et une action ordinaire reste ordinaire.
+    assert!(matches!(lire(r#"{"choix":0,"competence":"perception","epreuve":"facile","reussite":[]}"#), Some(Action::Libre { .. })));
+    let mut sans = p.clone();
+    sans.groupe.iter_mut().for_each(|h| { h.competences.remove(&Competence::Pouvoir); });
+    assert!(!demande_action(&sans, &[], "x", 60000).iter().any(|m| m.contenu.contains("Types d'effets magiques")));
+    assert!(!matches!(lire_action(&sans, r, "texte"), Some(Action::Magie { .. })));
+}
+
+/// Un objet porte le nom qu'on lui donne, sa fiche le suit, et le conteur le connaît.
+#[test]
+fn nommer_un_objet() {
+    let mut p = partie(4, &[]);
+    let t = p.theme();
+    let mut o = t.objets_magiques[0].clone();
+    (o.n, o.connu) = (900, false);
+    p.sac.push(o);
+    let nommer = |nom: &str| Action::Magie { faire: GesteMagie::Nommer { objet: 900, nom: nom.into(), description: "Une lame trouvée sous la neige.".into() } };
+    assert!(p.agir(nommer("Hiver")).is_err(), "on ne nomme pas ce que l'on ne connaît pas");
+    p.sac.iter_mut().for_each(|o| o.connu = true);
+    assert!(p.agir(nommer("  ")).is_err());
+    p.agir(nommer("Hiver")).unwrap();
+    assert_eq!(p.sac.iter().find(|o| o.n == 900).unwrap().nom, "Hiver");
+    let s = questarium_noyau::ia::situation(&p, &[], u64::MAX, 6000, true);
+    assert!(format!("{}{}", s.monde, s.ici).contains("Hiver"));
+}

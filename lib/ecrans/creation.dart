@@ -8,6 +8,7 @@ import '../widgets/choix_monde.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
+import '../magie.dart';
 import '../regles.dart';
 import '../reglages.dart';
 import 'regles_jeu.dart';
@@ -52,6 +53,9 @@ class _Heros {
   late Map<String, int> caracs;
   late Map<String, int> competences;
 
+  /// Les sorts choisis par le joueur, par leur identifiant. Ceux qui manquent sont pris par le jeu.
+  Set<String> sorts = {};
+
   void reprendre(Json a) {
     archetype = a;
     caracs = (a['caracs'] as Map).cast<String, int>().map(MapEntry.new);
@@ -93,6 +97,7 @@ class _Heros {
         'traits_ia': traitsIa,
         'archetype': archetype['id'],
         'caracs': caracs,
+        'sorts': sorts.toList(),
         'competences': {for (final e in competences.entries) if (e.value > 0) e.key: e.value},
       };
 }
@@ -306,6 +311,8 @@ class _EcranCreationState extends State<EcranCreation> {
                     archetypes: _archetypes,
                     races: _races,
                     competences: (_theme['competences'] as Map).cast<String, String>(),
+                    theme: _theme,
+                    regles: _regles.regles,
                     changer: () => setState(() {}),
                     accorder: (n) => h.genre == 'feminin' ? (_theme['feminins'] as Map)[n] as String? ?? n : n,
                     inventer: Jeu.instance.iaPrete ? () => _inventer(i) : null,
@@ -325,13 +332,16 @@ class _EcranCreationState extends State<EcranCreation> {
 }
 
 class _CarteHeros extends StatelessWidget {
-  const _CarteHeros({super.key, required this.heros, required this.archetypes, required this.races, required this.competences, required this.changer, required this.accorder, this.inventer, this.enCours = false, this.occupe = false, this.retirer});
+  const _CarteHeros({super.key, required this.heros, required this.archetypes, required this.races, required this.competences, required this.theme, required this.regles, required this.changer, required this.accorder, this.inventer, this.enCours = false, this.occupe = false, this.retirer});
   final String Function(String nom) accorder;
   final VoidCallback? inventer;
   final bool enCours, occupe;
   final _Heros heros;
   final List<Json> archetypes, races;
   final Map<String, String> competences;
+
+  /// Le thème et les règles de cette aventure : les sorts que l'on peut apprendre.
+  final Json theme, regles;
   final VoidCallback changer;
   final VoidCallback? retirer;
 
@@ -344,6 +354,43 @@ class _CarteHeros extends StatelessWidget {
           IconButton(tooltip: 'Plus', visualDensity: VisualDensity.compact, icon: const Icon(Icons.add, size: 18), onPressed: plus ? () => sur(valeur + 1) : null),
         ]),
       );
+
+  /// Un magicien choisit deux sorts par niveau de magie.
+  Widget _choixSorts(BuildContext context) {
+    final h = heros, t = Theme.of(context), niveau = h.competences['pouvoir'] ?? 0, droit = 2 * niveau;
+    final mots = MotsMagie(theme), possibles = [for (final s in sortsDuTheme(theme, regles)) if ((s['niveau'] as int) <= niveau) s];
+    h.sorts.removeWhere((id) => !possibles.any((s) => s['id'] == id));
+    while (h.sorts.length > droit) {
+      h.sorts.remove(h.sorts.last);
+    }
+    final reste = droit - h.sorts.length;
+    return ExpansionTile(
+      key: const Key('sorts-depart'),
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 8),
+      shape: const Border(),
+      title: const Text('Choisir ses premiers sorts'),
+      subtitle: Text(reste == droit ? '$droit sorts, pris par le jeu si vous ne choisissez pas' : reste > 0 ? 'Encore $reste, sinon le jeu les choisit' : [for (final s in possibles) if (h.sorts.contains(s['id'])) s['nom']].join(', '), style: t.textTheme.bodySmall),
+      children: [
+        for (final s in possibles)
+          CheckboxListTile(
+            key: Key('depart-${s['id']}'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text('${s['nom']}, niveau ${s['niveau']}, ${mots.cout(s)} énergie'),
+            subtitle: Text(mots.effets(s)),
+            value: h.sorts.contains(s['id']),
+            onChanged: !h.sorts.contains(s['id']) && reste == 0
+                ? null
+                : (v) {
+                    v! ? h.sorts.add(s['id'] as String) : h.sorts.remove(s['id']);
+                    changer();
+                  },
+          ),
+      ],
+    );
+  }
 
   Widget _choixRace(BuildContext context) {
     final h = heros, t = Theme.of(context);
@@ -472,6 +519,7 @@ class _CarteHeros extends StatelessWidget {
               ),
             ],
           ),
+          if ((h.competences['pouvoir'] ?? 0) > 0) _choixSorts(context),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             shape: const Border(),
@@ -650,6 +698,8 @@ class _EcranRemplacantState extends State<EcranRemplacant> {
                 archetypes: _archetypes,
                 races: _races,
                 competences: (_theme['competences'] as Map).cast<String, String>(),
+                theme: _theme,
+                regles: _vue['regles'] as Json? ?? const {},
                 changer: () => setState(() {}),
                 accorder: (n) => _heros.genre == 'feminin' ? (_theme['feminins'] as Map)[n] as String? ?? n : n,
                 inventer: Jeu.instance.iaPrete ? _inventer : null,

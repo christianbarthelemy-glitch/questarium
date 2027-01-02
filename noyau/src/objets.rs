@@ -277,6 +277,14 @@ impl Partie {
                 let Some(o) = self.oter(objet) else { return erreur("Cet objet n'est plus là.") };
                 self.informer(format!("Le groupe laisse cet objet derrière lui : {}.", o.nom_vu()));
             }
+            GesteMagie::Nommer { objet, nom, description } => {
+                let Some(o) = self.trouve_mut(objet).filter(|o| o.connu) else { return erreur("Il faut d'abord savoir ce qu'est cet objet.") };
+                if nom.trim().is_empty() {
+                    return erreur("Il lui faut un nom.");
+                }
+                (o.nom, o.description) = (nom, description);
+                o.borner();
+            }
             GesteMagie::Acheter { numero } => {
                 let Some((k, mut o)) = self.etal().into_iter().find(|x| x.0 == numero) else { return erreur("Cet objet n'est plus à vendre.") };
                 if self.or < o.prix || self.sac.len() >= SAC_MAX {

@@ -15,6 +15,7 @@ import '../widgets/cartes.dart';
 import '../widgets/planete.dart' show CurseurRegle;
 import 'liste_centree.dart';
 import 'saisie.dart';
+import 'tableaux_magie.dart';
 
 int numeroAuHasard() => Random.secure().nextInt(999999999) + 1;
 
@@ -76,7 +77,7 @@ class ChoixDifficulte extends StatelessWidget {
       );
 }
 
-enum _Page { essentiel, tout, tableaux }
+enum _Page { essentiel, tout, tableaux, magie }
 
 class EditeurRegles extends StatefulWidget {
   const EditeurRegles({super.key, required this.regles, required this.changer, required this.nouvelle, this.numero, this.choisirNumero, this.typeMonde = 'continents', this.entete});
@@ -165,6 +166,7 @@ class _EditeurReglesState extends State<EditeurRegles> {
           ButtonSegment(value: _Page.essentiel, label: Text('Essentiel')),
           ButtonSegment(value: _Page.tout, label: Text('Tout')),
           ButtonSegment(value: _Page.tableaux, label: Text('Armes et adversaires')),
+          ButtonSegment(value: _Page.magie, label: Text('Magie')),
         ],
         selected: {_page},
         onSelectionChanged: (s) => setState(() => _page = s.first),
@@ -174,6 +176,7 @@ class _EditeurReglesState extends State<EditeurRegles> {
         _Page.essentiel => [for (final r in Regle.toutes.where((r) => r.essentiel)) _curseur(r)],
         _Page.tout => _tout(context),
         _Page.tableaux => [TableauxRegles(regles: regles, changer: widget.changer)],
+        _Page.magie => [TableauxMagie(regles: regles, changer: widget.changer)],
       },
     ];
     return LayoutBuilder(builder: (context, c) {

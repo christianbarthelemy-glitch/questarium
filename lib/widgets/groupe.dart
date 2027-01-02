@@ -5,6 +5,7 @@ import '../jeu.dart';
 import 'apparence.dart';
 import 'blocs.dart';
 import 'image_partie.dart';
+import 'magie.dart';
 import 'visages.dart';
 
 /// Une barre lisible aussi sans la couleur : les nombres sont toujours écrits.
@@ -144,6 +145,16 @@ class PanneauGroupe extends StatelessWidget {
           padding: const EdgeInsets.all(4),
           child: Text('${vue['or']} ${vue['monnaie']}\n${vue['nom_remede']} : ${vue['remedes']}${vue['vivres'] is Map ? '\nVivres : ${vue['vivres']['nombre']} rations, pour ${vue['vivres']['jours']} jours hors des villages' : ''}${vue['eau'] is Map ? '\nEau : ${vue['eau']['nombre']} gourdes sur ${vue['eau']['max']}' : ''}${[for (final o in vue['objets'] as List) '\n$o'].join()}'),
         ),
+        for (final o in listeDe((vue['magie'] as Json?)?['sac']))
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+            child: Row(children: [Icon(iconeObjet('${o['genre']}'), size: 16, color: t.colorScheme.primary), const SizedBox(width: 6), Expanded(child: Text('${o['nom']}'))]),
+          ),
+        if (vue['magie'] != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(key: const Key('ouvrir-sac'), onPressed: () => showDialog<void>(context: context, builder: (_) => const EcranSac()), icon: const Icon(Icons.backpack_outlined, size: 18), label: const Text('Objets magiques')),
+          ),
       ]),
       Bloc('quetes', 'Quêtes', part: 1.6, [
         if (quetes.isEmpty) rien,
@@ -232,6 +243,31 @@ class FicheHeros extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: Jeu.instance, builder: (context, _) => _fiche(context, listeDe(Jeu.instance.vue!['groupe'])[numero]));
 
+  /// Ce que la magie y ajoute en ce moment, déjà compté.
+  static String _bonus(Json c) => switch (c['bonus'] as int? ?? 0) { 0 => '', > 0 && final b => ' (+$b)', final b => ' ($b)' };
+
+  /// Ses sorts, ce qu'il porte de magique, et ce qui agit sur lui.
+  List<Widget> _magie(BuildContext context, Json h) {
+    final t = Theme.of(context), m = Jeu.instance.vue!['magie'] as Json?;
+    final x = listeDe(m?['magiciens']).where((x) => x['numero'] == numero).firstOrNull;
+    final portes = [for (final o in listeDe(m?['portes'])) if (o['porteur'] == numero) o];
+    Widget bloc(String titre, List<Widget> lignes) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(titre, style: t.textTheme.titleMedium), ...lignes]),
+        );
+    String duree(int m) => m < 60 ? 'encore $m min' : 'encore ${m ~/ 60} h';
+    return [
+      if (listeDe(h['charmes']).isNotEmpty) bloc('Sous l\'effet de', [for (final c in listeDe(h['charmes'])) Text('${c['source']} : ${c['texte']}, ${duree(c['minutes'] as int)}')]),
+      if (portes.isNotEmpty) bloc('Objets magiques portés', [for (final o in portes) Text('${o['nom']} : ${o['effet']}')]),
+      if (x != null)
+        bloc('Sorts', [
+          for (final s in listeDe(x['sorts'])) Text('${s['nom']}, ${s['cout']} énergie : ${s['effet']}'),
+          if ((x['a_apprendre'] as int) > 0)
+            TextButton.icon(key: const Key('apprendre'), onPressed: () => ouvrirApprentissage(context, numero), icon: const Icon(Icons.school_outlined, size: 18), label: Text('Choisir un sort de plus (${x['a_apprendre']})')),
+        ]),
+    ];
+  }
+
   Widget _fiche(BuildContext context, Json h) {
     final t = Theme.of(context), portrait = h['portrait'] as String;
     return AlertDialog(
@@ -270,9 +306,10 @@ class FicheHeros extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(titre, style: t.textTheme.titleMedium), for (final l in lignes) Text(l)]),
                 ),
+            ..._magie(context, h),
             Text('Arme : ${h['arme']}\nArmure : ${h['armure']}'),
             const SizedBox(height: 12),
-            Wrap(spacing: 20, runSpacing: 4, children: [for (final c in listeDe(h['caracs'])) Text('${c['nom']} ${c['valeur']}')]),
+            Wrap(spacing: 20, runSpacing: 4, children: [for (final c in listeDe(h['caracs'])) Text('${c['nom']} ${c['valeur']}${_bonus(c)}')]),
             const SizedBox(height: 16),
             Text('Compétences', style: t.textTheme.titleMedium),
             const SizedBox(height: 4),
@@ -285,7 +322,7 @@ class FicheHeros extends StatelessWidget {
                 for (final c in listeDe(h['competences']))
                   TableRow(children: [
                     Text(c['nom'] as String),
-                    Text('${c['rang']}'),
+                    Text('${c['rang']}${_bonus(c)}'),
                     Text('${c['chance']} %'),
                     Text(c['niveau'] == 5 ? '' : '${c['marques']}/${c['besoin']}'),
                   ]),

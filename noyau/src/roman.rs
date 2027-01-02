@@ -491,6 +491,15 @@ fn fiches_voulues(p: &Partie, objets: bool, races: bool) -> Vec<Voulue> {
         for o in &p.objets {
             v.push(Voulue { cle: format!("objet:{o}"), genre: "objets", champs: texte(&[("nom", o), ("etat", "En possession du groupe")]), liens: vec![], relations: vec![] });
         }
+        // Un objet magique n'a sa fiche que lorsqu'on sait ce qu'il est.
+        let portes = p.groupe.iter().flat_map(|h| h.porte.iter().map(move |o| (o, format!("Sur {}", h.nom))));
+        for (o, ou) in p.sac.iter().map(|o| (o, "Dans le sac du groupe".to_string())).chain(portes).filter(|x| x.0.connu) {
+            // Ce qu'il sait faire quand il est plein : la fiche ne change pas à chaque utilisation.
+            let mut plein = o.clone();
+            plein.recharger(100);
+            let usage = plein.en_mots(&p.theme());
+            v.push(Voulue { cle: format!("magique:{}", o.n), genre: "objets", champs: texte(&[("nom", &o.nom), ("sorte", o.genre.nom()), ("etat", &ou), ("description", &o.description), ("usage", &usage)]), liens: vec![], relations: vec![] });
+        }
     }
     v
 }
@@ -592,7 +601,15 @@ impl Suivi {
     fn fiches(&mut self, dossier: &Path, p: &Partie) -> Resultat<()> {
         self.reclasser(p);
         let modele = |id: &str| dossier.join(format!("modeles/{id}.schema.json")).exists();
-        let voulues = fiches_voulues(p, modele("objets"), modele("races"));
+        let mut voulues = fiches_voulues(p, modele("objets"), modele("races"));
+        // Un objet magique vendu, usé ou laissé garde sa fiche, qui le dit.
+        for (cle, f) in self.fiches.iter().filter(|(c, _)| c.starts_with("magique:")) {
+            if !voulues.iter().any(|v| v.cle == *cle) {
+                let mut champs = f.champs.clone();
+                champs.insert("etat".into(), "N'est plus avec le groupe".into());
+                voulues.push(Voulue { cle: cle.clone(), genre: "objets", champs, liens: vec![], relations: vec![] });
+            }
+        }
         for f in &voulues {
             if !self.fiches.contains_key(&f.cle) {
                 let chemin = graphiarium::creer_fiche(dossier, f.genre, f.champs["nom"].as_str().unwrap_or("Sans nom"))?;

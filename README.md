@@ -35,6 +35,8 @@ Version 0.10 (à l'essai) : des paysages en trois dimensions où l'on marche lib
 - La **dictée** : touchez le micro et parlez.
 - **Plus loin, plus dur** : les adversaires dépendent de la distance au pays de départ, jamais de l'expérience des héros. Près de chez vous, des héros aguerris gagnent facilement ; au loin, les adversaires sont féroces, redoutables, puis terribles, et les quêtes rapportent davantage.
 - **Exploits et désastres** : chaque réussite ou échec exceptionnel change vraiment la suite (blessure, réputation, trouvaille, garde brisée, renforts attirés par le bruit).
+- **Une magie souple** : vingt sorts sur cinq niveaux, pour se battre, mais aussi soigner, ouvrir, éclairer, calmer, voyager ou trouver de l'eau. « Lancer un sort » montre ceux que le magicien connaît et dont il a l'énergie. Un sort de votre invention s'écrit librement : l'IA le traduit en effets, le programme en calcule le prix, et vous pouvez le garder.
+- **Des objets magiques** : armes, armures, bijoux, fioles, parchemins et bâtons, à découvrir, étudier, porter, recharger ou vendre chez l'enchanteur d'une ville. Sorts et objets se modifient ou s'inventent dans « Règles du jeu ».
 - Difficulté et mort définitive réglables par partie et modifiables en cours de route, une sauvegarde continue et des retours en arrière.
 
 Pas encore faits : d'autres thèmes, les versions Android et Windows. Le groupe reste ensemble : un personnage peut agir seul, mais pas partir jouer ailleurs.

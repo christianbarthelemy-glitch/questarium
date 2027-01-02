@@ -299,6 +299,7 @@ class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin, Wi
             flex: 3,
             child: PanneauChoix(
               choix: choix,
+              magie: vue['magie'] as Json?,
               agir: widget.agir,
               occupe: jeu.occupe,
               remplacer: vue['accueil'] == true ? (vue['a_remplacer'] as String?) : null,
@@ -307,7 +308,7 @@ class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin, Wi
           )
         else if (combat != null)
           // En combat, attaquer et fuir restent toujours à portée de main.
-          ChoixCombat(choix: choix, agir: widget.agir, occupe: jeu.occupe),
+          ChoixCombat(choix: choix, magie: vue['magie'] as Json?, agir: widget.agir, occupe: jeu.occupe),
       ],
     ]));
   }

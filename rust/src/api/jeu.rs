@@ -58,6 +58,7 @@ pub fn themes() -> String {
     let l = Theme::integres().into_iter().map(|t| {
         let mut v = json!(t);
         v["races"] = json!(questarium_noyau::vue::decrire_races(&t.races, &t));
+        v["magie"] = questarium_noyau::charme::vocabulaire(&t);
         v
     });
     json!(l.collect::<Vec<_>>()).to_string()

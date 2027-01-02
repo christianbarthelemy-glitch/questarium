@@ -333,3 +333,37 @@ fn le_monde_de_l_aventure_est_dit_a_l_ia() {
     dire(&mut s, "Je souffle un peu.");
     assert_eq!(Session::ouvrir(&s.dossier).unwrap().partie.univers, "La magie est interdite.");
 }
+
+/// Une partie d'avant la 0.11 s'ouvre : ses magiciens y gagnent leurs premiers sorts. Et un objet
+/// magique a sa fiche, qui le suit quand il quitte le groupe.
+#[test]
+fn une_partie_d_avant_la_magie() {
+    use questarium_noyau::magie::GesteMagie;
+    let dir = tempfile::tempdir().unwrap();
+    let s = Session::creer(dir.path(), Partie::nouvelle(options(), 0).unwrap()).unwrap();
+    let (d, etat) = (s.dossier.clone(), s.dossier.join("partie/etat.json"));
+    drop(s);
+    let mut v: serde_json::Value = serde_json::from_slice(&fs::read(&etat).unwrap()).unwrap();
+    let o = v.as_object_mut().unwrap();
+    for k in ["sac", "prochain_objet", "achats_magiques", "grimoire", "dernier_sort", "vent", "ciel_clair"] {
+        o.shift_remove(k);
+    }
+    for h in o["groupe"].as_array_mut().unwrap() {
+        for k in ["sorts", "sorts_en_plus", "medite", "charmes", "porte"] {
+            h.as_object_mut().unwrap().shift_remove(k);
+        }
+    }
+    fs::write(&etat, v.to_string()).unwrap();
+    let mut s = Session::ouvrir(&d).unwrap();
+    assert!(s.partie.groupe[0].sorts.is_empty() && s.partie.groupe[1].sorts.len() == 6 && s.partie.sac.is_empty());
+    assert_eq!(s.partie.groupe[1].energie, s.partie.groupe[1].energie_max());
+
+    let mut o = s.partie.theme().objets_magiques[0].clone();
+    (o.n, o.connu) = (7, true);
+    s.partie.sac.push(o.clone());
+    s.agir(Action::Magie { faire: GesteMagie::Nommer { objet: 7, nom: "Hiver".into(), description: "Elle fume dans la main.".into() } }).unwrap();
+    let fiche = || fs::read_to_string(d.join("fiches/objets/hiver.md")).unwrap();
+    assert!(fiche().contains("Dans le sac du groupe") && fiche().contains("Elle fume") && fiche().contains("Affaiblir"), "{}", fiche());
+    s.agir(Action::Magie { faire: GesteMagie::Jeter { objet: 7 } }).unwrap();
+    assert!(fiche().contains("N'est plus avec le groupe") && fiche().contains("Elle fume"), "{}", fiche());
+}

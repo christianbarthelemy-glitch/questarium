@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
+import 'magie.dart';
 
 const _categories = <String, String>{
   'combat': 'Combat',
@@ -14,11 +15,14 @@ const _categories = <String, String>{
 };
 
 class PanneauChoix extends StatelessWidget {
-  const PanneauChoix({super.key, required this.choix, required this.agir, required this.occupe, this.remplacer, this.accueillir});
+  const PanneauChoix({super.key, required this.choix, required this.agir, required this.occupe, this.magie, this.remplacer, this.accueillir});
 
   /// Nom d'un mort dont la place est libre, là où l'on peut accueillir quelqu'un.
   final String? remplacer;
   final VoidCallback? accueillir;
+
+  /// Ce que la magie permet, tel que le noyau le décrit.
+  final Json? magie;
   final List<Json> choix;
   final void Function(Json action) agir;
   final bool occupe;
@@ -41,7 +45,12 @@ class PanneauChoix extends StatelessWidget {
             ),
           ),
         ),
-      for (final e in groupes.entries)
+      for (final e in groupes.entries) ...[
+        // Après le combat ou les quêtes : un sort est une action comme une autre.
+        if (e.key == 'agir' && BoutonsMagie.utiles(magie)) ...[
+          Padding(padding: const EdgeInsets.only(top: 8, bottom: 6), child: Text('Magie', style: t.textTheme.labelLarge)),
+          BoutonsMagie(magie: magie!, agir: occupe ? null : agir),
+        ],
         if (e.value.isNotEmpty) ...[
           Padding(padding: const EdgeInsets.only(top: 8, bottom: 6), child: Text(_categories[e.key]!, style: t.textTheme.labelLarge)),
           if (e.key == 'voyager')
@@ -49,6 +58,7 @@ class PanneauChoix extends StatelessWidget {
           else
             Wrap(spacing: 8, runSpacing: 8, children: [for (final c in e.value) _Bouton(choix: c, agir: occupe ? null : agir)]),
         ],
+      ],
     ]);
   }
 }
@@ -113,7 +123,8 @@ class MenuAller extends StatelessWidget {
 
 /// Les choix de combat sur une seule ligne, quand le grand panneau n'a pas la place.
 class ChoixCombat extends StatelessWidget {
-  const ChoixCombat({super.key, required this.choix, required this.agir, required this.occupe});
+  const ChoixCombat({super.key, required this.choix, required this.agir, required this.occupe, this.magie});
+  final Json? magie;
   final List<Json> choix;
   final void Function(Json action) agir;
   final bool occupe;
@@ -126,8 +137,10 @@ class ChoixCombat extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
         child: Row(children: [
           // Fuir juste après la première attaque : visible sans faire défiler.
-          for (final c in [...choix.take(1), ...choix.where(_fuite), ...choix.skip(1).where((c) => !_fuite(c))])
+          for (final (i, c) in [...choix.take(1), ...choix.where(_fuite), ...choix.skip(1).where((c) => !_fuite(c))].indexed) ...[
             Padding(padding: const EdgeInsets.only(right: 8), child: _Bouton(choix: c, agir: occupe ? null : agir)),
+            if (i == 1 && BoutonsMagie.utiles(magie, combat: true)) Padding(padding: const EdgeInsets.only(right: 8), child: BoutonsMagie(magie: magie!, agir: occupe ? null : agir, combat: true)),
+          ],
         ]),
       );
 }

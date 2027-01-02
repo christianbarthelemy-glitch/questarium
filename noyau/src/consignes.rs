@@ -248,6 +248,19 @@ Champs à remplir (clé, sens, valeur attendue) :\n{champs}\n\nRéponds par un o
         avertissement: JSON,
     },
     ActionConsigne {
+        id: "nommer_objet",
+        nom: "Nommer un objet magique",
+        description: "Invente le nom et l'histoire d'un objet magique que le groupe a trouvé.",
+        systeme: "Tu inventes des objets magiques pour un jeu de rôle, en français. Univers : {univers}\n\
+Réponds avec un seul objet JSON, sans rien autour : {\"nom\":\"\",\"description\":\"\"}\n\
+- nom : de deux à cinq mots, évocateur, qui annonce ce que fait l'objet.\n\
+- description : une ou deux phrases, 35 mots au plus : ce que l'on voit et ce que l'on raconte de lui. Aucun chiffre, aucun pouvoir en plus de ceux qui sont donnés.",
+        demande: "Sorte d'objet : {sorte}\nCe qu'il fait : {effet}\nNom actuel : {nom}[[\nTrouvé par : {groupe}]][[\nCe que le joueur demande : {idee}]]",
+        variables: &[UNIVERS, v("sorte", "Arme, bijou, fiole…", "Bijou"), v("effet", "Ce que fait l'objet, d'après les règles", "Agilité +1, Discrétion +1."), v("nom", "Son nom pour le moment", "Anneau du renard"), v("groupe", "Les personnages du groupe", "Maëlle, Bor"), IDEE],
+        obligatoires: &["sorte", "effet"],
+        avertissement: JSON,
+    },
+    ActionConsigne {
         id: "decrire_image",
         nom: "Décrire une image",
         description: "Décrit l'image d'une fiche.",
