@@ -9,6 +9,7 @@ import '../fichiers_en_place.dart';
 import '../ia/assistant.dart';
 import '../ia/en_ligne.dart';
 import '../ia/modeles.dart';
+import '../ia/pannes.dart';
 import '../ia/telechargement_ia.dart';
 import '../reglages.dart';
 import '../src/rust/api/ia.dart';
@@ -26,6 +27,7 @@ class _ReglagesIaState extends State<ReglagesIa> {
   InfosMateriel? _materiel;
   List<String> _architectures = const [];
   List<FichierModele> _installes = const [];
+  Map<String, dynamic>? _panne;
 
   @override
   void initState() {
@@ -51,12 +53,19 @@ class _ReglagesIaState extends State<ReglagesIa> {
   Future<void> _charger() async {
     _materiel = await infosMateriel();
     _architectures = await architecturesPrisesEnCharge();
+    _panne = (await PannesIa.lire()).lastOrNull;
     await _chargerInstalles();
   }
 
   Future<void> _chargerInstalles() async {
     final l = await TelechargementsIa.instance.installes();
     if (mounted) setState(() => _installes = l);
+  }
+
+  static String _quand(String date) {
+    final d = DateTime.parse(date);
+    String deux(int n) => n.toString().padLeft(2, '0');
+    return 'le ${deux(d.day)}/${deux(d.month)} à ${d.hour} h ${deux(d.minute)}';
   }
 
   Verdict? _verdict(FichierModele m) =>
@@ -163,6 +172,13 @@ class _ReglagesIaState extends State<ReglagesIa> {
                   ),
                 ),
               ]),
+            ],
+            if (_panne case final p?) ...[
+              const SizedBox(height: 8),
+              SelectableText(
+                "Dernière panne de l'IA, ${_quand(p['date'] as String)}${p['reparee'] == true ? ', réparée par un second essai' : ''} : ${p['message']}",
+                style: theme.textTheme.bodySmall,
+              ),
             ],
             const SuiviTelechargementsIa(),
             const SizedBox(height: 20),

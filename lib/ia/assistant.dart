@@ -9,6 +9,7 @@ import '../src/rust/api/ia.dart';
 import 'dessin_local.dart';
 import 'en_ligne.dart';
 import 'modeles.dart';
+import 'pannes.dart';
 
 class IaException implements Exception {
   const IaException(this.message);
@@ -23,6 +24,26 @@ class AssistantIa {
 
   /// Remplace l'IA dans les essais.
   Stream<String> Function(List<MessageIa> messages)? doublure;
+
+  /// Remplace le moteur local dans les essais : charge le modèle, puis génère.
+  ({Future<void> Function() charger, Stream<FragmentIa> Function() generer})? moteurEssai;
+
+  /// L'application n'est plus à l'écran : iOS interdit alors la puce graphique à l'IA locale.
+  /// Terminé quand elle revient.
+  Completer<void>? _cachee;
+  int _pauses = 0, _arrets = 0;
+
+  /// Arrête le calcul local quand l'application se cache ; il est refait à son retour.
+  void cacher(bool oui) {
+    if (oui && _cachee == null) {
+      _cachee = Completer();
+      _pauses++;
+      if (!Reglages.instance.iaEnLigne) annulerIa();
+    } else if (!oui) {
+      _cachee?.complete();
+      _cachee = null;
+    }
+  }
 
   String? _cheminCharge;
   int _contexteCharge = 0;
@@ -112,17 +133,18 @@ class AssistantIa {
     dechargerModeleIa();
   }
 
-  /// Envoie une conversation ; le texte arrive par morceaux.
-  Stream<String> generer(List<MessageIa> messages, {String? image, int maxJetons = 700, double temperature = 0.8}) async* {
+  /// Envoie une conversation ; le texte arrive par morceaux. [recommencer] est appelé quand
+  /// la réponse repart de zéro : ce qui a déjà été reçu est à oublier.
+  Stream<String> generer(List<MessageIa> messages, {String? image, int maxJetons = 700, double temperature = 0.8, void Function()? recommencer}) async* {
     final finir = await prendreSonTour();
     try {
-      yield* _generer(messages, image, maxJetons, temperature);
+      yield* _generer(messages, image, maxJetons, temperature, recommencer);
     } finally {
       finir();
     }
   }
 
-  Stream<String> _generer(List<MessageIa> messages, String? image, int maxJetons, double temperature) async* {
+  Stream<String> _generer(List<MessageIa> messages, String? image, int maxJetons, double temperature, void Function()? recommencer) async* {
     if (doublure != null) {
       yield* doublure!(messages);
       return;
@@ -135,24 +157,71 @@ class AssistantIa {
       yield* IaEnLigne.instance.generer(messages, image: image, maxJetons: maxJetons, temperature: temperature);
       return;
     }
-    await DessinLocal.instance.liberer();
-    await _preparerLocal(voir: image != null);
-    await _poserTraceIa(_cheminCharge!, 'rédigeait une réponse');
-    try {
-      await for (final f in genererIa(messages: messages, image: image, maxJetons: maxJetons, temperature: temperature)) {
-        if (f.erreur != null) throw IaException(f.erreur!);
-        if (f.fini) break;
-        if (f.texte.isNotEmpty) yield f.texte;
+    final arrets = _arrets;
+    IaException? panne;
+    while (true) {
+      await _cachee?.future;
+      if (_arrets != arrets) return;
+      final pauses = _pauses;
+      var commence = false;
+      IaException? erreur;
+      if (moteurEssai == null) {
+        await DessinLocal.instance.liberer();
+        await _preparerLocal(voir: image != null);
+      } else {
+        await moteurEssai!.charger();
       }
-    } finally {
-      await effacerTraceIa();
+      // Arrêté ou caché pendant le chargement du modèle.
+      if (_arrets != arrets) return;
+      if (_pauses != pauses) continue;
+      if (_cheminCharge != null) await _poserTraceIa(_cheminCharge!, 'rédigeait une réponse');
+      try {
+        await for (final f in moteurEssai?.generer() ?? genererIa(messages: messages, image: image, maxJetons: maxJetons, temperature: temperature)) {
+          if (f.erreur != null) {
+            erreur = IaException(f.erreur!);
+            break;
+          }
+          if (f.fini) break;
+          if (f.texte.isNotEmpty) {
+            commence = true;
+            yield f.texte;
+          }
+        }
+      } finally {
+        await effacerTraceIa();
+      }
+      if (_arrets != arrets) return;
+      if (_pauses == pauses) {
+        if (erreur == null) {
+          if (panne != null) unawaited(PannesIa.noter(panne.message, reparee: true));
+          return;
+        }
+        // Un calcul raté peut n'être que passager : le modèle est rechargé, et la demande refaite une fois.
+        if (!erreur.message.startsWith('calcul impossible') || panne != null || (commence && recommencer == null)) {
+          unawaited(PannesIa.noter(erreur.message, reparee: false));
+          throw erreur;
+        }
+        panne = erreur;
+        liberer();
+      } else if (commence && recommencer == null) {
+        throw const IaException("L'IA s'est arrêtée parce que l'application a été quittée. Recommencez.");
+      }
+      if (commence) recommencer!();
     }
   }
 
-  Future<String> completer(List<MessageIa> messages, {String? image, int maxJetons = 700, double temperature = 0.8}) =>
-      generer(messages, image: image, maxJetons: maxJetons, temperature: temperature).join();
+  Future<String> completer(List<MessageIa> messages, {String? image, int maxJetons = 700, double temperature = 0.8}) async {
+    final texte = StringBuffer();
+    await for (final t in generer(messages, image: image, maxJetons: maxJetons, temperature: temperature, recommencer: texte.clear)) {
+      texte.write(t);
+    }
+    return texte.toString();
+  }
 
-  void arreter() => Reglages.instance.iaEnLigne ? IaEnLigne.instance.arreter() : annulerIa();
+  void arreter() {
+    _arrets++;
+    Reglages.instance.iaEnLigne ? IaEnLigne.instance.arreter() : annulerIa();
+  }
 }
 
 List<MessageIa> lireMessages(Object? json) =>

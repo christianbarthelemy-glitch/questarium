@@ -42,6 +42,7 @@ jobs:
         with:
           targets: aarch64-apple-ios
       - run: flutter build ios --release --no-codesign
+      - run: outils/droits-ipad.sh build/ios/iphoneos/Runner.app
       - run: du -sh build/ios/iphoneos/Runner.app
 
   simulateur:

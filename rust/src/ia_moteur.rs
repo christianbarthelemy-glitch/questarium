@@ -43,11 +43,11 @@ pub fn travailleur() -> &'static Mutex<Sender<Tache>> {
             .name("ia-locale".into())
             .stack_size(16 * 1024 * 1024)
             .spawn(move || {
-                let mut backend = match LlamaBackend::init() {
+                let backend = match LlamaBackend::init() {
                     Ok(b) => b,
                     Err(_) => return,
                 };
-                backend.void_logs();
+                crate::ia_journal::ecouter();
                 let mut charge: Option<Charge> = None;
                 for tache in rx {
                     match tache {
@@ -173,7 +173,7 @@ impl Charge {
         temperature: f32,
         sortie: &mut dyn FnMut(FragmentIa),
     ) -> Result<(), String> {
-        ANNULER.store(false, Ordering::SeqCst);
+        crate::ia_journal::oublier();
         let mut messages: Vec<MessageIa> = messages.iter().map(|m| MessageIa { role: m.role.clone(), contenu: m.contenu.clone() }).collect();
         let marqueur = llama_cpp_2::mtmd::mtmd_default_marker().to_string();
         if image.is_some() {
@@ -225,7 +225,7 @@ impl Charge {
                         let dernier = n_past as usize + i + 1 == jetons.len();
                         batch.add(*t, n_past + i as i32, &[0], dernier).map_err(|e| e.to_string())?;
                     }
-                    ctx.decode(&mut batch).map_err(|e| format!("calcul impossible : {e}"))?;
+                    ctx.decode(&mut batch).map_err(|e| crate::ia_journal::calcul_impossible(&e))?;
                     n_past += morceau.len() as i32;
                 }
             }
@@ -266,7 +266,7 @@ impl Charge {
                     batch.clear();
                     batch.add(jeton, n_past, &[0], true).map_err(|e| e.to_string())?;
                     n_past += 1;
-                    ctx.decode(&mut batch).map_err(|e| format!("calcul impossible : {e}"))?;
+                    ctx.decode(&mut batch).map_err(|e| crate::ia_journal::calcul_impossible(&e))?;
                     continue;
                 }
             }
@@ -293,7 +293,7 @@ impl Charge {
             batch.clear();
             batch.add(jeton, n_past, &[0], true).map_err(|e| e.to_string())?;
             n_past += 1;
-            ctx.decode(&mut batch).map_err(|e| format!("calcul impossible : {e}"))?;
+            ctx.decode(&mut batch).map_err(|e| crate::ia_journal::calcul_impossible(&e))?;
         }
         let reste = filtre.terminer();
         if !reste.is_empty() {
@@ -432,8 +432,8 @@ mod tests {
     #[ignore]
     fn genere_avec_un_modele() {
         let chemin = std::env::var("QUESTARIUM_GGUF_TEST").expect("QUESTARIUM_GGUF_TEST");
-        let mut backend = LlamaBackend::init().unwrap();
-        backend.void_logs();
+        let backend = LlamaBackend::init().unwrap();
+        crate::ia_journal::ecouter();
         let mut c = charger(&backend, &chemin, None, 2048).unwrap();
         let infos = c.infos();
         assert!(!infos.architecture.is_empty());

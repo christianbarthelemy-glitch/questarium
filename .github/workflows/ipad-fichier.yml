@@ -56,6 +56,10 @@ jobs:
         run: |
           mkdir -p build/ios/iphoneos/Runner.app/Frameworks
           outils/moteur3d/cadre-ipad.sh ipad build/ios/iphoneos/Runner.app/Frameworks
+      # En dernier, quand tout est dans l'application : iloader lit dans le programme les droits à demander à Apple, ici plus de mémoire pour
+      # l'IA locale. Signature sans compte : iloader la remplace par celle de l'utilisateur.
+      - name: Droits demandés
+        run: outils/droits-ipad.sh build/ios/iphoneos/Runner.app
       - name: Fichier .ipa non signé
         run: |
           mkdir -p build/ipa/Payload
