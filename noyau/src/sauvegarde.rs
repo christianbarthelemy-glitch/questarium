@@ -50,6 +50,7 @@ fn lire_partie(chemin: &Path) -> Resultat<Partie> {
         return Err(Erreur::Regle("Cette partie vient d'une version plus récente de Questarium.".into()));
     }
     let mut p: Partie = serde_json::from_value(v)?;
+    p.version = VERSION;
     let theme = Theme::trouver(&p.theme)?;
     p.monde.habitants.iter_mut().for_each(|h| h.doter(&theme));
     if p.races.is_empty() {
@@ -105,6 +106,8 @@ impl Session {
         s.relire_fiches()?;
         // Une partie d'avant la 0.6, où tout était fini, apprend ici ce qui l'attend.
         let a_jour = s.partie.racontee >= s.partie.derniere;
+        s.partie.appliquer_regles();
+        s.partie.regarder_le_ciel();
         s.partie.preparer_le_destin();
         s.partie.montrer_la_suite();
         if s.partie.nouvelles.is_empty() {
@@ -126,16 +129,27 @@ impl Session {
         // La difficulté se change en cours de route ; dans une histoire cosy, personne ne meurt.
         let difficulte = reglages.as_ref().and_then(|v| serde_json::from_value(v["difficulte"].clone()).ok()).unwrap_or(self.partie.difficulte);
         let mort = reglages.as_ref().and_then(|v| v["mort_definitive"].as_bool()).unwrap_or(self.partie.mort_definitive) && self.partie.tonalite != crate::partie::Tonalite::Cosy;
+        // Les règles du jeu de cette aventure, telles que le joueur les a réglées.
+        let regles: crate::reglementation::Regles = reglages.as_ref().and_then(|v| serde_json::from_value(v["regles"].clone()).ok()).unwrap_or_else(|| self.partie.regles.clone());
         let univers: String = reglages.map_or(String::new(), |v| v["monde"].as_str().unwrap_or_default().trim().chars().take(4000).collect());
-        let change = univers != self.partie.univers || genre != self.partie.type_monde || difficulte != self.partie.difficulte || mort != self.partie.mort_definitive;
+        let change = univers != self.partie.univers || genre != self.partie.type_monde || difficulte != self.partie.difficulte || mort != self.partie.mort_definitive || regles != self.partie.regles;
+        self.partie.regles = regles;
         self.partie.difficulte = difficulte;
         self.partie.mort_definitive = mort;
         self.partie.type_monde = genre;
         self.partie.univers = univers;
-        if self.roman.relire_fiches(&self.dossier, &mut self.partie)? || change {
+        let relu = self.roman.relire_fiches(&self.dossier, &mut self.partie)?;
+        self.partie.appliquer_regles();
+        if relu || change {
             self.enregistrer()?;
         }
         Ok(())
+    }
+
+    /// Ce que le joueur change hors du jeu : un nom, un portrait, le danger d'une région.
+    pub fn changer(&mut self, f: impl FnOnce(&mut Partie) -> Resultat<()>) -> Resultat<()> {
+        let avant = self.partie.clone();
+        f(&mut self.partie).and_then(|()| self.enregistrer()).inspect_err(|_| self.partie = avant)
     }
 
     pub fn illustrer(&mut self, sujet: Sujet, legende: &str, image: &[u8], extension: &str) -> Resultat<()> {
@@ -192,6 +206,7 @@ impl Session {
     /// `nouveau` : ce n'est pas une autre version d'un récit déjà lu, les habitants
     /// et les adversaires font donc ce que l'IA a décidé pour eux.
     pub fn raconter(&mut self, reponse: &str, depuis: u64, nouveau: bool) -> Resultat<()> {
+        self.partie.appliquer_regles();
         let (texte, suite) = crate::pnj::separer(reponse);
         // Un récit déjà lu ne s'affiche pas une seconde fois : la phrase du jeu reste.
         let texte = if nouveau && crate::ia::recit_repete(&self.journal, reponse) { String::new() } else { crate::ia::nettoyer_recit(texte) };

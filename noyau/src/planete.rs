@@ -800,6 +800,7 @@ pub fn couleur_terre(t: f32, p: f32, h: f32, ete: f32) -> Teinte {
     teinte(c, NEIGE, (-1.5 - (t + ete)) / 7.0)
 }
 
+#[derive(Clone)]
 pub struct Image {
     pub pixels: Vec<u8>,
     pub large: usize,
@@ -846,7 +847,7 @@ impl Planete {
                 let c = if z < MER || lac {
                     let d = if lac { 0.06 } else { MER - z };
                     let mut c = teinte([138.0, 186.0, 194.0], [58.0, 108.0, 142.0], d / 0.28);
-                    let gel = self.temperature(x, y) + ete;
+                    let gel = self.temperature(x, y) + ete + 9.0 * (self.relief(x, y, 420.0, 4, 97, pas) - 0.5);
                     c = teinte(c, [232.0, 240.0, 244.0], (-9.0 - gel) / 7.0);
                     c
                 } else {

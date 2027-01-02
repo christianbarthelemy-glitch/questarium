@@ -296,6 +296,18 @@ impl Partie {
         Ok(())
     }
 
+    /// Les traits réglés à la main sous le portrait : « heros:0 », « habitant:3 ».
+    pub fn regler_apparence(&mut self, cible: &str, traits: crate::apparence::Traits) -> Resultat<()> {
+        let traits = traits.nettoyer();
+        let (genre, n) = cible.split_once(':').and_then(|(g, n)| Some((g, n.parse::<usize>().ok()?))).unwrap_or_default();
+        match genre {
+            "heros" if n < self.groupe.len() => self.groupe[n].traits = traits,
+            "habitant" if n < self.monde.habitants.len() => self.monde.habitants[n].traits = traits,
+            _ => return Err(Erreur::Regle("Personnage introuvable.".into())),
+        }
+        Ok(())
+    }
+
     /// Le caractère d'une région, en une phrase.
     pub fn caractere(&self, contree: usize) -> String {
         let c = &self.monde.contrees[contree];

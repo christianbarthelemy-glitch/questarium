@@ -1,5 +1,6 @@
 //! Les personnages du groupe : création, points de vie, progression.
 use crate::reglementation::{R, regle};
+use crate::apparence::Traits;
 use crate::destin::QuetePersonnelle;
 use crate::monde::Habitant;
 use crate::race::{Dons, Race, trouver_race};
@@ -86,6 +87,12 @@ pub struct Personnage {
     pub etat: Etat,
     pub arme: String,
     pub armure: String,
+    /// Réglés à la main sous le portrait.
+    #[serde(default, skip_serializing_if = "Traits::vide")]
+    pub traits: Traits,
+    /// Remplis par l'IA en écrivant la description.
+    #[serde(default, skip_serializing_if = "Traits::vide")]
+    pub traits_ia: Traits,
     #[serde(default)]
     pub portrait: String,
     #[serde(default)]
@@ -147,6 +154,12 @@ pub struct Fiche {
     pub caracs: Option<BTreeMap<Carac, i32>>,
     #[serde(default)]
     pub competences: Option<BTreeMap<Competence, u8>>,
+    /// Réglés à la main sous le portrait.
+    #[serde(default, skip_serializing_if = "Traits::vide")]
+    pub traits: Traits,
+    /// Remplis par l'IA en écrivant la description.
+    #[serde(default, skip_serializing_if = "Traits::vide")]
+    pub traits_ia: Traits,
 }
 
 impl Personnage {
@@ -190,6 +203,8 @@ impl Personnage {
             etat: Etat::Debout,
             arme: a.arme.clone(),
             armure: a.armure.clone(),
+            traits: f.traits.clone().nettoyer(),
+            traits_ia: f.traits_ia.clone().nettoyer(),
             portrait: String::new(),
             genre: f.genre,
             vie_bonus: 0,
@@ -240,6 +255,8 @@ impl Personnage {
             arme: arme.map_or(String::new(), |a| a.id.clone()),
             armure: armure.map_or(String::new(), |a| a.id.clone()),
             portrait: h.portrait.clone(),
+            traits: h.traits.clone(),
+            traits_ia: h.traits_ia.clone(),
             genre: h.genre,
             vie_bonus: h.vie_bonus.max(0),
             race: h.race.clone(),

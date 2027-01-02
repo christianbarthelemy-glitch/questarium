@@ -73,7 +73,12 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
     let l = &p.monde.lieux[p.lieu];
     let mut v = vec![
         format!("Univers : {}. {} {}", t.nom, t.description, p.type_monde.phrase()),
-        format!("Moment : jour {}, {} h {:02}, {}.", p.jour(), p.minutes / 60 % 24, p.minutes % 60, p.meteo),
+        {
+            let m = p.temps();
+            let betes = t.nature.animaux(m.nature, m.saison).into_iter().take(3).collect::<Vec<_>>().join(", ");
+            let betes = if betes.is_empty() || p.donjon.is_some() { String::new() } else { format!(" Bêtes du coin, si besoin : {betes}.") };
+            format!("Moment : jour {}, {} h {:02}, {}, {}, {} °C.{betes}", p.jour(), p.minutes / 60 % 24, p.minutes % 60, m.saison.nom(), p.meteo, m.degres)
+        },
         format!("Lieu : {} ({}), contrée {}{}. {}", l.nom, l.sorte.to_lowercase(), p.monde.contrees[l.contree].nom, if p.monde.contrees[l.contree].ile { " (une île)" } else { "" }, l.description),
     ];
     if !p.univers.is_empty() {
@@ -109,6 +114,8 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
         // Ce qui le gêne, et ce qui le lie aux autres : le conteur doit s'en souvenir.
         let mal = if h.blessures.is_empty() { String::new() } else { format!(" Souffre de : {}.", h.blessures.iter().map(|b| b.nom.to_lowercase()).collect::<Vec<_>>().join(", ")) };
         let desc = if h.description.is_empty() { String::new() } else { format!(" {}", couper(&h.description, 200)) };
+        let look = crate::apparence::en_mots(&h.traits);
+        let desc = if look.is_empty() { desc } else { format!("{desc} À voir : {look}.") };
         v.push(format!("- {}, {}, {}{}, {etat}. Arme : {arme}. Points forts : {}.{mal}{desc}", h.nom, h.genre.mot(), race(p, &h.race, h.genre), h.archetype.to_lowercase(), doues.join(", ").to_lowercase()));
     }
     for (a, h) in p.groupe.iter().enumerate().filter(|(_, h)| h.debout()) {
@@ -693,5 +700,5 @@ pub fn lire_personnage(o: &Options, numero: usize, reponse: &str) -> Option<Fich
     let nom = if nom.is_empty() { t.prenoms.first()?.clone() } else { nom };
     let genre = if f.genre == Genre::NonPrecise { Genre::lire(&lu("genre")).unwrap_or_default() } else { f.genre };
     let race = if f.race.trim().is_empty() { trouver_race(&t.races, &lu("race")).or(t.races.first()).map_or(String::new(), |r| r.id.clone()) } else { f.race.clone() };
-    Some(Fiche { race, race_description: f.race_description.clone(), nom, archetype: a.id.clone(), genre, description: { let d = lu("description"); if d.is_empty() { f.description.clone() } else { d } }, caracs: Some(caracs), competences: Some(competences) })
+    Some(Fiche { race, race_description: f.race_description.clone(), nom, archetype: a.id.clone(), genre, description: { let d = lu("description"); if d.is_empty() { f.description.clone() } else { d } }, caracs: Some(caracs), competences: Some(competences), traits: f.traits.clone(), traits_ia: crate::apparence::lire_ia(&v) })
 }

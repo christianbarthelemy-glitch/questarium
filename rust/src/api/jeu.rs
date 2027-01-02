@@ -6,6 +6,7 @@ use questarium_noyau::{consignes, ia};
 use questarium_noyau::image::{self, Sujet};
 use questarium_noyau::roman;
 use questarium_noyau::terrain;
+use questarium_noyau::{apparence, atlas, reglementation};
 use questarium_noyau::libre::GenreEffet;
 use questarium_noyau::partie::{Action, Options, Partie};
 use questarium_noyau::sauvegarde::{lister, Session};
@@ -39,6 +40,8 @@ fn rendre(s: &Session) -> String {
 fn avec(f: impl FnOnce(&mut Session) -> Result<(), String>) -> Result<String, String> {
     let mut v = verrou();
     let s = v.as_mut().ok_or("Aucune partie n'est ouverte.")?;
+    // Une autre aventure, ou un aperçu, a pu passer avant : chacune a ses règles.
+    s.partie.appliquer_regles();
     f(s)?;
     Ok(rendre(s))
 }
@@ -84,7 +87,10 @@ pub fn agir(action: String) -> Result<String, String> {
 }
 
 fn lire<T>(f: impl FnOnce(&Session) -> Result<T, String>) -> Result<T, String> {
-    f(verrou().as_ref().ok_or("Aucune partie n'est ouverte.")?)
+    let v = verrou();
+    let s = v.as_ref().ok_or("Aucune partie n'est ouverte.")?;
+    s.partie.appliquer_regles();
+    f(s)
 }
 
 /// Messages à envoyer à l'IA pour comprendre ce qu'écrit le joueur (JSON). `taille` : place disponible, en caractères.
@@ -204,11 +210,14 @@ pub struct Terrain {
 
 pub fn terrain(contree: u32) -> Result<Terrain, String> {
     let contree = contree as usize;
-    let (monde, graine) = lire(|s| Ok((s.partie.monde.clone(), s.partie.graine)))?;
+    let (monde, graine, planete, jour) = lire(|s| Ok((s.partie.monde.clone(), s.partie.graine, s.partie.planete(), s.partie.jour())))?;
     if contree >= monde.contrees.len() {
         return Err("Cette contrée n'existe pas.".into());
     }
-    let t = terrain::terrain(&monde, contree, graine);
+    let t = match planete.filter(|_| monde.contrees[contree].region.is_some()) {
+        Some(p) => terrain::terrain_planete(&monde, contree, &p, Some(p.saison(1.0, jour))),
+        None => terrain::terrain(&monde, contree, graine),
+    };
     Ok(Terrain { cote: t.taille as u32, details: json!(t).to_string(), pixels: t.pixels })
 }
 
@@ -274,4 +283,102 @@ pub fn demande_personnage(options: String, numero: u32, idee: String) -> Result<
 pub fn lire_personnage(options: String, numero: u32, reponse: String) -> Result<Option<String>, String> {
     let o: Options = serde_json::from_str(&options).map_err(texte)?;
     Ok(ia::lire_personnage(&o, numero as usize, &reponse).map(|f| json!(f).to_string()))
+}
+
+// ---------------------------------------------------------------- la planète
+
+fn image(i: questarium_noyau::planete::Image, details: serde_json::Value) -> Terrain {
+    Terrain { cote: i.large as u32, pixels: i.pixels, details: details.to_string() }
+}
+
+/// Ce que l'écran pose sur la planète (JSON) ; « null » pour une aventure sans planète.
+pub fn atlas() -> Result<String, String> {
+    lire(|s| Ok(atlas::atlas(&s.partie).to_string()))
+}
+
+fn regard() -> Result<atlas::Regard, String> {
+    lire(|s| atlas::Regard::de(&s.partie).ok_or("Cette aventure n'a pas de planète.".into()))
+}
+
+/// Un carré de planète : son coin, son côté en unités, et sa taille en points.
+pub fn tuile(x: f64, y: f64, cote: f64, taille: u32, brume: bool) -> Result<Terrain, String> {
+    Ok(image(regard()?.tuile(x as f32, y as f32, cote as f32, taille.min(1024) as usize, brume), json!(null)))
+}
+
+/// La planète vue de l'espace, tournée vers ce point.
+pub fn globe(x: f64, y: f64, rayon: f64, taille: u32, brume: bool) -> Result<Terrain, String> {
+    Ok(image(regard()?.globe(x as f32, y as f32, rayon as f32, taille.min(2048) as usize, brume), json!(null)))
+}
+
+/// Pourquoi cet endroit est comme il est.
+pub fn expliquer(x: f64, y: f64, brume: bool) -> Result<Option<String>, String> {
+    lire(|s| Ok(atlas::expliquer(&s.partie, x as f32, y as f32, brume)))
+}
+
+pub fn nommer_lieu(lieu: u32, nom: String) -> Result<String, String> {
+    avec(|s| s.changer(|p| p.nommer_lieu(lieu as usize, &nom)).map_err(texte))
+}
+
+/// Un nom vide retire le repère.
+pub fn nommer_repere(x: i32, y: i32, nom: String) -> Result<String, String> {
+    avec(|s| s.changer(|p| p.nommer_repere(x, y, &nom)).map_err(texte))
+}
+
+/// Les réglages propres à une région (JSON : clé, valeur).
+pub fn regler_zone(contree: u32, reglages: String) -> Result<String, String> {
+    let r = serde_json::from_str(&reglages).map_err(texte)?;
+    avec(|s| s.changer(|p| p.regler_zone(contree as usize, r)).map_err(texte))
+}
+
+// ---------------------------------------------------------------- les portraits
+
+/// Les traits qui se règlent sous un portrait (JSON : clé, nom, valeurs).
+#[frb(sync)]
+pub fn traits_possibles() -> String {
+    json!(apparence::TRAITS).to_string()
+}
+
+/// Les traits d'un portrait (JSON) : la main du joueur, les mots de la description, puis l'IA.
+#[frb(sync)]
+pub fn traits_de(description: String, main: String, ia: String) -> String {
+    let lire = |s: &str| serde_json::from_str(s).unwrap_or_default();
+    json!(apparence::complets(&lire(&main), &description, &lire(&ia))).to_string()
+}
+
+/// `cible` : « heros:0 » ou « habitant:3 ».
+pub fn regler_apparence(cible: String, traits: String) -> Result<String, String> {
+    let t = serde_json::from_str(&traits).map_err(texte)?;
+    avec(|s| s.changer(|p| p.regler_apparence(&cible, t)).map_err(texte))
+}
+
+// ---------------------------------------------------------------- les règles du jeu
+
+/// Toutes les valeurs internes, avec leurs limites (JSON).
+#[frb(sync)]
+pub fn catalogue_regles() -> String {
+    json!(reglementation::CATALOGUE).to_string()
+}
+
+fn lire_apercu(regles: &str, difficulte: &str) -> Result<(reglementation::Regles, questarium_noyau::regles::Difficulte), String> {
+    Ok((serde_json::from_str(regles).map_err(texte)?, serde_json::from_value(json!(difficulte)).map_err(texte)?))
+}
+
+/// Ce que donneraient ces règles : la planète, puis la première région.
+pub struct ApercuMonde {
+    pub planete: Terrain,
+    pub region: Terrain,
+    pub details: String,
+}
+
+pub fn apercu_monde(theme: String, graine: u64, type_monde: String, difficulte: String, regles: String) -> Result<ApercuMonde, String> {
+    let (r, d) = lire_apercu(&regles, &difficulte)?;
+    let genre = serde_json::from_value(json!(type_monde)).map_err(texte)?;
+    let (plan, t, details) = atlas::apercu_monde(&theme, graine, genre, d, &r).map_err(texte)?;
+    Ok(ApercuMonde { planete: image(plan, json!(null)), region: Terrain { cote: t.taille as u32, details: json!(t).to_string(), pixels: t.pixels }, details: details.to_string() })
+}
+
+/// Un donjon entier, tel que ces règles en feraient (JSON, comme celui de la partie).
+pub fn apercu_donjon(graine: u64, difficulte: String, regles: String) -> Result<String, String> {
+    let (r, d) = lire_apercu(&regles, &difficulte)?;
+    Ok(atlas::apercu_donjon(graine, d, &r).to_string())
 }

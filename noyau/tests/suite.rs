@@ -122,6 +122,11 @@ fn et_ensuite() {
         assert_eq!(s.partie.monde.lieux[s.partie.lieu].contree, 1);
         s.partie.menace = None;
         s.partie.combat = None;
+        // On arrive par la frontière ou par le port ; le village où l'on a besoin du groupe est connu.
+        let appel = s.partie.monde.quetes.iter().position(|q| q.etat == EtatQuete::Proposee).unwrap();
+        let village = s.partie.monde.habitants[s.partie.monde.quetes[appel].donneur].lieu;
+        assert!(s.partie.monde.lieux[village].connu && s.partie.monde.lieux[village].contree == 1);
+        s.partie.lieu = village;
         assert!(s.partie.choix().iter().any(|c| matches!(c.action, Action::AccepterQuete { .. })));
         // Et ainsi de suite, sans revenir sur ses pas.
         s.partie.monde.quetes.iter_mut().for_each(|q| q.etat = EtatQuete::Rendue);
@@ -137,7 +142,6 @@ fn et_ensuite() {
         assert!(retour.libelle.starts_with("Retourner"), "{}", retour.libelle);
         s.agir(retour.action).unwrap();
         assert_eq!(s.partie.monde.lieux[s.partie.lieu].contree, 0);
-        assert!(s.partie.monde.contrees.iter().all(|c| c.ile == (graine % 2 == 1)));
     }
 }
 

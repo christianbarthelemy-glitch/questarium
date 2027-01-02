@@ -178,6 +178,11 @@ pub struct Habitant {
     #[serde(default)]
     pub mort: bool,
     /// Ce que l'IA a imaginé en le jouant pour la première fois, et que le joueur peut corriger.
+    /// Réglés à la main sous le portrait, puis remplis par l'IA.
+    #[serde(default, skip_serializing_if = "crate::apparence::Traits::vide")]
+    pub traits: crate::apparence::Traits,
+    #[serde(default, skip_serializing_if = "crate::apparence::Traits::vide")]
+    pub traits_ia: crate::apparence::Traits,
     #[serde(default)]
     pub apparence: String,
     #[serde(default)]

@@ -1,4 +1,5 @@
 //! Ce que l'écran a le droit de montrer : ni lieu inconnu, ni salle non visitée, ni secret.
+use crate::apparence::{Traits, complets};
 use crate::donjon::{Contenu, EtatPassage};
 use crate::monde::EtatQuete;
 use crate::partie::Partie;
@@ -6,12 +7,14 @@ use crate::race::{Race, trouver_race};
 use crate::recit;
 use crate::regles::*;
 use crate::theme::Theme;
+use crate::reglementation::{R, regle};
 use serde_json::{Value, json};
 
 pub fn vue(p: &Partie) -> Value {
     p.appliquer_regles();
     let t = p.theme();
     let l = &p.monde.lieux[p.lieu];
+    let temps = p.temps();
     json!({
         "titre": p.titre,
         "theme": t.nom,
@@ -23,11 +26,18 @@ pub fn vue(p: &Partie) -> Value {
         "heure": format!("{:02} h {:02}", p.minutes / 60 % 24, p.minutes % 60),
         "minutes": p.minutes % 1440,
         "meteo": p.meteo,
+        "degres": temps.degres,
+        "saison": temps.saison.nom(),
+        "lever": temps.lever,
+        "coucher": temps.coucher,
+        "planete": p.planete.is_some(),
+        "vivres": if regle(R::Vivres) > 0 { json!({ "nombre": p.vivres, "max": p.vivres_max(), "jours": p.vivres / (regle(R::Vivres) * p.vivants().max(1) as i32) }) } else { Value::Null },
+        "regles_nom": p.regles.nom,
         "or": p.or,
         "monnaie": t.monnaie,
         "remedes": p.remedes,
         "nom_remede": t.remede,
-        "lieu": { "nom": l.nom, "sorte": l.sorte, "genre": l.genre, "milieu": l.milieu, "description": l.description, "contree": p.monde.contrees[l.contree].nom, "numero": p.lieu, "image": l.image },
+        "lieu": { "nom": l.nom, "sorte": l.sorte, "genre": l.genre, "milieu": l.milieu, "description": l.description, "contree": p.monde.contrees[l.contree].nom, "numero": p.lieu, "image": l.image, "nature": temps.nature, "paisible": (l.genre == crate::theme::GenreLieu::Sauvage).then(|| !p.mal_frequente(p.lieu)) },
         "groupe": groupe(p),
         "carte": carte(p, l.contree),
         "cartes": cartes(p),
@@ -37,13 +47,13 @@ pub fn vue(p: &Partie) -> Value {
         "combat": combat(p),
         "quetes": quetes(p),
         "habitants": p.presents().map(|(i, h)| json!({
-            "numero": i, "portrait": h.portrait, "apparence": h.apparence, "suit": h.suit, "but": if h.but_su { h.but.as_str() } else { "" }, "but_fait": h.but_fait,
+            "numero": i, "portrait": h.portrait, "traits": complets(&h.traits, &h.apparence, &h.traits_ia), "traits_main": h.traits, "apparence": h.apparence, "suit": h.suit, "but": if h.but_su { h.but.as_str() } else { "" }, "but_fait": h.but_fait,
             "race_id": h.race, "camp": h.faction.and_then(|f| t.trame.factions.get(p.destin.factions.get(f)?.modele)).map(|f| &f.nom), "memoire": h.memoire,
             "nom": h.nom, "genre": h.genre, "race": p.race_de(&h.race, h.genre), "metier": h.metier, "temperament": h.temperament, "attitude": if h.a_terre == Some(p.jour()) { "sans connaissance" } else { recit::attitude(h.attitude, h.genre) }
         })).collect::<Vec<_>>(),
         "occupes": p.occupes().into_iter().map(|(i, o)| {
             let h = &p.monde.habitants[i];
-            json!({ "nom": h.nom, "genre": h.genre, "race_id": h.race, "metier": h.metier, "portrait": h.portrait, "texte": format!("{} jusqu'à {} h", o.texte, o.jusque) })
+            json!({ "nom": h.nom, "genre": h.genre, "race_id": h.race, "metier": h.metier, "portrait": h.portrait, "traits": complets(&h.traits, &h.apparence, &h.traits_ia), "texte": format!("{} jusqu'à {} h", o.texte, o.jusque) })
         }).collect::<Vec<_>>(),
         "destin": destin(p, l.contree),
         "precedemment": p.precedemment(),
@@ -61,6 +71,20 @@ pub fn vue(p: &Partie) -> Value {
     })
 }
 
+/// Sans autre précision, on est dessiné dans l'armure que l'on porte.
+fn tenue(mut t: Traits, armure: &str) -> Traits {
+    if t.tenue.is_empty() {
+        t.tenue = match armure {
+            "robe" => "tissu",
+            "cuir" | "mailles" => armure,
+            "plates" => "plaques",
+            _ => "",
+        }
+        .into();
+    }
+    t
+}
+
 fn groupe(p: &Partie) -> Vec<Value> {
     let t = p.theme();
     p.groupe
@@ -68,7 +92,7 @@ fn groupe(p: &Partie) -> Vec<Value> {
         .enumerate()
         .map(|(i, h)| {
             json!({
-                "numero": i, "portrait": h.portrait, "retire": h.retire, "retirable": p.peut_retirer(i),
+                "numero": i, "portrait": h.portrait, "traits": tenue(complets(&h.traits, &h.description, &h.traits_ia), &h.armure), "traits_main": h.traits, "retire": h.retire, "retirable": p.peut_retirer(i),
                 "nom": h.nom, "genre": h.genre, "race": p.race_de(&h.race, h.genre),
                 "particularites": trouver_race(&p.races, &h.race).map(|r| &r.particularites),
                 "race_id": h.race,
@@ -136,7 +160,7 @@ fn carte(p: &Partie, contree: usize) -> Value {
         .iter()
         .enumerate()
         .filter(|(_, l)| l.contree == contree && l.connu)
-        .map(|(i, l)| json!({ "id": i, "nom": l.nom, "genre": l.genre, "sorte": l.sorte, "x": l.x, "y": l.y, "visite": l.visite, "ici": i == p.lieu }))
+        .map(|(i, l)| json!({ "id": i, "nom": l.nom, "genre": l.genre, "sorte": l.sorte, "x": l.x, "y": l.y, "visite": l.visite, "ici": i == p.lieu, "sommet": l.sommet, "nommable": matches!(l.genre, crate::theme::GenreLieu::Sauvage | crate::theme::GenreLieu::Frontiere), "paisible": (l.visite && l.genre == crate::theme::GenreLieu::Sauvage).then(|| !p.mal_frequente(i)) }))
         .collect();
     // Une route se voit si l'on a visité l'un de ses bouts ; un bout inconnu reste une simple piste.
     let routes: Vec<Value> = p
@@ -154,7 +178,15 @@ fn carte(p: &Partie, contree: usize) -> Value {
             json!({ "ax": a.x, "ay": a.y, "bx": bx, "by": by, "sure": sure })
         })
         .collect();
-    json!({ "cle": format!("{}-{contree}", p.graine), "numero": contree, "contree": p.monde.contrees[contree].nom, "ile": p.monde.contrees[contree].ile, "etendue": p.monde.contrees[contree].etendue, "finie": p.finies.contains(&contree), "ici": p.monde.lieux[p.lieu].contree == contree, "lieux": lieux, "routes": routes })
+    // Ce que le groupe a vu, ramené aux mesures de cette carte.
+    let c = &p.monde.contrees[contree];
+    let (mut vu, mut saison) = (vec![], None);
+    if let Some(pl) = p.planete().filter(|_| c.region.is_some()) {
+        let (tour, e) = (pl.largeur(), c.etendue);
+        vu = p.vu.iter().map(|v| ((v.0 - c.origine.0 + tour / 2).rem_euclid(tour) - tour / 2, v.1 - c.origine.1, v.2)).filter(|(x, y, r)| (-r..e + r).contains(x) && (-r..e + r).contains(y)).collect();
+        saison = Some(pl.saison((c.origine.1 + e / 2) as f32, p.jour()));
+    }
+    json!({ "cle": format!("{}-{contree}", p.graine), "numero": contree, "contree": p.monde.contrees[contree].nom, "ile": p.monde.contrees[contree].ile, "etendue": p.monde.contrees[contree].etendue, "finie": p.finies.contains(&contree), "ici": p.monde.lieux[p.lieu].contree == contree, "origine": p.monde.contrees[contree].origine, "region": p.monde.contrees[contree].region.is_some(), "saison": saison, "vu": vu, "caractere": p.caractere(contree), "reglages": p.monde.contrees[contree].reglages, "lieux": lieux, "routes": routes })
 }
 
 fn donjon(p: &Partie) -> Value {

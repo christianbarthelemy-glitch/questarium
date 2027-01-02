@@ -39,7 +39,9 @@ pub fn demande_image(p: &Partie, journal: &[Entree], sujet: Sujet) -> Option<Dem
         let h = &p.groupe[i];
         let arme = t.arme(&h.arme).map_or(String::new(), |a| a.nom.to_lowercase());
         let armure = t.armure(&h.armure).map_or(String::new(), |a| a.nom.to_lowercase());
-        format!("{}, {}, {}{} ({arme}, {armure}). {}", h.nom, h.genre.mot(), race(&h.race), h.archetype.to_lowercase(), couper(&h.description, 300))
+        let look = crate::apparence::en_mots(&crate::apparence::complets(&h.traits, &h.description, &h.traits_ia));
+        let look = if look.is_empty() { String::new() } else { format!(" À respecter : {look}.") };
+        format!("{}, {}, {}{} ({arme}, {armure}). {}{look}", h.nom, h.genre.mot(), race(&h.race), h.archetype.to_lowercase(), couper(&h.description, 300))
     };
     let mut references = vec![];
     let (faits, legende, format) = match sujet {

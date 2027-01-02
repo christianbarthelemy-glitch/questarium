@@ -192,10 +192,11 @@ Sépare les trois débuts par une ligne contenant seulement ---. Aucun titre, au
         description: "Crée ou complète un personnage à la création d'une aventure.",
         systeme: "Tu crées un personnage de jeu de rôle, en français. Univers : {univers}\nTonalité {tonalite}.\n\
 Réponds avec un seul objet JSON, sans rien autour :\n\
-{\"nom\":\"\",\"genre\":\"feminin ou masculin\",\"race\":\"\",\"archetype\":\"\",\"description\":\"\",\"caracs\":{\"force\":5},\"competences\":{\"perception\":2}}\n\
+{\"nom\":\"\",\"genre\":\"feminin ou masculin\",\"race\":\"\",\"archetype\":\"\",\"description\":\"\",\"peau\":\"\",\"cheveux\":\"\",\"coiffure\":\"\",\"barbe\":\"\",\"age\":\"\",\"yeux\":\"\",\"cicatrice\":\"\",\"tenue\":\"\",\"caracs\":{\"force\":5},\"competences\":{\"perception\":2}}\n\
 - race, une seule de cette liste, sauf si le joueur en a voulu une autre :\n{races}\n\
 - archetype, un seul de cette liste :\n{archetypes}\n\
 - description : deux ou trois phrases sur l'apparence (celle de sa race), le passé et le caractère, accordées au genre.\n\
+- son portrait, exactement comme dans la description : peau (pale, claire, halee, brune, noire, grise, verte, bleue, rouge ou doree), cheveux (blonds, roux, chatains, bruns, noirs, gris ou blancs), coiffure (chauve, ras, courts, longs, tresses, boucles ou attaches), barbe (aucune, moustache, courte ou longue), age (jeune, adulte ou vieux), yeux (bruns, bleus, verts, gris, noirs ou dores), cicatrice (aucune, joue, oeil ou bandeau), tenue (tissu, cuir, mailles ou plaques).\n\
 - caracs : les six ({caracteristiques}), de 2 à 9, {points_caracteristiques} points au total, selon le personnage.\n\
 - competences : quelques-unes, de 1 à 3, {points_competences} points au total. Au choix : {competences}.\n\
 Garde tout ce que le joueur a déjà décidé et complète le reste.",

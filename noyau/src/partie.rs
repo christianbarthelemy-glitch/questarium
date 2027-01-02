@@ -1671,6 +1671,7 @@ impl Partie {
         h.rencontre = true;
         if !p.description.is_empty() {
             h.apparence = p.description;
+            (h.traits, h.traits_ia) = (p.traits, p.traits_ia);
         }
         h.caracs = p.caracs;
         h.competences = p.competences;
@@ -1833,14 +1834,18 @@ impl Partie {
         }
         self.monde.lieux[vers].connu = true;
         let nom = self.monde.contrees[self.monde.lieux[vers].contree].nom.clone();
-        let village = self.monde.lieux[vers].nom.clone();
         self.livre_suivant = Some(nom.clone());
-        let appel = self.monde.quetes.iter().position(|q| q.etat == EtatQuete::Cachee && self.monde.habitants[q.donneur].lieu == vers && !self.monde.habitants[q.donneur].mort);
+        // Celui qui appelle vit là où l'on arrive, sinon ailleurs dans sa contrée.
+        let demande = |q: &Quete, l: &dyn Fn(usize) -> bool| q.etat == EtatQuete::Cachee && !self.monde.habitants[q.donneur].mort && l(self.monde.habitants[q.donneur].lieu);
+        let la = self.monde.lieux[vers].contree;
+        let appel = self.monde.quetes.iter().position(|q| demande(q, &|l| l == vers)).or_else(|| self.monde.quetes.iter().position(|q| demande(q, &|l| self.monde.lieux[l].contree == la)));
         let mut texte = format!("Il n'y a plus rien ici qui réclame votre aide, et l'on parle de vous bien au-delà de cette contrée. Un messager épuisé par le voyage finit par vous trouver : il vient de loin. Sa contrée s'appelle {nom}.");
         if let Some(k) = appel {
             self.monde.quetes[k].etat = EtatQuete::Proposee;
             let q = &self.monde.quetes[k];
             let h = &self.monde.habitants[q.donneur];
+            self.monde.lieux[h.lieu].connu = true;
+            let village = &self.monde.lieux[h.lieu].nom;
             texte += &format!(" {}, {} ({village}), vous fait dire : « {} »", h.nom, h.metier, q.texte);
         }
         self.dire(texte);

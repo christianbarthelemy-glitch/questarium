@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `avec`, `lire`, `rendre`, `texte`, `verrou`
+// These functions are ignored because they are not marked as `pub`: `avec`, `image`, `lire_apercu`, `lire`, `regard`, `rendre`, `texte`, `verrou`
 
 /// Thèmes disponibles, avec leurs archétypes (JSON).
 String themes() => RustLib.instance.api.crateApiJeuThemes();
@@ -203,6 +203,139 @@ Future<String?> lirePersonnage({
   numero: numero,
   reponse: reponse,
 );
+
+/// Ce que l'écran pose sur la planète (JSON) ; « null » pour une aventure sans planète.
+Future<String> atlas() => RustLib.instance.api.crateApiJeuAtlas();
+
+/// Un carré de planète : son coin, son côté en unités, et sa taille en points.
+Future<Terrain> tuile({
+  required double x,
+  required double y,
+  required double cote,
+  required int taille,
+  required bool brume,
+}) => RustLib.instance.api.crateApiJeuTuile(
+  x: x,
+  y: y,
+  cote: cote,
+  taille: taille,
+  brume: brume,
+);
+
+/// La planète vue de l'espace, tournée vers ce point.
+Future<Terrain> globe({
+  required double x,
+  required double y,
+  required double rayon,
+  required int taille,
+  required bool brume,
+}) => RustLib.instance.api.crateApiJeuGlobe(
+  x: x,
+  y: y,
+  rayon: rayon,
+  taille: taille,
+  brume: brume,
+);
+
+/// Pourquoi cet endroit est comme il est.
+Future<String?> expliquer({
+  required double x,
+  required double y,
+  required bool brume,
+}) => RustLib.instance.api.crateApiJeuExpliquer(x: x, y: y, brume: brume);
+
+Future<String> nommerLieu({required int lieu, required String nom}) =>
+    RustLib.instance.api.crateApiJeuNommerLieu(lieu: lieu, nom: nom);
+
+/// Un nom vide retire le repère.
+Future<String> nommerRepere({
+  required int x,
+  required int y,
+  required String nom,
+}) => RustLib.instance.api.crateApiJeuNommerRepere(x: x, y: y, nom: nom);
+
+/// Les réglages propres à une région (JSON : clé, valeur).
+Future<String> reglerZone({required int contree, required String reglages}) =>
+    RustLib.instance.api.crateApiJeuReglerZone(
+      contree: contree,
+      reglages: reglages,
+    );
+
+/// Les traits qui se règlent sous un portrait (JSON : clé, nom, valeurs).
+String traitsPossibles() => RustLib.instance.api.crateApiJeuTraitsPossibles();
+
+/// Les traits d'un portrait (JSON) : la main du joueur, les mots de la description, puis l'IA.
+String traitsDe({
+  required String description,
+  required String main,
+  required String ia,
+}) => RustLib.instance.api.crateApiJeuTraitsDe(
+  description: description,
+  main: main,
+  ia: ia,
+);
+
+/// `cible` : « heros:0 » ou « habitant:3 ».
+Future<String> reglerApparence({
+  required String cible,
+  required String traits,
+}) => RustLib.instance.api.crateApiJeuReglerApparence(
+  cible: cible,
+  traits: traits,
+);
+
+/// Toutes les valeurs internes, avec leurs limites (JSON).
+String catalogueRegles() => RustLib.instance.api.crateApiJeuCatalogueRegles();
+
+Future<ApercuMonde> apercuMonde({
+  required String theme,
+  required BigInt graine,
+  required String typeMonde,
+  required String difficulte,
+  required String regles,
+}) => RustLib.instance.api.crateApiJeuApercuMonde(
+  theme: theme,
+  graine: graine,
+  typeMonde: typeMonde,
+  difficulte: difficulte,
+  regles: regles,
+);
+
+/// Un donjon entier, tel que ces règles en feraient (JSON, comme celui de la partie).
+Future<String> apercuDonjon({
+  required BigInt graine,
+  required String difficulte,
+  required String regles,
+}) => RustLib.instance.api.crateApiJeuApercuDonjon(
+  graine: graine,
+  difficulte: difficulte,
+  regles: regles,
+);
+
+/// Ce que donneraient ces règles : la planète, puis la première région.
+class ApercuMonde {
+  final Terrain planete;
+  final Terrain region;
+  final String details;
+
+  const ApercuMonde({
+    required this.planete,
+    required this.region,
+    required this.details,
+  });
+
+  @override
+  int get hashCode => planete.hashCode ^ region.hashCode ^ details.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ApercuMonde &&
+          runtimeType == other.runtimeType &&
+          planete == other.planete &&
+          region == other.region &&
+          details == other.details;
+}
 
 /// Le terrain de la contrée où se trouve le groupe.
 class Terrain {
