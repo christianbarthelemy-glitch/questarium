@@ -66,12 +66,15 @@ PONT int paysage_montrer(const char *arguments) {
 	if (!d) {
 		return 2;
 	}
+	UIApplication.sharedApplication.idleTimerDisabled = YES;
 	[d presentViewController:vue animated:YES completion:nil];
 	return 0;
 }
 
 /// Revient à l'application ; Godot s'arrête de dessiner mais garde le pays en mémoire.
 PONT void paysage_cacher(void) {
+	// Godot empêche l'écran de s'éteindre pendant la marche ; ensuite, l'iPad reprend ses habitudes.
+	UIApplication.sharedApplication.idleTimerDisabled = NO;
 	[vue.presentingViewController dismissViewControllerAnimated:YES completion:nil];
 }
 

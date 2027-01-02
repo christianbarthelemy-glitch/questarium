@@ -21,7 +21,7 @@ xcrun -sdk "$SDK" clang++ -target "$CIBLE" -std=c++17 -fobjc-arc -O2 -c "$RACINE
 xcrun -sdk "$SDK" clang++ -dynamiclib -target "$CIBLE" "$TMP/pont.o" -Wl,-all_load "$LIB" "${LIENS[@]}" -lz -lc++ \
   -Wl,-exported_symbols_list,"$TMP/sorties.txt" -Wl,-dead_strip -install_name @rpath/QuestariumPaysage.framework/QuestariumPaysage -o "$C/QuestariumPaysage"
 strip -x "$C/QuestariumPaysage"
-"$RACINE/outils/moteur3d/emballer.sh" "$C/pays.zip"
+"$RACINE/outils/moteur3d/emballer.sh" "$C/pays.zip" $([ "$SORTE" = ipad ] || echo opengl)
 cp "$RACINE/build/moteur3d/$SORTE/"LICENCE* "$C/"
 P="$C/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string QuestariumPaysage" -c "Add :CFBundleIdentifier string fr.questarium.paysage" \
