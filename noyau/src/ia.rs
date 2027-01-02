@@ -64,15 +64,60 @@ pub(crate) fn couper(s: &str, n: usize) -> String {
 
 // ---------------------------------------------------------------- situation
 
+/// Ce que l'IA doit savoir, du plus stable au plus changeant. Une IA locale garde en mémoire
+/// le début de la consigne s'il est le même, lettre pour lettre, que la fois d'avant : tout ce
+/// qui bouge à chaque action doit donc rester dans `ici`, et `ici` venir en dernier.
+pub struct Situation {
+    /// L'univers, le groupe, les quêtes, ce que le monde retient.
+    pub monde: String,
+    /// Ce qui s'est passé juste avant.
+    pub passe: String,
+    /// Le moment, le lieu, l'état de chacun, les présents.
+    pub ici: String,
+}
+
+impl Situation {
+    /// La valeur de {situation} : tout à la fois, si le joueur a écrit sa consigne sans {monde}.
+    pub fn valeur(&self, c: &consignes::Consigne) -> String {
+        if c.demande.contains("{monde}") || c.systeme.contains("{monde}") { self.ici.clone() } else { format!("{}\n{}", self.monde, self.ici) }
+    }
+}
+
+/// Entrées du journal (ou souvenirs) oubliées ensemble : le passé envoyé à l'IA garde ainsi le
+/// même début pendant quelques actions.
+const BLOC: u64 = 6;
+
+/// Les textes les plus récents (donnés du plus récent au plus ancien, avec leur numéro) qui
+/// tiennent dans `budget` caractères, remis dans l'ordre.
+fn recents(lignes: impl Iterator<Item = (u64, String)>, mut budget: usize) -> Vec<String> {
+    let (mut garde, mut oublie): (Vec<(u64, String)>, _) = (vec![], None);
+    for (n, l) in lignes {
+        let long = l.chars().count() + 1;
+        if long > budget {
+            oublie = Some(n);
+            break;
+        }
+        budget -= long;
+        garde.push((n, l));
+    }
+    if let Some(n) = oublie {
+        let reste = garde.iter().take_while(|(m, _)| m / BLOC != n / BLOC).count();
+        // Jamais au prix de la moitié du passé.
+        if reste * 2 >= garde.len() {
+            garde.truncate(reste);
+        }
+    }
+    garde.into_iter().rev().map(|(_, l)| l).collect()
+}
+
 /// Tout ce que l'IA doit savoir, en `taille` caractères environ. Les secrets que le
 /// groupe ignore (passages cachés, gardien, lieux inconnus) n'y figurent pas.
-/// Renvoie à part ce qui s'est passé juste avant. `fins` : seulement la fin des récits, pour
-/// que le conteur ne les recopie pas.
-pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fins: bool) -> (String, String) {
+/// `fins` : seulement la fin des récits, pour que le conteur ne les recopie pas.
+pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fins: bool) -> Situation {
     let t = p.theme();
     let l = &p.monde.lieux[p.lieu];
+    let mut monde = vec![format!("Univers : {}. {} {}", t.nom, t.description, p.type_monde.phrase())];
     let mut v = vec![
-        format!("Univers : {}. {} {}", t.nom, t.description, p.type_monde.phrase()),
         {
             let m = p.temps();
             let betes = t.nature.animaux(m.nature, m.saison).into_iter().take(3).collect::<Vec<_>>().join(", ");
@@ -85,7 +130,7 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
         },
     ];
     if !p.univers.is_empty() {
-        v.insert(1, format!("Ce monde, selon le joueur, à respecter : {}", couper(&p.univers, taille / 8)));
+        monde.push(format!("Ce monde, selon le joueur, à respecter : {}", couper(&p.univers, taille / 8)));
     }
     if let Some(dd) = &p.donjon {
         let d = &p.monde.donjons[dd.donjon];
@@ -99,10 +144,14 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
         ));
     }
     if !p.debut.is_empty() {
-        v.push(format!("Début de l'histoire : {}", couper(&p.debut, 900)));
+        monde.push(format!("Début de l'histoire : {}", couper(&p.debut, 900)));
     }
-    v.push("Groupe du joueur :".into());
+    monde.push("Groupe du joueur :".into());
     let mut races = std::collections::BTreeSet::new();
+    let mut etats = vec![];
+    // Rang dans `monde` de chaque portrait, et sa version sans description : si la place manque,
+    // mieux vaut un portrait court qu'un personnage ou une quête en moins.
+    let (mut portraits, mut courts) = (vec![], vec![]);
     for h in p.groupe.iter().filter(|h| h.etat != Etat::Parti && !h.retire) {
         races.insert(h.race.as_str());
         let etat = match h.etat {
@@ -121,8 +170,18 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
         let desc = if h.description.is_empty() { String::new() } else { format!(" {}", couper(&h.description, 200)) };
         let look = crate::apparence::en_mots(&h.traits);
         let desc = if look.is_empty() { desc } else { format!("{desc} À voir : {look}.") };
-        v.push(format!("- {}, {}, {}{}, {etat}. Arme : {arme}. Points forts : {}.{mal}{desc}", h.nom, h.genre.mot(), race(p, &h.race, h.genre), h.archetype.to_lowercase(), doues.join(", ").to_lowercase()));
+        let court = format!("- {}, {}, {}{}. Arme : {arme}. Points forts : {}.", h.nom, h.genre.mot(), race(p, &h.race, h.genre), h.archetype.to_lowercase(), doues.join(", ").to_lowercase());
+        portraits.push(monde.len());
+        monde.push(format!("{court}{desc}"));
+        courts.push(court);
+        etats.push(format!("- {} : {etat}.{mal}", h.nom));
     }
+    let race_connue = |r: &crate::race::Race| format!("Race « {} » : {} {}", r.nom, couper(&r.apparence, 160), couper(&r.particularites, 120));
+    let decrites = || p.races.iter().filter(|r| !r.apparence.is_empty() || !r.particularites.is_empty());
+    let du_groupe = races.clone();
+    monde.extend(decrites().filter(|r| du_groupe.contains(r.id.as_str())).take(4).map(race_connue));
+    v.push("État du groupe :".into());
+    v.append(&mut etats);
     for (a, h) in p.groupe.iter().enumerate().filter(|(_, h)| h.debout()) {
         for b in (a + 1..p.groupe.len()).filter(|b| p.groupe[*b].debout() && p.lien(a, *b).abs() >= 2) {
             v.push(format!("{} et {} : {}.", h.nom, p.groupe[b].nom, recit::lien(p.lien(a, b))));
@@ -191,9 +250,7 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
     if !ailleurs.is_empty() {
         v.push(format!("ABSENTS, restés ailleurs, qui ne peuvent ni apparaître ni parler ici : {}.", ailleurs.join(", ")));
     }
-    for r in p.races.iter().filter(|r| races.contains(r.id.as_str()) && (!r.apparence.is_empty() || !r.particularites.is_empty())).take(5) {
-        v.push(format!("Race « {} » : {} {}", r.nom, couper(&r.apparence, 160), couper(&r.particularites, 120)));
-    }
+    v.extend(decrites().filter(|r| races.contains(r.id.as_str()) && !du_groupe.contains(r.id.as_str())).take(3).map(race_connue));
     for q in &p.monde.quetes {
         let etat = match q.etat {
             EtatQuete::Cachee | EtatQuete::Rendue => continue,
@@ -203,7 +260,7 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
             EtatQuete::Perdue => "perdue",
         };
         let h = &p.monde.habitants[q.donneur];
-        v.push(format!("Quête {etat} : {}, pour {} ({}).", q.titre, h.nom, p.monde.lieux[h.lieu].nom));
+        monde.push(format!("Quête {etat} : {}, pour {} ({}).", q.titre, h.nom, p.monde.lieux[h.lieu].nom));
     }
     let connus: Vec<&str> = p.monde.lieux.iter().filter(|l| l.connu && l.contree == p.monde.lieux[p.lieu].contree).map(|l| l.nom.as_str()).collect();
     v.push(format!("Lieux connus : {}.", connus.join(", ")));
@@ -213,30 +270,24 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
         v.push(format!("Déjà appris par le groupe : {}.", couper(&appris.join(" ; "), 900)));
     }
 
-    let mut s = couper(&v.join("\n"), taille * 2 / 3);
-    // Le passé, du plus récent au plus ancien, tant qu'il reste de la place.
-    let mut place = taille.saturating_sub(s.chars().count());
-    let mut garder = |lignes: Vec<String>, part: usize| {
-        let mut budget = place * part / 100;
-        let mut g = vec![];
-        for l in lignes {
-            let n = l.chars().count() + 1;
-            if n > budget {
-                break;
-            }
-            budget -= n;
-            place -= n;
-            g.push(l);
+    let ici = couper(&v.join("\n"), taille * 2 / 3);
+    // Par paliers, pour que la coupe ne bouge pas à chaque action.
+    let place = ((taille * 2 / 3).saturating_sub(ici.chars().count()) / 400 * 400).max(1600);
+    for (i, court) in portraits.into_iter().zip(courts).rev() {
+        if monde.iter().map(|l| l.chars().count() + 1).sum::<usize>() > place {
+            monde[i] = court;
         }
-        g.reverse();
-        g.join("\n")
-    };
-    let souvenirs = garder(p.souvenirs.iter().rev().map(|x| format!("- {x}")).collect(), 35);
-    let passe = garder(passe(journal, jusque, if fins { Some(taille / 20) } else { None }), 100);
-    if !souvenirs.is_empty() {
-        s += &format!("\n\nCe que le monde retient :\n{souvenirs}");
     }
-    (s, passe)
+    let mut monde = couper(&monde.join("\n"), place);
+    // Le passé, du plus récent au plus ancien, tant qu'il reste de la place.
+    let mut place = taille.saturating_sub(ici.chars().count() + monde.chars().count());
+    let souvenirs = recents(p.souvenirs.iter().enumerate().rev().map(|(i, x)| (i as u64, format!("- {x}"))), place * 35 / 100).join("\n");
+    if !souvenirs.is_empty() {
+        monde += &format!("\n\nCe que le monde retient :\n{souvenirs}");
+        place = place.saturating_sub(souvenirs.chars().count());
+    }
+    let passe = recents(passe(journal, jusque, if fins { Some(taille / 20) } else { None }).into_iter(), place).join("\n");
+    Situation { monde, passe, ici }
 }
 
 /// Réputation, factions, grand adversaire : seulement ce que le groupe sait déjà.
@@ -268,7 +319,7 @@ fn race(p: &Partie, id: &str, genre: Genre) -> String {
 
 /// Le récit déjà lu par le joueur, du plus récent au plus ancien : les contes de
 /// l'IA remplacent les phrases du programme qu'ils racontent.
-fn passe(journal: &[Entree], jusque: u64, fin: Option<usize>) -> Vec<String> {
+fn passe(journal: &[Entree], jusque: u64, fin: Option<usize>) -> Vec<(u64, String)> {
     let mut v = vec![];
     let mut couvert: Option<(u64, u64)> = None;
     for e in journal.iter().rev().filter(|e| e.n < jusque).take(150) {
@@ -278,15 +329,15 @@ fn passe(journal: &[Entree], jusque: u64, fin: Option<usize>) -> Vec<String> {
                 continue;
             }
             couvert = Some((e.depuis.unwrap_or(e.n), e.n));
-            v.push(match fin {
+            v.push((e.n, match fin {
                 Some(n) => fin_de(&e.texte, n.max(200)),
                 None => e.texte.clone(),
-            });
+            }));
         } else if e.genre == GenreEntree::Image {
         } else if matches!(e.genre, GenreEntree::Action | GenreEntree::Geste) {
-            v.push(format!("> {}", e.texte));
+            v.push((e.n, format!("> {}", e.texte)));
         } else if e.genre != GenreEntree::Info && !couvert.is_some_and(|(a, b)| (a..=b).contains(&e.n)) {
-            v.push(e.texte.clone());
+            v.push((e.n, e.texte.clone()));
         }
     }
     v
@@ -343,9 +394,9 @@ Attaquer quelqu'un, ou riposter dans une bagarre racontée juste avant : l'effet
     };
     let c = consigne("comprendre");
     let prise = c.systeme.len() + c.demande.len() + effets.len() + competences.len() + moment.len() + actions.len() + intention.len();
-    let (situation, passe) = situation(p, journal, u64::MAX, taille.saturating_sub(prise).max(2500), false);
+    let s = situation(p, journal, u64::MAX, taille.saturating_sub(prise).max(2500), false);
     consignes::messages(&c, &[
-        ("competences", &competences), ("effets", &effets), ("moment", moment), ("situation", &situation), ("deja_lu", &passe), ("actions", &actions), ("texte", intention.trim()),
+        ("competences", &competences), ("effets", &effets), ("moment", moment), ("monde", &s.monde), ("situation", &s.valeur(&c)), ("deja_lu", &s.passe), ("actions", &actions), ("texte", intention.trim()),
     ])
 }
 
@@ -501,7 +552,7 @@ pub fn demande_recit(p: &Partie, journal: &[Entree], reprise: Option<u64>, taill
         faits = format!("{}\n[…]\n{}", faits.chars().take(1500).collect::<String>(), faits.chars().skip(n - 3300).collect::<String>());
     }
     let prise = c.systeme.len() + c.demande.len() + decisions.len() + faits.len();
-    let (situation, passe) = situation(p, journal, depuis, taille.saturating_sub(prise).max(2500), true);
+    let s = situation(p, journal, depuis, taille.saturating_sub(prise).max(2500), true);
     let suites = ancien.map_or(String::new(), |a| journal.iter().filter(|e| e.n > a.n).take_while(|e| e.genre == GenreEntree::Info).map(|e| e.texte.as_str()).collect::<Vec<_>>().join(" "));
     let refusee = ancien.filter(|_| !insister).map_or(String::new(), |a| couper(&a.texte, 1500));
     let messages = consignes::messages(&c, &[
@@ -511,8 +562,9 @@ pub fn demande_recit(p: &Partie, journal: &[Entree], reprise: Option<u64>, taill
         ("accord_du_groupe", if femmes { "« Vous » désigne ici un groupe de femmes : vous êtes arrivées." } else { "" }),
         ("longueur", longueur),
         ("decisions", &decisions),
-        ("situation", &situation),
-        ("deja_lu", if insister { "" } else { &passe }),
+        ("monde", &s.monde),
+        ("situation", &s.valeur(&c)),
+        ("deja_lu", if insister { "" } else { &s.passe }),
         ("faits", &faits),
         ("suites", &suites),
         ("version_refusee", &refusee),

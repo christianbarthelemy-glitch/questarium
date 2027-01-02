@@ -3,12 +3,14 @@
 use crate::api::ia::{FragmentIa, InfosModele, MessageIa};
 use crate::frb_generated::StreamSink;
 use llama_cpp_2::context::params::LlamaContextParams;
+use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::params::LlamaModelParams;
 use llama_cpp_2::model::{LlamaChatMessage, LlamaModel};
 use llama_cpp_2::mtmd::{MtmdBitmap, MtmdContext, MtmdContextParams, MtmdInputText};
 use llama_cpp_2::sampling::LlamaSampler;
+use llama_cpp_2::token::LlamaToken;
 use std::ffi::CString;
 use std::num::NonZeroU32;
 use std::path::Path;
@@ -23,6 +25,7 @@ pub enum Tache {
         modele: String,
         projection: Option<String>,
         contexte: u32,
+        puce: bool,
         reponse: Sender<Result<InfosModele, String>>,
     },
     Generer {
@@ -51,9 +54,9 @@ pub fn travailleur() -> &'static Mutex<Sender<Tache>> {
                 let mut charge: Option<Charge> = None;
                 for tache in rx {
                     match tache {
-                        Tache::Charger { modele, projection, contexte, reponse } => {
+                        Tache::Charger { modele, projection, contexte, puce, reponse } => {
                             charge = None; // libère l'ancien modèle avant d'en charger un autre
-                            match charger(&backend, &modele, projection.as_deref(), contexte) {
+                            match charger(&backend, &modele, projection.as_deref(), contexte, puce) {
                                 Ok(c) => {
                                     let infos = c.infos();
                                     charge = Some(c);
@@ -83,19 +86,141 @@ pub fn travailleur() -> &'static Mutex<Sender<Tache>> {
 }
 
 pub struct Charge {
+    /// Doit rester le premier champ : il est ainsi détruit avant le modèle, dont il dépend.
+    garde: Option<Garde>,
     model: LlamaModel,
     mtmd: Option<MtmdContext>,
     nom: String,
     contexte: u32,
     gabarit: Option<String>,
+    /// La puce graphique utilisée ; vide : le processeur seul.
+    puce: String,
 }
 
-pub fn charger(backend: &LlamaBackend, modele: &str, projection: Option<&str>, contexte: u32) -> Result<Charge, String> {
+/// Un iPad manque de mémoire et lit vite : rien n'y est gardé d'une demande à l'autre.
+const GARDER: bool = cfg!(target_os = "linux");
+
+/// Consignes gardées : l'IA comprend une action, puis la raconte, et chacune commence autrement.
+const PLACES: usize = 2;
+
+/// Ce que l'IA a déjà lu, pour ne relire à la demande suivante que ce qui a changé.
+struct Garde {
+    ctx: LlamaContext<'static>,
+    lus: [Vec<LlamaToken>; PLACES],
+    /// La place servie en dernier.
+    derniere: usize,
+}
+
+impl Garde {
+    /// Choisit la place dont le début ressemble le plus à `jetons`, oublie le reste, et rend
+    /// cette place et le nombre de jetons qu'il n'est pas utile de relire.
+    fn preparer(&mut self, jetons: &[LlamaToken], reponse: usize, contexte: usize) -> Result<(usize, usize), String> {
+        let (place, commun) = choisir_place(&self.lus, self.derniere, jetons);
+        for p in 0..PLACES {
+            let (debut, trop) = if p == place { (commun, true) } else { (0, self.lus[p].len() + jetons.len() + reponse > contexte) };
+            if trop && self.lus[p].len() >= debut {
+                self.ctx.clear_kv_cache_seq(Some(p as u32), Some(debut as u32), None).map_err(|e| e.to_string())?;
+                self.lus[p].truncate(debut);
+            }
+        }
+        self.derniere = place;
+        Ok((place, commun))
+    }
+}
+
+/// En dessous, mieux vaut garder l'autre consigne que réutiliser ce petit début.
+const DEBUT_UTILE: usize = 64;
+
+fn choisir_place(lus: &[Vec<LlamaToken>; PLACES], derniere: usize, jetons: &[LlamaToken]) -> (usize, usize) {
+    // Le dernier jeton est toujours relu : c'est lui qui donne le début de la réponse.
+    let commun = |l: &Vec<LlamaToken>| l.iter().zip(&jetons[..jetons.len().saturating_sub(1)]).take_while(|(a, b)| a == b).count();
+    let (p, n) = (0..PLACES).map(|p| (p, commun(&lus[p]))).max_by_key(|x| x.1).unwrap_or((0, 0));
+    if n >= DEBUT_UTILE {
+        return (p, n);
+    }
+    let p = (0..PLACES).find(|p| lus[*p].is_empty()).unwrap_or((derniere + 1) % PLACES);
+    (p, commun(&lus[p]))
+}
+
+/// Un calcul a échoué sur la puce graphique : jusqu'à la fermeture, le processeur prend le relais.
+static PUCE_EN_PANNE: AtomicBool = AtomicBool::new(false);
+
+/// Où faire travailler le modèle.
+struct Puce {
+    numero: usize,
+    nom: String,
+    libre: u64,
+}
+
+/// La carte graphique, sinon la puce intégrée au processeur (Linux, par Vulkan).
+#[cfg(target_os = "linux")]
+fn trouver_puce() -> Option<Puce> {
+    use llama_cpp_2::LlamaBackendDeviceType::{Gpu, IntegratedGpu};
+    let l = llama_cpp_2::list_llama_ggml_backend_devices();
+    let d = l.iter().find(|d| d.device_type == Gpu).or_else(|| l.iter().find(|d| d.device_type == IntegratedGpu))?;
+    Some(Puce { numero: d.index, nom: d.description.clone(), libre: d.memory_free as u64 })
+}
+
+/// Couches du modèle que la puce peut prendre : toutes, une partie, ou aucune si cela ne vaut
+/// pas la peine. Tailles en octets ; `couches` compte celle de sortie.
+fn couches_sur_puce(libre: u64, modele: u64, lecture: u64, couches: u32) -> u32 {
+    const MARGE: u64 = 900_000_000; // les calculs, et l'affichage du bureau
+    let place = libre.saturating_sub(MARGE);
+    let n = (place as u128 * couches as u128 / (modele + lecture).max(1) as u128).min(couches as u128) as u32;
+    if n * 4 < couches { 0 } else { n }
+}
+
+/// Charge le modèle, sur la puce graphique si c'est demandé et possible.
+#[cfg(target_os = "linux")]
+fn charger_poids(backend: &LlamaBackend, modele: &str, contexte: u32, puce: bool) -> Result<(LlamaModel, String), String> {
+    let lire = |p: LlamaModelParams| LlamaModel::load_from_file(backend, modele, &p);
+    if let Some(p) = (puce && !PUCE_EN_PANNE.load(Ordering::SeqCst)).then(trouver_puce).flatten() {
+        let en_tete = lire(LlamaModelParams::default().with_vocab_only(true)).map_err(|e| format!("modèle illisible : {e}"))?;
+        let couches = en_tete.n_layer() + 1;
+        drop(en_tete);
+        let taille = std::fs::metadata(modele).map_or(0, |m| m.len());
+        // Environ 30 octets par jeton et par million d'octets de modèle : voir memoireNecessaire (modeles.dart).
+        let lecture = taille / 1000 * contexte as u64 * 3 / 100;
+        let n = couches_sur_puce(p.libre, taille, lecture, couches);
+        if n > 0 {
+            if let Ok(m) = LlamaModelParams::default().with_n_gpu_layers(n).with_devices(&[p.numero]).map_err(|e| e.to_string()).and_then(|x| lire(x).map_err(|e| e.to_string())) {
+                let nom = if n < couches { format!("{} ({} %)", p.nom, n * 100 / couches) } else { p.nom };
+                return Ok((m, nom));
+            }
+        }
+    }
+    // Une liste vide écarte vraiment la puce : sans elle, llama.cpp lui confierait encore une partie des calculs.
+    let p = LlamaModelParams::default().with_n_gpu_layers(0).with_devices(&[]).map_err(|e| e.to_string())?;
+    Ok((lire(p).map_err(|e| format!("modèle illisible : {e}"))?, String::new()))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn charger_poids(backend: &LlamaBackend, modele: &str, _contexte: u32, _puce: bool) -> Result<(LlamaModel, String), String> {
+    let m = LlamaModel::load_from_file(backend, modele, &LlamaModelParams::default()).map_err(|e| format!("modèle illisible : {e}"))?;
+    Ok((m, if cfg!(target_vendor = "apple") { "Metal".into() } else { String::new() }))
+}
+
+/// `puce` : utiliser la puce graphique s'il y en a une (Linux ; l'iPad l'utilise toujours).
+pub fn charger(backend: &LlamaBackend, modele: &str, projection: Option<&str>, contexte: u32, puce: bool) -> Result<Charge, String> {
+    let mut c = charger_sur(backend, modele, projection, contexte, puce)?;
+    // La place des calculs n'est demandée qu'ici : si la puce n'en a pas assez, le processeur s'en charge.
+    if GARDER && !c.puce.is_empty() {
+        match c.ouvrir(backend) {
+            Ok(g) => c.garde = Some(g),
+            Err(_) => {
+                drop(c);
+                return charger_sur(backend, modele, projection, contexte, false);
+            }
+        }
+    }
+    Ok(c)
+}
+
+fn charger_sur(backend: &LlamaBackend, modele: &str, projection: Option<&str>, contexte: u32, puce: bool) -> Result<Charge, String> {
     if !Path::new(modele).exists() {
         return Err(format!("fichier introuvable : {modele}"));
     }
-    let params = LlamaModelParams::default();
-    let model = LlamaModel::load_from_file(backend, modele, &params).map_err(|e| format!("modèle illisible : {e}"))?;
+    let (model, puce) = charger_poids(backend, modele, contexte, puce)?;
     let mtmd = match projection.filter(|p| Path::new(p).exists()) {
         Some(p) => {
             let params = MtmdContextParams {
@@ -115,7 +240,7 @@ pub fn charger(backend: &LlamaBackend, modele: &str, projection: Option<&str>, c
         .meta_val_str("general.name")
         .unwrap_or_else(|_| Path::new(modele).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
     let contexte = contexte.clamp(512, model.n_ctx_train().max(512));
-    Ok(Charge { model, mtmd, nom, contexte, gabarit })
+    Ok(Charge { garde: None, model, mtmd, nom, contexte, gabarit, puce })
 }
 
 fn fils() -> i32 {
@@ -131,7 +256,28 @@ impl Charge {
             contexte_entrainement: self.model.n_ctx_train(),
             contexte: self.contexte,
             vision: self.mtmd.as_ref().is_some_and(|m| m.support_vision()),
+            puce: self.puce.clone(),
         }
+    }
+
+    fn lot(&self) -> u32 {
+        512.min(self.contexte)
+    }
+
+    fn ouvrir(&self, backend: &LlamaBackend) -> Result<Garde, String> {
+        let mut params = LlamaContextParams::default()
+            .with_n_ctx(NonZeroU32::new(self.contexte))
+            .with_n_batch(self.lot())
+            .with_n_threads(fils())
+            .with_n_threads_batch(fils());
+        if GARDER {
+            params = params.with_n_seq_max(PLACES as u32).with_kv_unified(true);
+        }
+        let ctx = self.model.new_context(backend, params).map_err(|e| format!("mémoire insuffisante pour ce contexte : {e}"))?;
+        // SAFETY : le contexte ne vit que dans `Charge::garde`, ou le temps de `generer` ; il est
+        // toujours détruit avant `Charge::model`, dont l'adresse interne ne change pas.
+        let ctx = unsafe { std::mem::transmute::<LlamaContext<'_>, LlamaContext<'static>>(ctx) };
+        Ok(Garde { ctx, lus: Default::default(), derniere: 0 })
     }
 
     /// Met la conversation en forme selon le gabarit du modèle.
@@ -183,18 +329,36 @@ impl Charge {
             }
         }
         let texte = self.consigne(&messages)?;
-        let n_ctx = NonZeroU32::new(self.contexte);
-        let n_batch = 512u32.min(self.contexte);
-        let params = LlamaContextParams::default()
-            .with_n_ctx(n_ctx)
-            .with_n_batch(n_batch)
-            .with_n_threads(fils())
-            .with_n_threads_batch(fils());
-        let mut ctx = self.model.new_context(backend, params).map_err(|e| format!("mémoire insuffisante pour ce contexte : {e}"))?;
+        let n_batch = self.lot();
+        // Repris ici et rendu seulement si tout va bien : après une erreur de calcul, un contexte ne vaut plus rien.
+        let mut garde = match self.garde.take().filter(|_| image.is_none()) {
+            Some(g) => g,
+            None => self.ouvrir(backend)?,
+        };
+        let resultat = self.generer_dans(&mut garde, texte, image, n_batch, max_jetons, temperature, sortie);
+        if resultat.is_ok() && image.is_none() && GARDER {
+            self.garde = Some(garde);
+        } else if resultat.as_ref().is_err_and(|e| e.starts_with("calcul impossible")) && !self.puce.is_empty() {
+            PUCE_EN_PANNE.store(true, Ordering::SeqCst);
+        }
+        resultat
+    }
 
+    #[allow(clippy::too_many_arguments)]
+    fn generer_dans(
+        &mut self,
+        garde: &mut Garde,
+        texte: String,
+        image: Option<&str>,
+        n_batch: u32,
+        max_jetons: u32,
+        temperature: f32,
+        sortie: &mut dyn FnMut(FragmentIa),
+    ) -> Result<(), String> {
         // Lecture de la consigne (et de l'image).
         let mut n_past: i32;
         let jetons_consigne: u32;
+        let mut place = 0;
         let mut batch = LlamaBatch::new(n_batch as usize, 1);
         match (image, self.mtmd.as_mut()) {
             (Some(chemin), Some(mtmd)) => {
@@ -206,7 +370,7 @@ impl Charge {
                 if jetons_consigne + 16 > self.contexte {
                     return Err(trop_long(jetons_consigne, self.contexte));
                 }
-                n_past = morceaux.eval_chunks(mtmd, &mut ctx, 0, 0, n_batch as i32, true).map_err(|e| format!("lecture de l'image impossible : {e}"))?;
+                n_past = morceaux.eval_chunks(mtmd, &mut garde.ctx, 0, 0, n_batch as i32, true).map_err(|e| format!("lecture de l'image impossible : {e}"))?;
             }
             (Some(_), None) => return Err("ce modèle ne sait pas lire les images (fichier de projection « mmproj » manquant)".into()),
             (None, _) => {
@@ -215,18 +379,21 @@ impl Charge {
                 if jetons_consigne + 16 > self.contexte {
                     return Err(trop_long(jetons_consigne, self.contexte));
                 }
-                n_past = 0;
-                for morceau in jetons.chunks(n_batch as usize) {
+                let deja;
+                (place, deja) = garde.preparer(&jetons, max_jetons as usize + 16, self.contexte as usize)?;
+                n_past = deja as i32;
+                for morceau in jetons[deja..].chunks(n_batch as usize) {
                     if ANNULER.load(Ordering::SeqCst) {
                         return Ok(());
                     }
                     batch.clear();
                     for (i, t) in morceau.iter().enumerate() {
                         let dernier = n_past as usize + i + 1 == jetons.len();
-                        batch.add(*t, n_past + i as i32, &[0], dernier).map_err(|e| e.to_string())?;
+                        batch.add(*t, n_past + i as i32, &[place as i32], dernier).map_err(|e| e.to_string())?;
                     }
-                    ctx.decode(&mut batch).map_err(|e| crate::ia_journal::calcul_impossible(&e))?;
+                    garde.ctx.decode(&mut batch).map_err(|e| crate::ia_journal::calcul_impossible(&e))?;
                     n_past += morceau.len() as i32;
+                    garde.lus[place].extend_from_slice(morceau);
                 }
             }
         }
@@ -253,7 +420,7 @@ impl Charge {
             if ANNULER.load(Ordering::SeqCst) {
                 break;
             }
-            let jeton = echantillonneur.sample(&ctx, -1);
+            let jeton = echantillonneur.sample(&garde.ctx, -1);
             echantillonneur.accept(jeton);
             if self.model.vocab().is_eog(jeton) {
                 break;
@@ -264,9 +431,9 @@ impl Charge {
                 let p = String::from_utf8_lossy(&piece);
                 if !(p.contains("channel") || p.contains("think")) {
                     batch.clear();
-                    batch.add(jeton, n_past, &[0], true).map_err(|e| e.to_string())?;
+                    batch.add(jeton, n_past, &[place as i32], true).map_err(|e| e.to_string())?;
                     n_past += 1;
-                    ctx.decode(&mut batch).map_err(|e| crate::ia_journal::calcul_impossible(&e))?;
+                    garde.ctx.decode(&mut batch).map_err(|e| crate::ia_journal::calcul_impossible(&e))?;
                     continue;
                 }
             }
@@ -291,9 +458,14 @@ impl Charge {
                 }
             }
             batch.clear();
-            batch.add(jeton, n_past, &[0], true).map_err(|e| e.to_string())?;
+            batch.add(jeton, n_past, &[place as i32], true).map_err(|e| e.to_string())?;
             n_past += 1;
-            ctx.decode(&mut batch).map_err(|e| crate::ia_journal::calcul_impossible(&e))?;
+            garde.ctx.decode(&mut batch).map_err(|e| crate::ia_journal::calcul_impossible(&e))?;
+        }
+        // La réponse n'est pas gardée : le récit revient nettoyé et raccourci dans la consigne suivante.
+        if GARDER && image.is_none() {
+            let fin = garde.lus[place].len() as u32;
+            garde.ctx.clear_kv_cache_seq(Some(place as u32), Some(fin), None).map_err(|e| e.to_string())?;
         }
         let reste = filtre.terminer();
         if !reste.is_empty() {
@@ -434,7 +606,7 @@ mod tests {
         let chemin = std::env::var("QUESTARIUM_GGUF_TEST").expect("QUESTARIUM_GGUF_TEST");
         let backend = LlamaBackend::init().unwrap();
         crate::ia_journal::ecouter();
-        let mut c = charger(&backend, &chemin, None, 2048).unwrap();
+        let mut c = charger(&backend, &chemin, None, 2048, true).unwrap();
         let infos = c.infos();
         assert!(!infos.architecture.is_empty());
         let msgs = vec![MessageIa { role: "user".into(), contenu: "Bonjour".into() }];
@@ -447,6 +619,58 @@ mod tests {
         .unwrap();
         assert!(consigne > 0);
         println!("{} ({} jetons de consigne) : {texte:?}", infos.nom, consigne);
+    }
+
+    /// Durée de plusieurs demandes de suite, en JSON comme les rend le noyau (« messages ») :
+    /// QUESTARIUM_GGUF_TEST=modele.gguf CONSIGNES=a.json,b.json [PROCESSEUR=1] cargo test --release mesure -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn mesure() {
+        let chemin = std::env::var("QUESTARIUM_GGUF_TEST").expect("QUESTARIUM_GGUF_TEST");
+        let backend = LlamaBackend::init().unwrap();
+        crate::ia_journal::ecouter();
+        let t = std::time::Instant::now();
+        let mut c = charger(&backend, &chemin, None, 6144, std::env::var("PROCESSEUR").is_err()).unwrap();
+        println!("chargé en {:.1} s, puce : « {} »", t.elapsed().as_secs_f32(), c.puce);
+        let max = std::env::var("JETONS").map_or(40, |j| j.parse().unwrap());
+        for f in std::env::var("CONSIGNES").expect("CONSIGNES").split(',') {
+            let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
+            let msgs: Vec<_> = v.as_array().unwrap().iter().map(|m| MessageIa { role: m["role"].as_str().unwrap().into(), contenu: m["contenu"].as_str().unwrap().into() }).collect();
+            let (t, mut lecture, mut consigne, mut texte) = (std::time::Instant::now(), 0.0, 0, String::new());
+            c.generer(&backend, &msgs, None, max, 0.0, &mut |x| {
+                if x.jetons_consigne > 0 {
+                    (consigne, lecture) = (x.jetons_consigne, t.elapsed().as_secs_f32());
+                }
+                texte.push_str(&x.texte);
+            })
+            .unwrap();
+            println!("{f} : {consigne} jetons lus en {lecture:.1} s, réponse en {:.1} s\n  {texte:?}", t.elapsed().as_secs_f32() - lecture);
+        }
+    }
+
+    #[test]
+    fn places_gardees() {
+        let j = |v: std::ops::Range<i32>| v.map(LlamaToken).collect::<Vec<_>>();
+        let lus = [j(0..300), j(1000..1300)];
+        // Même début que la seconde : on ne relit que la suite.
+        let suite: Vec<_> = j(1000..1200).into_iter().chain(j(5000..5100)).collect();
+        assert_eq!(choisir_place(&lus, 0, &suite), (1, 200));
+        // La même consigne en entier : le dernier jeton est relu.
+        assert_eq!(choisir_place(&lus, 0, &j(0..300)), (0, 299));
+        // Rien de commun : la place servie il y a le plus longtemps est reprise, sauf s'il y en a une libre.
+        assert_eq!(choisir_place(&lus, 0, &j(7000..7100)), (1, 0));
+        assert_eq!(choisir_place(&lus, 1, &j(7000..7100)), (0, 0));
+        assert_eq!(choisir_place(&[j(0..300), vec![]], 1, &j(7000..7100)), (1, 0));
+    }
+
+    #[test]
+    fn partage_avec_la_puce() {
+        let go = 1_000_000_000;
+        assert_eq!(couches_sur_puce(8 * go, 46 * go / 10, 8 * go / 10, 43), 43);
+        // Le 12B sur une puce qui n'a droit qu'à 7,5 Go : une partie seulement.
+        let n = couches_sur_puce(75 * go / 10, 72 * go / 10, 13 * go / 10, 49);
+        assert!(n > 30 && n < 49, "{n}");
+        assert_eq!(couches_sur_puce(go, 72 * go / 10, go, 49), 0);
     }
 
     #[test]

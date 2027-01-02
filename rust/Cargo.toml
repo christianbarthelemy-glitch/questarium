@@ -20,5 +20,9 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 minijinja = { version = "3", features = ["loop_controls", "json"] }
 minijinja-contrib = { version = "3", features = ["pycompat"] }
 
+# Sous Linux, l'IA locale utilise aussi la puce graphique (Vulkan). Pour compiler : glslc, libvulkan-dev, spirv-headers.
+[target.'cfg(target_os = "linux")'.dependencies]
+llama-cpp-2 = { version = "0.1.161", default-features = false, features = ["mtmd", "vulkan"] }
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

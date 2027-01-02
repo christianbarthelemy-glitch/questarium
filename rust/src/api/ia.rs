@@ -170,6 +170,8 @@ pub struct InfosModele {
     pub contexte: u32,
     /// Le modèle sait lire des images (fichier de projection chargé).
     pub vision: bool,
+    /// Puce graphique utilisée ; vide : le processeur seul.
+    pub puce: String,
 }
 
 /// Un message de la conversation : rôle « system », « user » ou « assistant ».
@@ -195,13 +197,13 @@ pub fn projections_prises_en_charge() -> Vec<String> {
 }
 
 /// Charge un modèle GGUF (et sa projection d'images « mmproj » s'il y en a une).
-/// `contexte` : mémoire de lecture, en jetons (4096, 8192…).
-pub fn charger_modele_ia(modele: String, projection: Option<String>, contexte: u32) -> Result<InfosModele, String> {
+/// `contexte` : mémoire de lecture, en jetons (4096, 8192…). `puce` : utiliser la puce graphique, sous Linux.
+pub fn charger_modele_ia(modele: String, projection: Option<String>, contexte: u32, puce: bool) -> Result<InfosModele, String> {
     let (tx, rx) = channel();
     travailleur()
         .lock()
         .map_err(|e| e.to_string())?
-        .send(Tache::Charger { modele, projection, contexte, reponse: tx })
+        .send(Tache::Charger { modele, projection, contexte, puce, reponse: tx })
         .map_err(|e| e.to_string())?;
     rx.recv().map_err(|e| e.to_string())?
 }

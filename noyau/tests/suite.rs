@@ -172,14 +172,14 @@ fn les_recits_ne_se_repetent_pas() {
     s.partie.monde.habitants.iter_mut().for_each(|h| h.absent = Some(s.partie.minutes / 1440 + 1));
     s.agir(ia::action_de_repli(&s.partie, "Je regarde le puits")).unwrap();
     if s.journal.last().unwrap().tirage.as_ref().is_none_or(|t| matches!(t.issue, Issue::Reussite | Issue::Echec)) {
-        assert!(demande(&s, false).messages[0].contenu.contains("une à trois phrases"));
+        assert!(demande(&s, false).messages[1].contenu.contains("une à trois phrases"));
     }
     s.raconter("Rien au fond du puits.", s.partie.racontee + 1, true).unwrap();
     let route = s.partie.choix().into_iter().find(|c| matches!(c.action, Action::Voyager { .. })).unwrap();
     s.agir(route.action).unwrap();
     let geste = s.journal.iter().rev().find(|e| e.genre == GenreEntree::Geste).unwrap();
     assert!(geste.texte.starts_with("Vous partez pour") || geste.texte.starts_with("Vous suivez"), "{}", geste.texte);
-    assert!(demande(&s, false).messages[0].contenu.contains("de 60 à 150 mots"));
+    assert!(demande(&s, false).messages[1].contenu.contains("de 60 à 150 mots"));
 }
 
 /// Ce que le joueur réécrit est envoyé à l'IA ; le reste ne change pas.
@@ -267,4 +267,25 @@ fn toujours_un_retour() {
             }
         }
     }
+}
+
+/// Une consigne courte garde tout le groupe et les quêtes ; d'une action à l'autre, elle commence
+/// pareil, pour qu'une IA locale ne la relise pas en entier.
+#[test]
+fn consigne_courte_et_debut_stable() {
+    let (_t, mut s) = session(3, 3);
+    for h in &mut s.partie.groupe {
+        h.description = "Une silhouette droite, le visage marqué par les routes, les cheveux noués sur la nuque. ".repeat(3);
+    }
+    let noms: Vec<String> = s.partie.groupe.iter().map(|h| h.nom.clone()).collect();
+    let texte = |s: &Session| ia::demande_recit(&s.partie, &s.journal, None, 7500, false).unwrap().messages.iter().map(|m| m.contenu.as_str()).collect::<String>();
+    let avant = texte(&s);
+    for n in &noms {
+        assert!(avant.contains(&format!("\n- {n}, ")), "{n} manque : {avant}");
+    }
+    s.raconter("Vous arrivez sur la place.", s.partie.racontee + 1, true).unwrap();
+    s.agir(ia::action_de_repli(&s.partie, "Je regarde le puits")).unwrap();
+    let apres = texte(&s);
+    let commun = avant.chars().zip(apres.chars()).take_while(|(a, b)| a == b).count();
+    assert!(commun * 100 > apres.chars().count() * 35, "{commun} sur {}", apres.chars().count());
 }

@@ -537,6 +537,7 @@ fn wire__crate__api__ia__charger_modele_ia_impl(
             let api_modele = <String>::sse_decode(&mut deserializer);
             let api_projection = <Option<String>>::sse_decode(&mut deserializer);
             let api_contexte = <u32>::sse_decode(&mut deserializer);
+            let api_puce = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -544,6 +545,7 @@ fn wire__crate__api__ia__charger_modele_ia_impl(
                         api_modele,
                         api_projection,
                         api_contexte,
+                        api_puce,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())
@@ -3451,12 +3453,14 @@ impl SseDecode for crate::api::ia::InfosModele {
         let mut var_contexteEntrainement = <u32>::sse_decode(deserializer);
         let mut var_contexte = <u32>::sse_decode(deserializer);
         let mut var_vision = <bool>::sse_decode(deserializer);
+        let mut var_puce = <String>::sse_decode(deserializer);
         return crate::api::ia::InfosModele {
             nom: var_nom,
             architecture: var_architecture,
             contexte_entrainement: var_contexteEntrainement,
             contexte: var_contexte,
             vision: var_vision,
+            puce: var_puce,
         };
     }
 }
@@ -4215,6 +4219,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::ia::InfosModele {
             self.contexte_entrainement.into_into_dart().into_dart(),
             self.contexte.into_into_dart().into_dart(),
             self.vision.into_into_dart().into_dart(),
+            self.puce.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -4650,6 +4655,7 @@ impl SseEncode for crate::api::ia::InfosModele {
         <u32>::sse_encode(self.contexte_entrainement, serializer);
         <u32>::sse_encode(self.contexte, serializer);
         <bool>::sse_encode(self.vision, serializer);
+        <String>::sse_encode(self.puce, serializer);
     }
 }
 

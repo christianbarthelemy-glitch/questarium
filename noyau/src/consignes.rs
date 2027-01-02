@@ -41,10 +41,15 @@ const fn v(nom: &'static str, description: &'static str, exemple: &'static str) 
     Variable { nom, description, exemple }
 }
 
+const MONDE: Variable = v(
+    "monde",
+    "Ce qui change peu : univers, personnages du groupe, quêtes, souvenirs. À placer au début : une IA locale ne relit pas ce qui n'a pas changé. Sans elle, {situation} contient tout",
+    "Univers : Médiéval fantastique.\nGroupe du joueur :\n- Maëlle, une femme, humaine, rôdeuse. Arme : arc.\nQuête en cours : Retrouver la clé, pour Bor (Aubépine).",
+);
 const SITUATION: Variable = v(
     "situation",
-    "Tout ce que l'IA doit savoir : lieu, moment, groupe, habitants présents, quêtes, souvenirs",
-    "Univers : Médiéval fantastique.\nMoment : jour 3, 10 h 20, pluie fine.\nLieu : Aubépine (village), contrée des Marches grises.\nGroupe du joueur :\n- Maëlle, une femme, humaine, rôdeuse, en forme.\nHabitant présent : Bor, un homme, nain, forgeron, caractère bourru, amical.",
+    "Ce qui se passe maintenant : moment, lieu, état du groupe, habitants présents",
+    "Moment : jour 3, 10 h 20, pluie fine.\nLieu : Aubépine (village), contrée des Marches grises.\nÉtat du groupe :\n- Maëlle : en forme.\nHabitant présent : Bor, un homme, nain, forgeron, caractère bourru, amical.",
 );
 const TONALITE: Variable = v("tonalite", "Tonalité de l'aventure, en un mot", "sérieuse");
 const CONSIGNE_TONALITE: Variable = v("consigne_tonalite", "Ce que cette tonalité demande à l'IA", "Ton sérieux et sobre : des faits, des sensations justes, aucune blague qui casse la scène.");
@@ -72,14 +77,15 @@ Le programme a déjà décidé de ce qui arrive ; tu mets ces faits en scène, d
 - Respecte le genre de chacun dans tous les accords : elle, blessée, prête, la guerrière pour une femme ; il, blessé, prêt pour un homme.[[ {accord_du_groupe}]]\n\
 - Seuls sont là le groupe et les habitants dits présents. N'en fais apparaître, parler ou suivre aucun autre, même s'il était dans la scène d'avant ; quand le groupe voyage, les autres restent chez eux.\n\
 - Quand quelqu'un répond ou renseigne le groupe, fais-lui dire en dialogue une information précise : d'abord celle des faits, sans en changer l'essentiel. Personne n'accepte de parler pour ne rien dire.\n\
-- {moment}\n\
 - Garde exacts les noms, les indices et les directions utiles : le joueur en a besoin.\n\
-- Ne termine pas en proposant des choix ; laisse la scène ouverte.\n\
-Longueur : {longueur}{decisions}",
-        demande: "{situation}[[\n\nDéjà lu par le joueur, pour mémoire seulement (ne le raconte pas à nouveau, n'en reprends aucune phrase) :\n{deja_lu}]]\n\n\
+- Ne termine pas en proposant des choix ; laisse la scène ouverte.",
+        // Du plus stable au plus changeant : voir `ia::Situation`.
+        demande: "{monde}[[\n\nDéjà lu par le joueur, pour mémoire seulement (ne le raconte pas à nouveau, n'en reprends aucune phrase) :\n{deja_lu}]]\n\n\
+Situation maintenant :\n{situation}\n\n\
 Faits à raconter maintenant, et eux seuls :\n{faits}[[\n\
 Ce que les habitants ont décidé à la fin, et qui reste vrai : {suites}]][[\n\n\
-Le joueur n'a pas aimé cette version ; racontes-en une nettement différente :\n{version_refusee}]][[\n\n{insistance}]]\n\nTon récit :",
+Le joueur n'a pas aimé cette version ; racontes-en une nettement différente :\n{version_refusee}]][[\n\n{insistance}]]\n\n\
+Pour ce récit : {moment}\nLongueur : {longueur}{decisions}\n\nTon récit :",
         variables: &[
             TONALITE,
             CONSIGNE_TONALITE,
@@ -87,6 +93,7 @@ Le joueur n'a pas aimé cette version ; racontes-en une nettement différente :\
             v("moment", "Rappel sur le combat ou le danger en cours", "Le combat raconté dans les faits, s'il y en a un, est terminé."),
             v("accord_du_groupe", "Rappel d'accord quand le groupe ne compte que des femmes", ""),
             v("decisions", "La consigne « Habitants » ou « Adversaires », selon le moment", " Écris seulement le récit."),
+            MONDE,
             SITUATION,
             v("deja_lu", "La fin des récits précédents", "> Vous entrez dans la forge.\nBor lève les yeux de son enclume."),
             v("faits", "Ce qui vient d'arriver, décidé par le programme", "Le joueur a écrit : « Je lui demande où est la clé »\nMaëlle trouve les mots justes. (Maëlle, persuasion : réussite)"),
@@ -158,13 +165,13 @@ epreuve : sans, tres_facile, facile, normale, difficile ou extreme. « sans » p
 Une bonne idée, un objet adapté ou un habitant bien disposé rendent l'épreuve plus facile ; une idée risquée la rend plus difficile.\n\
 duree : en minutes ; 0 pour un geste ou une phrase.\n\
 reussite et echec : de 0 à 3 effets, seulement ceux qui découlent vraiment du texte. cible : le nom exact du personnage, de l'habitant, de l'adversaire, de l'objet ou du lieu. force : petite, moyenne ou grande. Types possibles :\n{effets}\n\
-souvenir_reussite et souvenir_echec : une phrase courte au passé si le monde doit s'en souvenir (promesse, mensonge, vol, amitié, objet caché), sinon une chaîne vide.\n\
-{moment}",
-        demande: "{situation}[[\n\nDerniers événements :\n{deja_lu}]]\n\nActions de la liste :\n{actions}\n\nTexte du joueur :\n« {texte} »\n\nTa réponse, en JSON :",
+souvenir_reussite et souvenir_echec : une phrase courte au passé si le monde doit s'en souvenir (promesse, mensonge, vol, amitié, objet caché), sinon une chaîne vide.",
+        demande: "{monde}[[\n\nDerniers événements :\n{deja_lu}]]\n\nSituation maintenant :\n{situation}\n\n{moment}\n\nActions de la liste :\n{actions}\n\nTexte du joueur :\n« {texte} »\n\nTa réponse, en JSON :",
         variables: &[
             v("competences", "Les compétences du jeu", "- persuasion : Persuasion\n- perception : Perception"),
             v("effets", "Les effets possibles d'une action", "- information : l'habitant apprend quelque chose au groupe\n- objet : le groupe obtient un objet"),
             v("moment", "Rappel différent en combat et hors combat", "Poser une question, discuter ou se renseigner auprès d'un habitant présent : ajoute dans reussite l'effet « information », avec son nom pour cible."),
+            MONDE,
             SITUATION,
             v("deja_lu", "Les derniers événements", "Bor lève les yeux de son enclume."),
             v("actions", "Les actions proposées par les boutons, numérotées", "1. Discuter avec Bor\n2. Dormir à l'auberge"),

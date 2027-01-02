@@ -150,10 +150,10 @@ pub fn apercu_consigne(id: String, systeme: String, demande: String) -> String {
     let c = consignes::Consigne { systeme, demande };
     let v = verrou();
     let reel = v.as_ref().filter(|_| matches!(id.as_str(), "raconter" | "comprendre")).map(|s| {
-        let (situation, passe) = ia::situation(&s.partie, &s.journal, u64::MAX, 6000, id == "raconter");
-        (situation, passe, questarium_noyau::pnj::consigne(&s.partie))
+        let x = ia::situation(&s.partie, &s.journal, u64::MAX, 6000, id == "raconter");
+        (x.valeur(&c), x.monde, x.passe, questarium_noyau::pnj::consigne(&s.partie))
     });
-    let valeurs = reel.as_ref().map_or(vec![], |(a, b, c)| vec![("situation", a.as_str()), ("deja_lu", b.as_str()), ("decisions", c.as_str())]);
+    let valeurs = reel.as_ref().map_or(vec![], |(a, m, b, c)| vec![("situation", a.as_str()), ("monde", m.as_str()), ("deja_lu", b.as_str()), ("decisions", c.as_str())]);
     json!(consignes::apercu(&id, &c, &valeurs)).to_string()
 }
 

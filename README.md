@@ -46,7 +46,7 @@ Le programme lance les dés, applique les règles et garde l'état du monde. L'I
 Roue dentée, onglet **Assistance IA**. La partie IA est reprise de [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman).
 
 - **En ligne** : Claude est proposé d'office ; Mistral, OpenAI, Gemini, OpenRouter, Ollama et les services compatibles OpenAI aussi. Collez votre clé d'accès, puis **Tester**. Ce que vous écrivez et la scène en cours sont envoyés à ce service, qui se paie à l'usage. La clé reste sur l'appareil, hors du dossier des parties.
-- **Sur cet appareil** : un modèle à télécharger une fois (Gemma 4), sans Internet ensuite. Plus lent et moins fin qu'un service en ligne.
+- **Sur cet appareil** : un modèle à télécharger une fois (Gemma 4), sans Internet ensuite. Plus lent et moins fin qu'un service en ligne. Sous Linux, la puce graphique (Vulkan) lit la situation à la place du processeur ; **Utiliser la puce graphique** permet de la couper.
 - **Un modèle déjà sur l'appareil** : **Utiliser un modèle déjà sur cet appareil**. Il reste à sa place et n'est jamais supprimé. Sous Linux, ceux de Graphiarium, LM Studio, Jan ou Hugging Face sont proposés. Sur iPad, il doit être visible dans l'app **Fichiers** : le modèle rangé à l'intérieur d'une autre application ne peut pas être lu, iPadOS l'interdit.
 - **Raconter chaque scène** : coupé, l'IA sert seulement à comprendre ce que vous écrivez.
 - **Consignes de l'IA** : lisez et réécrivez ce qui lui est demandé pour chaque tâche, pour toutes vos aventures ou pour une seule. **Rétablir** redonne celles de Questarium.
@@ -116,7 +116,7 @@ sudo apt install ./questarium_*_amd64.deb
 
 ## Construire
 
-Il faut Flutter 3.50.3, Rust, et sous Ubuntu : `clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev`.
+Il faut Flutter 3.50.3, Rust, et sous Ubuntu : `clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev glslc libvulkan-dev spirv-headers`. Avant Ubuntu 24.04, `outils/vulkan.sh` remplace les trois derniers. La première compilation du moteur d'IA est longue.
 
 ```sh
 cargo test --release --manifest-path noyau/Cargo.toml   # les règles et l'équilibrage
