@@ -296,14 +296,20 @@ class _PeintreContree extends CustomPainter {
       }
       dessinerLieu(canvas, l['genre'] as String, l['sorte'] as String, p, r, visite: l['visite'] == true || ici);
     }
-    for (final l in petit ? const <Json>[] : lieux) {
-      final ici = l['ici'] == true;
+    // Les noms ne se recouvrent pas : d'abord ici, les villes, puis les autres.
+    int rang(Json l) => l['ici'] == true ? 0 : l['genre'] == 'ville' ? 1 : l['genre'] == 'village' ? 2 : 3;
+    final pris = <Rect>[], taille = max(11.0, u * 2.2), large = max(92.0, u * 20);
+    for (final l in petit ? const <Json>[] : ([...lieux]..sort((a, b) => rang(a).compareTo(rang(b))))) {
+      final nom = l['nom'] as String, o = pos(l['x'] as num, l['y'] as num) + Offset(0, r * 1.75 + 8), long = nom.length * taille * 0.52;
+      final place = Rect.fromCenter(center: o, width: min(large, long), height: taille * (long > large ? 2.5 : 1.25));
+      if (size.width < 460 && pris.any(place.overlaps)) continue;
+      pris.add(place);
       ecrireCarte(
         canvas,
-        l['nom'] as String,
-        pos(l['x'] as num, l['y'] as num) + Offset(0, r * 1.75 + 8),
-        TextStyle(color: encre, fontFamily: 'serif', fontSize: max(11, u * 2.2), fontWeight: ici || l['genre'] == 'ville' ? FontWeight.bold : FontWeight.w500),
-        max: max(92, u * 20),
+        nom,
+        o,
+        TextStyle(color: encre, fontFamily: 'serif', fontSize: taille, fontWeight: l['ici'] == true || l['genre'] == 'ville' ? FontWeight.bold : FontWeight.w500),
+        max: large,
         halo: const Color(0xFFF3E9D0),
       );
     }

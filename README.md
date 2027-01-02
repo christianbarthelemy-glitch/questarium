@@ -20,7 +20,13 @@ Version 0.6 : des récits qui ne se répètent plus, une aventure qui continue u
 - **Une aventure sans fin** : quand il n'y a plus rien à faire dans la contrée, un chemin s'ouvre vers une autre, avec ses lieux et ses quêtes. Les contrées sont petites, grandes ou immenses ; la carte de celles que vous quittez reste, et vous pouvez y revenir.
 - **Deux sortes de mondes**, au choix : un archipel, où chaque contrée est une île et où l'on voyage de port en port, ou de grands continents, séparés par un désert, un grand lac ou de hautes montagnes.
 - **Ce que vous avez appris** : chaque discussion acceptée donne une information, notée dans le panneau du groupe.
-- Une carte du monde dessinée (montagnes, forêts, marais, rivières, routes) qui sort du brouillard à mesure que vous voyagez, et un plan pour chaque donjon.
+- **Une planète entière**, dont la géographie s'explique : des plaques forment les continents et les montagnes, la latitude, le relief et les vents décident des pluies, les fleuves descendent des sommets, et les villes naissent près de l'eau et des cols. Touchez un endroit pour savoir pourquoi il est ainsi.
+- **Un zoom continu du globe au village.** La carte se dessine en marchant, un sommet révèle l'horizon, et vous donnez vos propres noms aux lieux. Une expédition vers des terres inconnues demande des vivres et tient compte de la saison.
+- **Un numéro de monde** : le même numéro avec les mêmes réglages redonne le même monde.
+- **Une météo juste** : elle suit la saison, l'heure et la région.
+- **Une nature surtout paisible** : le danger se règle pour tout le monde ou pour une seule contrée.
+- **Des portraits qui suivent la description** : peau, cheveux, barbe, âge, cicatrice et tenue sont réglables. L'IA les remplit en écrivant la description, et vos réglages à la main passent toujours avant.
+- **Toutes les règles du jeu modifiables**, dans l'onglet « Règles du jeu » des réglages : une vue « Essentiel », une vue « Tout » avec recherche, vos propres difficultés, et des tableaux pour les armes, les armures, les prix et les adversaires. Un aperçu montre tout de suite l'effet sur une carte ou un donjon.
 - Des **images** : portraits, lieux et scènes, par un service en ligne ou sur l'appareil.
 - Des **fiches** pour les personnages, lieux, quêtes et objets : créées par vous ou par l'IA, avec vos propres images si vous voulez. L'IA peut décrire une image. Ce que vous changez dans l'onglet « Jeu » d'un personnage du groupe change la partie.
 - Votre **musique**, qui suit la situation : voyage, ville, donjon, combat, repos, moment dramatique.

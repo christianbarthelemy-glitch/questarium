@@ -830,6 +830,9 @@ impl Planete {
                 }
             }
         }
+        // Sur la sphère et pas à plat : la banquise fait une tache, pas une étoile autour du pôle.
+        let unite = self.r.unite as f32;
+        let frequence = self.largeur() as f32 / (std::f32::consts::TAU * 420.0);
         let pixels = par_lignes(taille, |j| {
             let y = y0 + (j as f32 + 0.5) * pas;
             let la = self.latitude(y);
@@ -847,7 +850,7 @@ impl Planete {
                 let c = if z < MER || lac {
                     let d = if lac { 0.06 } else { MER - z };
                     let mut c = teinte([138.0, 186.0, 194.0], [58.0, 108.0, 142.0], d / 0.28);
-                    let gel = self.temperature(x, y) + ete + 9.0 * (self.relief(x, y, 420.0, 4, 97, pas) - 0.5);
+                    let gel = self.temperature(x, y) + ete + 9.0 * (fractal3(sphere(x / unite, y / unite), frequence, 4, self.g ^ 97) - 0.5);
                     c = teinte(c, [232.0, 240.0, 244.0], (-9.0 - gel) / 7.0);
                     c
                 } else {

@@ -242,7 +242,16 @@ void main() {
     await t.pumpAndSettle();
     final premiere = (jeu.vue!['carte'] as Json)['contree'];
     expect(find.text('Livre 1 : $premiere'), findsOneWidget);
-    expect(await jeu.agir({'type': 'passer_frontiere'}), isNull);
+    // Une expédition part des ports et des passages : on y va d'abord.
+    Json? expedition() => listeDe(jeu.vue!['choix']).where((c) => (c['action'] as Json)['type'] == 'expedition').firstOrNull;
+    for (var i = 0; i < 60 && expedition() == null; i++) {
+      final tous = listeDe(jeu.vue!['choix']).where((c) => c['categorie'] != 'groupe' && (c['action'] as Json)['type'] != 'entrer_donjon').toList();
+      final route = tous.where((c) => c['categorie'] == 'voyager').toList(), choix = route.isEmpty ? tous : route;
+      expect(choix, isNotEmpty);
+      await jeu.agir(choix[i * 3 % choix.length]['action'] as Json);
+      await t.pump();
+    }
+    expect(await jeu.agir(expedition()!['action'] as Json), isNull);
     await t.pumpAndSettle();
     expect(listeDe(jeu.vue!['cartes']), hasLength(2));
     expect((jeu.vue!['carte'] as Json)['contree'], isNot(premiere));
@@ -251,16 +260,21 @@ void main() {
     await t.pumpAndSettle();
     await capturer(t, 'ile-carte');
     await t.tap(find.byTooltip('Agrandir la carte'));
-    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 1));
+    await jusqua(t, () => find.widgetWithText(ActionChip, '$premiere').evaluate().isNotEmpty);
     await capturer(t, 'cartes-ici');
-    await t.tap(find.widgetWithText(ChoiceChip, '$premiere'));
+    await t.tap(find.widgetWithText(ActionChip, '$premiere'));
+    await t.pump(const Duration(seconds: 2));
     await t.pumpAndSettle();
     await capturer(t, 'cartes-premiere');
     await t.tap(find.byType(BackButton).last);
     await t.pumpAndSettle();
-    final retour = listeDe(jeu.vue!['choix']).firstWhere((c) => '${c['libelle']}'.startsWith('Retourner'));
-    expect(await jeu.agir(retour['action'] as Json), isNull);
-    await t.pumpAndSettle();
+    for (var i = 0; i < 12 && (jeu.vue!['carte'] as Json)['contree'] != premiere; i++) {
+      final choix = listeDe(jeu.vue!['choix']);
+      final retour = choix.where((c) => '${c['libelle']}'.contains('etourner') || (c['action'] as Json)['type'] == 'expedition').firstOrNull ?? choix.where((c) => c['categorie'] != 'groupe').elementAt(i % 3);
+      await jeu.agir(retour['action'] as Json);
+      await t.pumpAndSettle();
+    }
     expect((jeu.vue!['carte'] as Json)['contree'], premiere);
 
     // Sur un grand écran, les blocs et la largeur des panneaux.
