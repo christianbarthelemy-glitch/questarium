@@ -296,7 +296,7 @@ impl Partie {
 
     /// Les habitants avec qui le groupe peut parler ; dans un donjon, seulement ceux qui l'accompagnent.
     pub fn presents(&self) -> impl Iterator<Item = (usize, &Habitant)> {
-        self.monde.habitants_de(self.lieu).filter(|(_, h)| (self.donjon.is_none() || h.suit) && h.absent != Some(self.jour()))
+        self.monde.habitants_de(self.lieu).filter(|(_, h)| ((self.donjon.is_none() && self.marche.is_none()) || h.suit) && h.absent != Some(self.jour()))
             .filter(|(i, _)| self.occupation(*i).is_none())
     }
 
@@ -598,6 +598,7 @@ impl Partie {
     pub(crate) fn combattre_habitant(&mut self, h: usize, surprise: bool) {
         let habitant = self.monde.habitants[h].clone();
         let gardes = match self.monde.lieux[self.lieu].genre {
+            _ if self.marche.is_some() => 0,
             GenreLieu::Ville => 2,
             GenreLieu::Village => 1,
             _ => 0,

@@ -29,7 +29,7 @@ impl Partie {
             self.decouvrir(x, y, rayon);
         }
     }
-    fn decouvrir(&mut self, x: i32, y: i32, r: i32) {
+    pub(crate) fn decouvrir(&mut self, x: i32, y: i32, r: i32) {
         let dedans = |a: &(i32, i32, i32), b: (i32, i32, i32)| f64::from((a.0 - b.0).pow(2) + (a.1 - b.1).pow(2)).sqrt() + f64::from(b.2) <= f64::from(a.2) + 1.0;
         if !self.vu.iter().any(|v| dedans(v, (x, y, r))) {
             self.vu.retain(|v| !dedans(&(x, y, r), *v));
@@ -151,7 +151,7 @@ impl Partie {
             return;
         }
         let l = &self.monde.lieux[self.lieu];
-        if !self.en_route && matches!(l.genre, GenreLieu::Ville | GenreLieu::Village) {
+        if !self.dehors() && matches!(l.genre, GenreLieu::Ville | GenreLieu::Village) {
             return;
         }
         let besoin = regle(R::Vivres) * self.vivants() as i32;

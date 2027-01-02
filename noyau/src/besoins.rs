@@ -7,7 +7,6 @@ use crate::planete::Nature;
 use crate::recit;
 use crate::reglementation::{R, regle};
 use crate::regles::*;
-use crate::theme::GenreLieu;
 use serde::{Deserialize, Serialize};
 
 /// Minutes depuis le dernier repas, la dernière gorgée et le dernier sommeil.
@@ -57,7 +56,7 @@ impl Besoins {
     }
 }
 
-pub(crate) fn actifs() -> bool {
+pub fn actifs() -> bool {
     regle(R::Besoins) > 0
 }
 
@@ -67,9 +66,6 @@ impl Partie {
     }
     pub(crate) fn vivants_ont_soif(&self) -> bool {
         self.groupe.iter().any(|h| h.vivant() && h.besoins.niveaux()[1] >= 25)
-    }
-    fn habite(&self) -> bool {
-        matches!(self.monde.lieux[self.lieu].genre, GenreLieu::Ville | GenreLieu::Village)
     }
     /// Trouve-t-on de l'eau ici sans chercher ?
     fn eau_sous_la_main(&self) -> bool {

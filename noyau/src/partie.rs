@@ -170,6 +170,9 @@ pub struct Partie {
     /// Loin des villages, même si le trajet a commencé dans l'un d'eux.
     #[serde(skip)]
     pub en_route: bool,
+    /// Dans le paysage, entre deux lieux.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marche: Option<crate::marche::Marche>,
     pub mort_definitive: bool,
     pub debut: String,
     pub graine: u64,
@@ -256,6 +259,8 @@ pub enum Moyen {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
     Voyager { route: usize },
+    /// De la pleine nature à un lieu connu.
+    Rallier { lieu: usize },
     PasserFrontiere,
     /// Quitter la région vers une autre, connue de nom ou pas du tout.
     Expedition { vers: Cle },
@@ -439,6 +444,7 @@ impl Partie {
             vivres: 6 * groupe.len() as i32,
             eau: regle(R::EauMax) * groupe.len() as i32,
             en_route: false,
+            marche: None,
             or: regle(R::OrDepart) * groupe.len() as i32,
             remedes: regle(R::RemedesDepart),
             soignes: vec![None; groupe.len()],
@@ -514,7 +520,7 @@ impl Partie {
 
     /// Ouvre le chapitre ou le livre suivant. Seulement quand le joueur agit : le récit de
     /// l'IA sur la fin d'une quête appartient encore au chapitre de cette quête.
-    fn tourner_la_page(&mut self) {
+    pub(crate) fn tourner_la_page(&mut self) {
         let livre = self.livre_suivant.take();
         if !std::mem::take(&mut self.chapitre_fini) && livre.is_none() {
             return;
@@ -576,7 +582,7 @@ impl Partie {
         self.acteurs(c, 0).first().map_or(0, |a| a.personnage)
     }
 
-    fn offre(&self, categorie: Categorie, libelle: impl Into<String>, detail: impl Into<String>, acteurs: Vec<Acteur>, mut action: Action) -> Choix {
+    pub(crate) fn offre(&self, categorie: Categorie, libelle: impl Into<String>, detail: impl Into<String>, acteurs: Vec<Acteur>, mut action: Action) -> Choix {
         if let (Some(p), Some(a)) = (action.personnage(), acteurs.first()) {
             *p = a.personnage;
         }
@@ -778,12 +784,12 @@ impl Partie {
     fn choix_lieu(&self) -> Vec<Choix> {
         let t = self.theme();
         let l = &self.monde.lieux[self.lieu];
-        let habite = matches!(l.genre, GenreLieu::Ville | GenreLieu::Village);
+        let (habite, dehors) = (self.habite(), self.marche.is_some());
         let mut v = vec![];
 
         for (i, q) in self.monde.quetes.iter().enumerate() {
             let h = &self.monde.habitants[q.donneur];
-            if h.lieu != self.lieu || h.mort || h.absent == Some(self.jour()) {
+            if h.lieu != self.lieu || h.mort || dehors || h.absent == Some(self.jour()) {
                 continue;
             }
             match q.etat {
@@ -873,7 +879,7 @@ impl Partie {
                 v.push(self.offre(Categorie::Acheter, format!("Vivres : {n} rations"), format!("{} {}. Vous en avez {} sur {}.", n * prix, t.monnaie, self.vivres, self.vivres_max()), vec![], Action::AcheterVivres { nombre: n }));
             }
         }
-        if l.genre == GenreLieu::Sauvage {
+        if l.genre == GenreLieu::Sauvage && !dehors {
             let reputation = if self.mal_frequente(self.lieu) { "L'endroit est mal fréquenté." } else { "L'endroit a l'air paisible." };
             if l.explore != Some(self.jour()) {
                 v.push(self.offre(Categorie::Agir, "Explorer les environs", format!("Trois heures. {reputation}"), self.acteurs(Competence::Survie, 0), Action::Explorer { personnage: 0 }));
@@ -881,6 +887,8 @@ impl Partie {
             if l.milieu == "montagne" && !l.sommet && self.planete.is_some() {
                 v.push(self.offre(Categorie::Agir, "Monter au sommet", "Quatre heures. De là-haut, on voit très loin.", self.acteurs(Competence::Athletisme, self.modificateur_ascension()), Action::Sommet { personnage: 0 }));
             }
+        }
+        if l.genre == GenreLieu::Sauvage || dehors {
             if regle(R::Vivres) > 0 && self.vivres < self.vivres_max() {
                 let (m, quoi) = self.garde_manger();
                 v.push(self.offre(Categorie::Agir, "Chercher de quoi manger", format!("Trois heures. {quoi}"), self.acteurs(Competence::Survie, m), Action::Cueillir { personnage: 0 }));
@@ -907,6 +915,10 @@ impl Partie {
             self.acteurs(Competence::Survie, 10),
             Action::Camper { personnage: 0 },
         ));
+        if dehors {
+            v.extend(self.choix_marche());
+            return v;
+        }
         for (i, vers, r) in self.monde.routes_de(self.lieu) {
             let x = &self.monde.lieux[vers];
             if x.contree != l.contree {
@@ -1087,6 +1099,10 @@ impl Partie {
                 let r = self.monde.routes[route].clone();
                 let vers = if r.a == self.lieu { r.b } else { r.a };
                 self.voyager(vers, r.heures);
+            }
+            Action::Rallier { lieu } => {
+                let heures = self.heures_vers(lieu);
+                self.voyager(lieu, heures);
             }
             Action::PasserFrontiere => {
                 let (vers, heures) = self.ouvrir_contree(self.lieu);
@@ -1327,6 +1343,7 @@ impl Partie {
 
     /// Le groupe change de lieu, avec ceux qui l'accompagnent.
     pub(crate) fn deplacer(&mut self, vers: usize) {
+        self.marche = None;
         let ici = std::mem::replace(&mut self.lieu, vers);
         for h in self.monde.habitants.iter_mut().filter(|h| (h.suit || h.recrute.is_some()) && !h.mort) {
             h.foyer.get_or_insert(ici);
@@ -1335,19 +1352,25 @@ impl Partie {
     }
 
     pub(crate) fn voyager(&mut self, vers: usize, heures: i64) {
-        let origine = self.lieu;
-        let t = self.theme();
         let heures = self.duree(heures);
         self.en_route = true;
         self.passer(heures * 60);
         self.en_route = false;
+        self.arriver(vers, heures, false);
+    }
+
+    /// Au bout du chemin. `a_pied` : le joueur a marché lui-même jusqu'ici.
+    pub(crate) fn arriver(&mut self, vers: usize, heures: i64, a_pied: bool) {
+        let origine = self.lieu;
+        let t = self.theme();
+        let revenu = vers == origine;
         self.deplacer(vers);
         self.regarder_le_ciel();
         self.voir_le_chemin(origine, vers);
         // Entrer dans une région, c'est en suivre les règles.
         self.appliquer_regles();
         let ailleurs = self.monde.lieux[origine].contree != self.monde.lieux[vers].contree;
-        let passage = if ailleurs { self.monde.routes_de(vers).filter(|(_, v, _)| self.monde.lieux[*v].contree != self.monde.lieux[vers].contree).find_map(|(.., r)| self.monde.sortie(r.a)) } else { None };
+        let passage = self.passage_entre(origine, vers);
         let premiere = !self.monde.lieux[vers].visite;
         self.monde.lieux[vers].connu = true;
         self.monde.lieux[vers].visite = true;
@@ -1387,7 +1410,7 @@ impl Partie {
         // Plus le plan du grand adversaire avance, moins les routes sont sûres.
         let danger = regle(R::DangerRoute) + regle(R::DangerAdversaire) * self.destin.adversaire.as_ref().map_or(0, |a| a.avance.min(5));
         // Personne n'attaque en pleine mer, ni au milieu du lac.
-        if !matches!(passage, Some(Passage::Mer | Passage::Lac)) && (self.destin.traque || self.alea.pourcent(danger)) {
+        if !a_pied && !matches!(passage, Some(Passage::Mer | Passage::Lac)) && (self.destin.traque || self.alea.pourcent(danger)) {
             let traque = std::mem::take(&mut self.destin.traque);
             if traque {
                 self.dire("On vous attendait. Ceux qui barrent la route portent tous la même marque, celle que vous avez vue sur votre porte.");
@@ -1399,7 +1422,7 @@ impl Partie {
                 _ => "route".into(),
             };
             let a = composer(&t, &self.groupe, &milieu, false, &mut self.alea);
-            self.menacer(a, Some(origine), "En chemin");
+            self.menacer(a, Some(origine).filter(|_| !revenu), "En chemin");
         }
         if habite && self.lieu == vers && !self.perdue {
             if premiere { self.la_reputation_precede() } else if self.menace.is_none() && self.combat.is_none() { self.retrouvailles() }

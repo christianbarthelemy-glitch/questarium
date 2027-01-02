@@ -452,7 +452,7 @@ impl Partie {
         if self.destin.dispute.as_ref().is_some_and(|d| d.jour < jour - 1 || ![d.a, d.b].iter().all(|i| self.groupe[*i].debout())) {
             self.destin.dispute = None;
         }
-        let habite = matches!(self.monde.lieux[self.lieu].genre, GenreLieu::Ville | GenreLieu::Village);
+        let habite = self.habite();
         if habite && self.donjon.is_none() && self.combat.is_none() && self.menace.is_none() && !self.perdue && !self.destin.nouvelles.is_empty() {
             let n = std::mem::take(&mut self.destin.nouvelles);
             self.dire(format!("On ne parle que de cela ici. {}.", n.join(". ")));
@@ -755,7 +755,7 @@ impl Partie {
     pub(crate) fn quetes_personnelles_ici(&self) -> Vec<(usize, ModeleQuetePersonnelle)> {
         let t = self.theme().trame;
         let jour = self.jour();
-        let ici = |q: &&QuetePersonnelle| !q.faite && q.lieu == Some(self.lieu) && q.essai != Some(jour);
+        let ici = |q: &&QuetePersonnelle| !q.faite && self.marche.is_none() && q.lieu == Some(self.lieu) && q.essai != Some(jour);
         (0..self.groupe.len()).filter(|i| self.groupe[*i].debout()).filter_map(|i| Some((i, t.quetes_personnelles.get(self.groupe[i].quete.as_ref().filter(ici)?.modele)?.clone()))).collect()
     }
 
@@ -858,7 +858,7 @@ impl Partie {
     /// Un échec n'arrête pas l'histoire : il la complique.
     pub(crate) fn complication(&mut self, qui: usize) {
         let nom = self.groupe[qui].nom.clone();
-        let habite = matches!(self.monde.lieux[self.lieu].genre, GenreLieu::Ville | GenreLieu::Village) && self.donjon.is_none();
+        let habite = self.habite() && self.donjon.is_none();
         match self.alea.d(4) {
             1 if habite => {
                 self.changer_renom(-1);

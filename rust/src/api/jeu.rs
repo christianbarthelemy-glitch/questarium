@@ -1,6 +1,7 @@
 //! Pont entre l'interface et le noyau. Une seule partie est ouverte à la fois.
 //! Les échanges se font en JSON : l'écran affiche ce qu'on lui donne et renvoie
 //! telle quelle l'action choisie.
+use crate::frb_generated::StreamSink;
 use flutter_rust_bridge::frb;
 use questarium_noyau::{consignes, ia};
 use questarium_noyau::image::{self, Sujet};
@@ -37,7 +38,7 @@ fn rendre(s: &Session) -> String {
     v.to_string()
 }
 
-fn avec(f: impl FnOnce(&mut Session) -> Result<(), String>) -> Result<String, String> {
+pub(crate) fn avec(f: impl FnOnce(&mut Session) -> Result<(), String>) -> Result<String, String> {
     let mut v = verrou();
     let s = v.as_mut().ok_or("Aucune partie n'est ouverte.")?;
     // Une autre aventure, ou un aperçu, a pu passer avant : chacune a ses règles.
@@ -86,7 +87,7 @@ pub fn agir(action: String) -> Result<String, String> {
     avec(|s| s.agir(a).map_err(texte))
 }
 
-fn lire<T>(f: impl FnOnce(&Session) -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn lire<T>(f: impl FnOnce(&Session) -> Result<T, String>) -> Result<T, String> {
     let v = verrou();
     let s = v.as_ref().ok_or("Aucune partie n'est ouverte.")?;
     s.partie.appliquer_regles();
@@ -328,6 +329,26 @@ pub fn nommer_repere(x: i32, y: i32, nom: String) -> Result<String, String> {
 pub fn regler_zone(contree: u32, reglages: String) -> Result<String, String> {
     let r = serde_json::from_str(&reglages).map_err(texte)?;
     avec(|s| s.changer(|p| p.regler_zone(contree as usize, r)).map_err(texte))
+}
+
+// ---------------------------------------------------------------- le paysage en trois dimensions
+
+/// Ouvre la prise locale du programme 3D. Le premier message donne son numéro et son mot de passe
+/// (JSON : t, port, cle) ; les suivants, ce que le groupe fait en marchant.
+pub fn ouvrir_paysage(options: String, evenements: StreamSink<String>) -> Result<(), String> {
+    lire(|s| s.partie.peut_marcher().map_err(texte))?;
+    let evenements = std::sync::Arc::new(evenements);
+    let e = evenements.clone();
+    let (port, cle) = crate::serveur3d::ouvrir(serde_json::from_str(&options).map_err(texte)?, std::sync::Arc::new(move |m| { let _ = e.add(m); }))?;
+    let _ = evenements.add(json!({ "t": "pret", "port": port, "cle": cle }).to_string());
+    Ok(())
+}
+pub fn fermer_paysage() {
+    crate::serveur3d::fermer();
+}
+/// La partie a changé ailleurs : le programme 3D doit le savoir.
+pub fn rafraichir_paysage() {
+    crate::serveur3d::rafraichir();
 }
 
 // ---------------------------------------------------------------- les portraits

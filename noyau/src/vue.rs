@@ -41,6 +41,8 @@ pub fn vue(p: &Partie) -> Value {
         "remedes": p.remedes,
         "nom_remede": t.remede,
         "lieu": { "nom": l.nom, "sorte": l.sorte, "genre": l.genre, "milieu": l.milieu, "description": l.description, "contree": p.monde.contrees[l.contree].nom, "numero": p.lieu, "image": l.image, "nature": temps.nature, "paisible": (l.genre == crate::theme::GenreLieu::Sauvage).then(|| !p.mal_frequente(p.lieu)) },
+        "marche": p.marche.map(|m| json!({ "x": m.x, "z": m.z, "minutes": m.minutes, "ou": p.ou_suis_je(), "milieu": p.milieu_ici() })),
+        "marchable": p.peut_marcher().err().map_or(json!(true), |e| json!(e)),
         "groupe": groupe(p),
         "carte": carte(p, l.contree),
         "cartes": cartes(p),

@@ -22,6 +22,8 @@ pub const PAS: i32 = 256;
 
 /// Hauteurs, les mêmes que sur la carte d'une région.
 pub const MER: f32 = 0.30;
+/// Le bord des lacs.
+pub(crate) const RIVE: f32 = 0.42;
 pub const COLLINE: f32 = 0.60;
 pub const MONTAGNE: f32 = 0.70;
 
@@ -565,11 +567,29 @@ impl Planete {
         (h + bosses + grain * (0.10 + 0.12 * raide) + raide * 0.13 * (crete.max(0.0) - 0.35)).clamp(0.0, 1.0)
     }
 
-    /// Un grand lac est-il ici ?
-    pub fn dans_un_lac(&self, x: f32, y: f32) -> bool {
+    /// De 0, loin de tout lac, à 1 en son milieu. Le rivage est à `RIVE`.
+    pub(crate) fn lac_ici(&self, x: f32, y: f32) -> f32 {
         let u = self.r.unite as f32;
         let (x, y) = (x + 0.8 * u * (self.relief(x, y, u, 3, 13, 1.0) - 0.5), y + 0.8 * u * (self.relief(x, y, u, 3, 17, 1.0) - 0.5));
-        self.entre(&self.lac, x, y) > 0.42
+        self.entre(&self.lac, x, y)
+    }
+    /// Un grand lac est-il ici ?
+    pub fn dans_un_lac(&self, x: f32, y: f32) -> bool {
+        self.lac_ici(x, y) > RIVE
+    }
+    pub(crate) fn case_de_lac(&self, i: i32, j: i32) -> bool {
+        self.lac[self.case(i, j)] > 0.0
+    }
+    /// Les fleuves qui passent près de ce carré, et pour un point, ceux d'un rang plus petit que `avant`.
+    pub(crate) fn fleuves_de(&self, x0: f32, y0: f32, cote: f32) -> Vec<(usize, usize)> {
+        let c = |v: f32| (v / PAS as f32).floor() as i32;
+        let mut v = vec![];
+        for j in c(y0)..=c(y0 + cote) {
+            for i in c(x0)..=c(x0 + cote) {
+                v.extend(self.index.get(&(i.rem_euclid(self.colonnes()), j)).into_iter().flatten().map(|(f, n)| (*f as usize, *n as usize)));
+            }
+        }
+        v
     }
 
     pub fn nature(&self, x: f32, y: f32) -> Nature {

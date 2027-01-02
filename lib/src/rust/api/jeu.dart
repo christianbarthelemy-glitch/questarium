@@ -261,6 +261,17 @@ Future<String> reglerZone({required int contree, required String reglages}) =>
       reglages: reglages,
     );
 
+/// Ouvre la prise locale du programme 3D. Le premier message donne son numéro et son mot de passe
+/// (JSON : t, port, cle) ; les suivants, ce que le groupe fait en marchant.
+Stream<String> ouvrirPaysage({required String options}) =>
+    RustLib.instance.api.crateApiJeuOuvrirPaysage(options: options);
+
+Future<void> fermerPaysage() => RustLib.instance.api.crateApiJeuFermerPaysage();
+
+/// La partie a changé ailleurs : le programme 3D doit le savoir.
+Future<void> rafraichirPaysage() =>
+    RustLib.instance.api.crateApiJeuRafraichirPaysage();
+
 /// Les traits qui se règlent sous un portrait (JSON : clé, nom, valeurs).
 String traitsPossibles() => RustLib.instance.api.crateApiJeuTraitsPossibles();
 

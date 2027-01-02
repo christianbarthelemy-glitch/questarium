@@ -133,7 +133,7 @@ impl Partie {
         let l = &self.monde.lieux[self.lieu];
         let c = match self.planete() {
             Some(p) => {
-                let (x, y) = self.monde.sur_la_planete(self.lieu);
+                let (x, y) = self.sur_la_planete();
                 let (x, y) = (x as f32, y as f32);
                 let saison = p.saison(y, jour);
                 // Il fait plus froid en haut.
@@ -143,8 +143,8 @@ impl Partie {
                     pluies: p.pluies(x, y),
                     latitude: p.latitude(y),
                     saison,
-                    nature: l.nature.unwrap_or_else(|| p.nature(x, y)),
-                    eau: matches!(l.milieu.as_str(), "port" | "cote" | "marais" | "lac") || p.distance_fleuve(x, y) < 12.0,
+                    nature: l.nature.filter(|_| self.marche.is_none()).unwrap_or_else(|| p.nature(x, y)),
+                    eau: (self.marche.is_none() && matches!(l.milieu.as_str(), "port" | "cote" | "marais" | "lac")) || p.distance_fleuve(x, y) < 12.0,
                     graine: self.graine as u32 ^ (x as i32 / 400 * 7919 + y as i32 / 400 * 104_729) as u32,
                 }
             }

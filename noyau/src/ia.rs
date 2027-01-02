@@ -79,7 +79,10 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
             let betes = if betes.is_empty() || p.donjon.is_some() { String::new() } else { format!(" Bêtes du coin, si besoin : {betes}.") };
             format!("Moment : jour {}, {} h {:02}, {}, {}, {} °C.{betes}", p.jour(), p.minutes / 60 % 24, p.minutes % 60, m.saison.nom(), p.meteo, m.degres)
         },
-        format!("Lieu : {} ({}), contrée {}{}. {}", l.nom, l.sorte.to_lowercase(), p.monde.contrees[l.contree].nom, if p.monde.contrees[l.contree].ile { " (une île)" } else { "" }, l.description),
+        match p.ou_suis_je() {
+            Some(o) => format!("Lieu : en pleine nature, sans maison ni habitant ({}). {o}, contrée {}.", p.milieu_ici(), p.monde.contrees[l.contree].nom),
+            None => format!("Lieu : {} ({}), contrée {}{}. {}", l.nom, l.sorte.to_lowercase(), p.monde.contrees[l.contree].nom, if p.monde.contrees[l.contree].ile { " (une île)" } else { "" }, l.description),
+        },
     ];
     if !p.univers.is_empty() {
         v.insert(1, format!("Ce monde, selon le joueur, à respecter : {}", couper(&p.univers, taille / 8)));
