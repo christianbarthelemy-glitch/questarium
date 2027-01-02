@@ -177,11 +177,11 @@ void main() {
       if (jeu.vue!['donjon'] != null) donjons++;
       if (i % 9 == 0 && find.byType(DecorScene).evaluate().isNotEmpty && captures.add(Ambiance.de(jeu.vue!).paysage)) await capturer(t, 'scene-${captures.last}');
       if (jeu.vue!['donjon'] != null && jeu.vue!['combat'] == null && listeDe((jeu.vue!['donjon'] as Map)['salles']).isNotEmpty && captures.add('plan')) {
+        // Deux onglets touchés dans la même image laissent Flutter sur le premier : on attend.
         await t.tap(find.text('Carte').last);
-        await t.pump();
+        await t.pumpAndSettle();
         await capturer(t, 'plan');
         await t.tap(find.text('Récit').last);
-        await t.pump();
         await t.pumpAndSettle();
       }
     }
