@@ -128,6 +128,9 @@ pub struct Information {
 }
 const INFORMATIONS_MAX: usize = 300;
 
+fn eau_de_depart() -> i32 {
+    8
+}
 fn vivres_de_depart() -> i32 {
     20
 }
@@ -161,6 +164,9 @@ pub struct Partie {
     /// Rations portées par le groupe.
     #[serde(default = "vivres_de_depart")]
     pub vivres: i32,
+    /// Gourdes pleines, quand on gère la soif.
+    #[serde(default = "eau_de_depart")]
+    pub eau: i32,
     /// Loin des villages, même si le trajet a commencé dans l'un d'eux.
     #[serde(skip)]
     pub en_route: bool,
@@ -257,6 +263,10 @@ pub enum Action {
     Sommet { personnage: usize },
     /// Chasser, pêcher ou cueillir.
     Cueillir { personnage: usize },
+    /// Boire et remplir les gourdes, ou chercher de l'eau.
+    Puiser { personnage: usize },
+    /// Deux heures de sommeil, n'importe où.
+    Somme,
     AcheterVivres { nombre: i32 },
     /// D'une contrée où tout est fini, partir droit vers la suivante.
     GagnerContree { lieu: usize },
@@ -313,6 +323,7 @@ impl Action {
             Action::Explorer { personnage }
             | Action::Sommet { personnage }
             | Action::Cueillir { personnage }
+            | Action::Puiser { personnage }
             | Action::Camper { personnage }
             | Action::AcheterArme { personnage, .. }
             | Action::AcheterArmure { personnage, .. }
@@ -426,6 +437,7 @@ impl Partie {
             vu: vec![],
             reperes: vec![],
             vivres: 6 * groupe.len() as i32,
+            eau: regle(R::EauMax) * groupe.len() as i32,
             en_route: false,
             or: regle(R::OrDepart) * groupe.len() as i32,
             remedes: regle(R::RemedesDepart),
@@ -874,6 +886,20 @@ impl Partie {
                 v.push(self.offre(Categorie::Agir, "Chercher de quoi manger", format!("Trois heures. {quoi}"), self.acteurs(Competence::Survie, m), Action::Cueillir { personnage: 0 }));
             }
         }
+        if crate::besoins::actifs() {
+            if self.eau < self.eau_max() || self.vivants_ont_soif() {
+                let (m, quoi) = self.chercher_eau();
+                let proche = self.temps().eau;
+                let (nom, detail) = if proche { ("Remplir les gourdes", "Un quart d'heure. L'eau est toute proche.".to_string()) } else { ("Chercher de l'eau", format!("Deux heures. {quoi}")) };
+                if !habite {
+                    let qui = if proche { vec![] } else { self.acteurs(Competence::Survie, m) };
+                    v.push(self.offre(Categorie::Agir, nom, detail, qui, Action::Puiser { personnage: 0 }));
+                }
+            }
+            if self.groupe.iter().any(|h| h.vivant() && h.besoins.niveaux()[2] >= 25) {
+                v.push(self.offre(Categorie::Agir, "Dormir deux heures", "Un somme enlève une partie de la fatigue, sans rendre de points de vie.", vec![], Action::Somme));
+            }
+        }
         v.push(self.offre(
             Categorie::Agir,
             "Camper pour la nuit",
@@ -1079,6 +1105,11 @@ impl Partie {
             }
             Action::Sommet { personnage } => self.gravir(personnage),
             Action::Cueillir { personnage } => self.cueillir(personnage),
+            Action::Puiser { personnage } => self.puiser(personnage),
+            Action::Somme => {
+                self.reposer(2);
+                self.passer_endormi(120);
+            }
             Action::AcheterVivres { nombre } => {
                 self.or -= nombre * self.prix(regle(R::PrixVivres));
                 self.vivres += nombre;
@@ -1258,7 +1289,14 @@ impl Partie {
     }
 
     pub(crate) fn passer(&mut self, minutes: i64) {
+        self.laisser_passer(minutes, false);
+    }
+    pub(crate) fn passer_endormi(&mut self, minutes: i64) {
+        self.laisser_passer(minutes, true);
+    }
+    fn laisser_passer(&mut self, minutes: i64, endormi: bool) {
         let avant = self.jour();
+        self.endurer(minutes, endormi);
         self.minutes += minutes;
         for j in avant + 1..=self.jour() {
             self.nouveau_jour(j);
@@ -1271,7 +1309,8 @@ impl Partie {
     pub(crate) fn dormir(&mut self, part: i32) {
         let depuis_minuit = self.minutes % JOUR;
         let reveil = if depuis_minuit < 4 * 60 { 8 * 60 } else { JOUR + 8 * 60 };
-        self.passer(reveil - depuis_minuit);
+        self.passer_endormi(reveil - depuis_minuit);
+        self.reposer(24);
         let t = self.theme();
         let mut infos = vec![];
         for p in self.groupe.iter_mut().filter(|p| p.vivant()) {

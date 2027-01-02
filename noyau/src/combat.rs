@@ -639,7 +639,7 @@ pub fn composer(theme: &Theme, groupe: &[Personnage], milieu: &str, chef: bool, 
         .filter(|(_, p)| p.vivant())
         .map(|(i, p)| {
             // Une blessure reste un désavantage : les adversaires ne sont pas choisis plus faibles.
-            let mut c = Combattant::heros(theme, i, &Personnage { blessures: vec![], ..p.clone() });
+            let mut c = Combattant::heros(theme, i, &Personnage { blessures: vec![], besoins: Default::default(), ..p.clone() });
             c.pv = c.pv_max;
             c.energie = p.energie_max();
             c

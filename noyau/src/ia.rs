@@ -113,6 +113,8 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
         let arme = t.arme(&h.arme).map_or("", |a| a.nom.as_str()).to_lowercase();
         // Ce qui le gêne, et ce qui le lie aux autres : le conteur doit s'en souvenir.
         let mal = if h.blessures.is_empty() { String::new() } else { format!(" Souffre de : {}.", h.blessures.iter().map(|b| b.nom.to_lowercase()).collect::<Vec<_>>().join(", ")) };
+        let besoins = h.besoins.mots(h.genre);
+        let mal = if besoins.is_empty() { mal } else { format!("{mal} {} {}.", h.nom, crate::recit::enumerer(&besoins)) };
         let desc = if h.description.is_empty() { String::new() } else { format!(" {}", couper(&h.description, 200)) };
         let look = crate::apparence::en_mots(&h.traits);
         let desc = if look.is_empty() { desc } else { format!("{desc} À voir : {look}.") };

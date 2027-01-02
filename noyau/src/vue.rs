@@ -32,6 +32,7 @@ pub fn vue(p: &Partie) -> Value {
         "coucher": temps.coucher,
         "planete": p.planete.is_some(),
         "vivres": if regle(R::Vivres) > 0 { json!({ "nombre": p.vivres, "max": p.vivres_max(), "jours": p.vivres / (regle(R::Vivres) * p.vivants().max(1) as i32) }) } else { Value::Null },
+        "eau": crate::besoins::actifs().then(|| json!({ "nombre": p.eau, "max": p.eau_max() })),
         "regles_nom": p.regles.nom,
         "regles": p.regles,
         "numero_monde": p.planete.map(|_| p.graine.to_string()),
@@ -98,6 +99,7 @@ fn groupe(p: &Partie) -> Vec<Value> {
                 "nom": h.nom, "genre": h.genre, "race": p.race_de(&h.race, h.genre),
                 "particularites": trouver_race(&p.races, &h.race).map(|r| &r.particularites),
                 "race_id": h.race,
+                "besoins": (crate::besoins::actifs() && h.vivant()).then(|| json!({ "niveaux": h.besoins.niveaux(), "mots": h.besoins.mots(h.genre), "gene": h.besoins.gene() })),
                 "blessures": h.blessures.iter().map(|b| json!({ "nom": b.nom, "carac": b.carac.nom(), "malus": b.malus, "jours": (b.fin - p.jour()).max(1) })).collect::<Vec<_>>(),
                 "liens": (0..p.groupe.len()).filter(|j| *j != i && p.groupe[*j].vivant() && h.vivant()).map(|j| (j, p.lien(i, j))).filter(|x| x.1 != 0)
                     .map(|(j, f)| json!({ "nom": p.groupe[j].nom, "force": f, "texte": recit::lien(f) })).collect::<Vec<_>>(),

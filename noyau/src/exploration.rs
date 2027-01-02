@@ -146,6 +146,10 @@ impl Partie {
     }
     /// À chaque nouveau jour. Dans un village, il y a toujours une table pour vous.
     pub(crate) fn manger(&mut self) {
+        // Quand le joueur gère la faim, chacun mange à son heure.
+        if crate::besoins::actifs() {
+            return;
+        }
         let l = &self.monde.lieux[self.lieu];
         if !self.en_route && matches!(l.genre, GenreLieu::Ville | GenreLieu::Village) {
             return;

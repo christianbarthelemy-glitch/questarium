@@ -154,6 +154,8 @@ void main() {
     final fichier = File('${jeu.vue!['dossier']}/partie/aventure.json');
     expect(fichier.readAsStringSync(), allOf(contains('ink wash'), contains('La magie est interdite.')));
 
+    // Faim, soif et fatigue : coupées au départ (elles se règlent dans « Règles du jeu »).
+    expect(jeu.vue!['eau'], isNull);
     // Des choix au hasard : l'écran doit suivre partout, combats et donjons compris.
     // Sans se séparer de personne, et en allant au donjon de la quête quand un choix y mène.
     final hasard = Random(7);

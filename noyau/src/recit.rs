@@ -42,6 +42,22 @@ pub fn cueillette(q: &str, i: Issue) -> String {
         EchecCritique => format!("{q} revient les mains vides, et malade d'avoir goûté une baie."),
     }
 }
+pub fn recherche_eau(q: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} trouve une source claire et froide."),
+        Reussite => format!("{q} finit par trouver de l'eau, un peu trouble mais bonne."),
+        Echec => format!("{q} ne rapporte que de quoi mouiller les lèvres."),
+        EchecCritique => format!("{q} tourne en rond jusqu'à l'épuisement, sans trouver une goutte."),
+    }
+}
+/// « a soif, a faim et est fatigué ».
+pub fn enumerer<T: AsRef<str>>(mots: &[T]) -> String {
+    match mots {
+        [] => String::new(),
+        [m] => m.as_ref().into(),
+        [debut @ .., fin] => format!("{} et {}", debut.iter().map(|m| m.as_ref()).collect::<Vec<_>>().join(", "), fin.as_ref()),
+    }
+}
 /// « 7 h », ou « 3 jours et 4 h ».
 pub fn duree(heures: i64) -> String {
     let (j, h) = (heures / 24, heures % 24);
@@ -275,6 +291,8 @@ pub fn geste(p: &crate::partie::Partie, action: &crate::partie::Action) -> Optio
         .into(),
         Sommet { personnage } => format!("Vous montez vers le sommet ; {} ouvre la voie.", heros(personnage)),
         Cueillir { personnage } => format!("{} part chercher de quoi manger.", heros(personnage)),
+        Puiser { personnage } => format!("{} s'occupe de l'eau.", heros(personnage)),
+        Somme => "Vous vous accordez deux heures de sommeil.".into(),
         GagnerContree { lieu } => format!("Vous faites route vers une autre contrée : {}.", p.monde.contrees[p.monde.lieux[*lieu].contree].nom),
         Explorer { personnage } => format!("{} part explorer les environs.", heros(personnage)),
         Auberge => "Vous dormez à l'auberge.".into(),

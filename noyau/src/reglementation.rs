@@ -74,7 +74,7 @@ catalogue! {
     }
     "Mort" {
         SurvieBonus "survie_bonus" Aussitot "e" "Chances de survivre à une chute" "S'ajoute à la chance de se relever quand un héros tombe et que la mort est définitive." "%" [-60 60 5] [15, 8, 0, -20, -40];
-        EchecMortel "echec_mortel" Aussitot "" "Un simple échec est fatal" "1 : rater ce jet suffit pour mourir, même après une victoire. 0 : seul un échec critique tue." "" [0 1 1] [0, 0, 1, 1, 1];
+        EchecMortel "echec_mortel" Aussitot "" "Un simple échec est fatal" "Rater ce jet suffit pour mourir, même après une victoire. Sinon, seul un échec critique tue." "" [0 1 1] [0, 0, 1, 1, 1];
         SurvieVictoire "survie_victoire" Aussitot "" "Après une victoire" "Bonus à la survie quand le combat est gagné." "%" [0 75 5] p(40);
         SurvieFuite "survie_fuite" Aussitot "" "Après une fuite" "Bonus à la survie quand le groupe s'enfuit." "%" [0 75 5] p(30);
         SurvieDefaite "survie_defaite" Aussitot "" "Après une défaite" "Bonus à la survie quand tout le groupe est tombé." "%" [0 75 5] p(20);
@@ -125,8 +125,16 @@ catalogue! {
         Vivres "vivres" Aussitot "e" "Vivres" "Rations que chacun mange par jour loin des villages. 0 : personne n'a faim." "" [0 3 1] [0, 1, 1, 1, 1];
         PrixVivres "prix_vivres" Aussitot "" "Prix d'une ration" "Dans les villes et les villages." "or" [0 20 1] p(1);
         VivresMax "vivres_max" Aussitot "" "Rations portées" "Par personne, au plus." "" [5 60 1] p(15);
-        Faim "faim" Aussitot "" "Effet de la faim" "Part des points de vie perdue par jour sans manger. Elle ne tue jamais." "%" [0 50 5] [5, 5, 10, 15, 20];
+        Faim "faim" Aussitot "" "Effet de la faim" "Part des points de vie perdue par jour sans manger, et sans boire ni dormir si vous gérez ces besoins. Elle ne tue jamais." "%" [0 50 5] [5, 5, 10, 15, 20];
         Saisons "saisons" Aussitot "" "Durée d'une saison" "En jours de jeu. L'hiver ralentit la marche, et la cueillette y est maigre." "jours" [5 120 5] p(30);
+    }
+    "Faim, soif et fatigue" {
+        Besoins "besoins" Aussitot "e" "Gérer la faim, la soif et la fatigue" "Chacun doit manger, boire et dormir. Le groupe puise tout seul dans ses vivres et ses gourdes." "" [0 1 1] p(0);
+        TientFaim "tient_faim" Aussitot "" "Temps sans manger avant d'être à bout" "On commence à le sentir à la moitié." "heures" [24 240 6] [120, 96, 72, 60, 48];
+        TientSoif "tient_soif" Aussitot "" "Temps sans boire avant d'être à bout" "La chaleur donne soif plus vite." "heures" [24 120 6] [60, 48, 42, 36, 30];
+        TientVeille "tient_veille" Aussitot "" "Temps sans dormir avant d'être à bout" "Marcher fatigue davantage." "heures" [24 96 4] [48, 44, 36, 36, 32];
+        BesoinsGene "besoins_gene" Aussitot "" "Gêne quand on est à bout" "Ce que la faim, la soif et la fatigue retirent chacune à toutes les chances." "%" [0 40 5] [5, 10, 15, 20, 25];
+        EauMax "eau_max" Aussitot "" "Gourdes portées" "Par personne. Une gourde dure une demi-journée." "" [1 12 1] [8, 6, 4, 4, 3];
     }
     "Terrains" {
         TaillePlanete "taille_planete" Debut "e" "Taille de la planète" "Elle se mesure en régions à découvrir, de quelques centaines à plusieurs milliers." "" [16 64 8] p(32);
@@ -268,7 +276,7 @@ mod tests {
             assert!(r.min < r.max && (r.max - r.min) % r.pas == 0, "{}", r.cle);
         }
         let n = CATALOGUE.iter().filter(|r| r.essentiel).count();
-        assert!((10..=15).contains(&n), "{n}");
+        assert!((10..=16).contains(&n), "{n}");
     }
 
     #[test]

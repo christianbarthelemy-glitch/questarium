@@ -1,6 +1,7 @@
 //! Les personnages du groupe : création, points de vie, progression.
 use crate::reglementation::{R, regle};
 use crate::apparence::Traits;
+use crate::besoins::Besoins;
 use crate::destin::QuetePersonnelle;
 use crate::monde::Habitant;
 use crate::race::{Dons, Race, trouver_race};
@@ -93,6 +94,8 @@ pub struct Personnage {
     /// Remplis par l'IA en écrivant la description.
     #[serde(default, skip_serializing_if = "Traits::vide")]
     pub traits_ia: Traits,
+    #[serde(default, skip_serializing_if = "Besoins::vide")]
+    pub besoins: Besoins,
     #[serde(default)]
     pub portrait: String,
     #[serde(default)]
@@ -214,6 +217,7 @@ impl Personnage {
             remplace: false,
             retire: false,
             blessures: vec![],
+            besoins: Besoins::default(),
             quete: None,
             nuits: 0,
         };
@@ -265,6 +269,7 @@ impl Personnage {
             remplace: false,
             retire: false,
             blessures: vec![],
+            besoins: Besoins::default(),
             quete: None,
             nuits: 0,
         };
@@ -306,9 +311,9 @@ impl Personnage {
     pub fn chance_brute(&self, c: Competence) -> i32 {
         regle(R::DeBase) + regle(R::ParCarac) * self.carac(c.carac()) + regle(R::ParNiveau) * i32::from(self.niveau(c)) - self.gene(c.carac())
     }
-    /// Ce que ses blessures retirent à une caractéristique, en pourcentage.
+    /// Ce que ses blessures, la faim, la soif et la fatigue retirent à une caractéristique, en pourcentage.
     pub fn gene(&self, c: Carac) -> i32 {
-        self.blessures.iter().filter(|b| b.carac == c).map(|b| b.malus).sum()
+        self.blessures.iter().filter(|b| b.carac == c).map(|b| b.malus).sum::<i32>() + self.besoins.gene()
     }
     pub fn defense(&self) -> i32 {
         (self.carac(Carac::Agilite) + 2 * i32::from(self.niveau(Competence::Esquive)) - self.gene(Carac::Agilite) / 3).max(0)

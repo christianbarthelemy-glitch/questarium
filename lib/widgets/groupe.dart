@@ -8,6 +8,47 @@ import 'image_partie.dart';
 import 'visages.dart';
 
 /// Une barre lisible aussi sans la couleur : les nombres sont toujours écrits.
+/// Faim, soif et fatigue : ce qui reste avant d'être à bout.
+class Besoins extends StatelessWidget {
+  const Besoins(this.besoins, {super.key});
+  final Json besoins;
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context), s = t.colorScheme, n = (besoins['niveaux'] as List).cast<int>(), gene = besoins['gene'] as int;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          for (final (i, icone, nom) in const [(0, Icons.restaurant, 'Faim'), (1, Icons.water_drop, 'Soif'), (2, Icons.bedtime, 'Fatigue')])
+            Expanded(
+              child: Tooltip(
+                message: '$nom : ${n[i]} %',
+                child: Semantics(
+                  label: '$nom : ${n[i]} %',
+                  child: Row(children: [
+                    Icon(icone, size: 15, color: n[i] >= 50 ? s.error : s.onSurfaceVariant),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: LinearProgressIndicator(
+                        value: n[i] / 100,
+                        minHeight: 6,
+                        borderRadius: BorderRadius.circular(3),
+                        color: n[i] >= 75 ? s.error : n[i] >= 50 ? s.tertiary : s.outline,
+                        backgroundColor: s.surfaceContainerHighest,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ]),
+                ),
+              ),
+            ),
+        ]),
+        if (gene > 0) Text('-$gene % à toutes les actions : ${(besoins['mots'] as List).join(', ')}', style: t.textTheme.bodySmall?.copyWith(color: s.error)),
+      ]),
+    );
+  }
+}
+
 class Barre extends StatelessWidget {
   const Barre({super.key, required this.nom, required this.valeur, required this.max, this.couleur});
   final String nom;
@@ -74,6 +115,7 @@ class PanneauGroupe extends StatelessWidget {
                 if (h['etat'] != 'mort') ...[
                   Barre(nom: 'Vie', valeur: h['pv'] as int, max: h['pv_max'] as int),
                   if ((h['energie_max'] as int) > 0) Barre(nom: 'Énergie', valeur: h['energie'] as int, max: h['energie_max'] as int, couleur: t.colorScheme.tertiary),
+                  if (h['besoins'] case final Json b) Besoins(b),
                   for (final b in listeDe(h['blessures']))
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
@@ -100,7 +142,7 @@ class PanneauGroupe extends StatelessWidget {
       Bloc('sac', 'Bourse et objets', part: 0.9, [
         Padding(
           padding: const EdgeInsets.all(4),
-          child: Text('${vue['or']} ${vue['monnaie']}\n${vue['nom_remede']} : ${vue['remedes']}${vue['vivres'] is Map ? '\nVivres : ${vue['vivres']['nombre']} rations, pour ${vue['vivres']['jours']} jours hors des villages' : ''}${[for (final o in vue['objets'] as List) '\n$o'].join()}'),
+          child: Text('${vue['or']} ${vue['monnaie']}\n${vue['nom_remede']} : ${vue['remedes']}${vue['vivres'] is Map ? '\nVivres : ${vue['vivres']['nombre']} rations, pour ${vue['vivres']['jours']} jours hors des villages' : ''}${vue['eau'] is Map ? '\nEau : ${vue['eau']['nombre']} gourdes sur ${vue['eau']['max']}' : ''}${[for (final o in vue['objets'] as List) '\n$o'].join()}'),
         ),
       ]),
       Bloc('quetes', 'Quêtes', part: 1.6, [

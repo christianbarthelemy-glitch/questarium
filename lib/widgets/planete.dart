@@ -576,6 +576,17 @@ class CurseurRegle extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context), change = valeur != origine;
     final details = [if (regle.aide.isNotEmpty) regle.aide, ?note].join(' ');
+    // Oui ou non : un interrupteur vaut mieux qu'un curseur à deux crans.
+    if (regle.min == 0 && regle.max == 1) {
+      return SwitchListTile(
+        key: Key('regle-${regle.cle}'),
+        contentPadding: const EdgeInsets.only(bottom: 10),
+        title: Text(regle.nom, style: t.textTheme.bodyLarge?.copyWith(fontWeight: change ? FontWeight.bold : null)),
+        subtitle: details.isEmpty ? null : Text(details),
+        value: valeur == 1,
+        onChanged: (v) => changer((v ? 1 : 0) == origine ? null : (v ? 1 : 0)),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

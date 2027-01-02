@@ -13,6 +13,8 @@ pub struct Temps {
     pub lever: i64,
     pub coucher: i64,
     pub nature: Nature,
+    /// Une rivière, un lac ou un marais est à portée.
+    pub eau: bool,
 }
 
 /// Ce que l'endroit a de particulier.
@@ -163,7 +165,7 @@ impl Partie {
         };
         let (ciel, degres) = ciel(c, self.minutes);
         let (lever, coucher) = soleil(c.latitude, c.saison);
-        Temps { ciel, degres, saison: c.saison, lever, coucher, nature: c.nature }
+        Temps { ciel, degres, saison: c.saison, lever, coucher, nature: c.nature, eau: c.eau }
     }
 
     /// Ce que prend un trajet par ce temps : la neige, l'orage et l'hiver ralentissent.

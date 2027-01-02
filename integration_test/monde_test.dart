@@ -65,7 +65,19 @@ void main() {
     await capturer(t, 'regles-essentiel');
     await t.tap(find.text('Tout'));
     await calme(t, 8);
-    await t.enterText(find.byKey(const Key('chercher-regle')), 'foret');
+    // (Le clavier d'essai n'écrit pas deux fois de suite dans le même champ.)
+    t.widget<TextField>(find.byKey(const Key('chercher-regle')))
+      ..controller!.text = 'soif'
+      ..onChanged!('soif');
+    await calme(t, 8);
+    await t.ensureVisible(find.byKey(const Key('regle-besoins')));
+    await t.tap(find.byKey(const Key('regle-besoins')));
+    await calme(t, 8);
+    await capturer(t, 'regles-besoins');
+    // (Le clavier d'essai n'écrit pas deux fois de suite dans le même champ.)
+    t.widget<TextField>(find.byKey(const Key('chercher-regle')))
+      ..controller!.text = 'foret'
+      ..onChanged!('foret');
     await calme(t, 8);
     final curseur = find.byKey(const Key('regle-forets'));
     expect(curseur, findsOneWidget);
@@ -121,6 +133,8 @@ void main() {
     expect(jeu.vue!['numero_monde'], '4242');
     expect(((jeu.vue!['regles'] as Map)['valeurs'] as Map)['forets'], greaterThan(100));
     expect(((jeu.vue!['regles'] as Map)['armes'] as List).single['prix'], 7);
+    expect((jeu.vue!['eau'] as Map)['nombre'], greaterThan(0));
+    expect((listeDe(jeu.vue!['groupe']).first['besoins'] as Map)['niveaux'], hasLength(3));
     final traits = listeDe(jeu.vue!['groupe']).first['traits'] as Map;
     expect((traits['cheveux'], traits['tenue']), ('blonds', 'plaques'));
     expect(find.byType(EcranPartie), findsOneWidget);
