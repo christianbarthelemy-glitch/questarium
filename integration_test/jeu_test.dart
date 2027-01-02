@@ -176,12 +176,13 @@ void main() {
       }
       if (jeu.vue!['donjon'] != null) donjons++;
       if (i % 9 == 0 && find.byType(DecorScene).evaluate().isNotEmpty && captures.add(Ambiance.de(jeu.vue!).paysage)) await capturer(t, 'scene-${captures.last}');
-      if (jeu.vue!['donjon'] != null && jeu.vue!['combat'] == null && listeDe((jeu.vue!['donjon'] as Map)['salles']).length >= 2 && captures.add('plan')) {
+      if (jeu.vue!['donjon'] != null && jeu.vue!['combat'] == null && listeDe((jeu.vue!['donjon'] as Map)['salles']).isNotEmpty && captures.add('plan')) {
         await t.tap(find.text('Carte').last);
         await t.pump();
         await capturer(t, 'plan');
         await t.tap(find.text('Récit').last);
         await t.pump();
+        await t.pumpAndSettle();
       }
     }
     expect(combats > 0 && donjons > 0, isTrue, reason: '$combats combats, $donjons donjons,'  'perdue : ${jeu.vue!['perdue']}, jour ${jeu.vue!['jour']}, $donjon');
