@@ -226,3 +226,45 @@ fn une_partie_de_la_0_8() {
     assert!(s.partie.jour() > brut["minutes"].as_i64().unwrap_or(0) / 1440);
     assert_eq!(Session::ouvrir(&d).unwrap().partie, s.partie);
 }
+
+/// On vient de changer de contrée : le retour est proposé là où l'on est arrivé, et il ramène chez soi.
+fn aller_et_retour(s: &mut Session, depart: usize, aller: Action) {
+    let calme = |s: &mut Session| (s.partie.menace, s.partie.combat, s.partie.donjon) = (None, None, None);
+    let chez_soi = s.partie.monde.lieux[depart].contree;
+    s.partie.lieu = depart;
+    (s.partie.monde.lieux[depart].connu, s.partie.monde.lieux[depart].visite, s.partie.vivres) = (true, true, 99);
+    calme(s);
+    s.agir(aller).unwrap();
+    calme(s);
+    let ici = s.partie.lieu;
+    assert_ne!(s.partie.monde.lieux[ici].contree, chez_soi);
+    let retour = s.partie.choix().into_iter().find(|c| matches!(c.action, Action::GagnerContree { lieu } if s.partie.monde.lieux[lieu].contree == chez_soi));
+    let retour = retour.unwrap_or_else(|| panic!("pas de retour depuis {} ({:?})", s.partie.monde.lieux[ici].nom, s.partie.monde.lieux[ici].genre));
+    assert!(retour.libelle.starts_with("Retourner"), "{}", retour.libelle);
+    s.agir(retour.action).unwrap();
+    assert_eq!(s.partie.monde.lieux[s.partie.lieu].contree, chez_soi);
+}
+
+#[test]
+fn toujours_un_retour() {
+    // Une partie de la 0.8 : on traverse, et l'on arrive dans un simple village.
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path().join("partie");
+    copier(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/donnees/partie-0.8"), &d);
+    let mut s = Session::ouvrir(&d).unwrap();
+    let passage = s.partie.monde.lieux.iter().position(|l| l.genre == GenreLieu::Frontiere).unwrap();
+    aller_et_retour(&mut s, passage, Action::PasserFrontiere);
+    assert!(s.partie.monde.routes_de(passage).any(|(_, v, _)| s.partie.monde.lieux[v].genre == GenreLieu::Village));
+    // Et sur des planètes, par toutes les issues de la région de départ.
+    for graine in 0..10 {
+        let (_t, mut s) = session(1, graine);
+        let issues: Vec<_> = s.partie.monde.lieux.iter().enumerate().flat_map(|(i, l)| l.departs.iter().map(move |d| (i, d.vers))).collect();
+        assert!(!issues.is_empty());
+        for (lieu, vers) in issues {
+            s.partie.lieu = lieu;
+            if s.partie.monde.region_ouverte(vers).is_none() {
+                aller_et_retour(&mut s, lieu, Action::Expedition { vers });
+            }
+        }
+    }
+}

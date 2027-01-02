@@ -918,8 +918,10 @@ impl Partie {
             };
             v.push(self.offre(Categorie::Voyager, libelle, detail, vec![], Action::PasserFrontiere));
         }
-        // D'un port ou d'un passage, ou quand tout est fini ici, on rejoint les contrées connues.
-        if sortie.is_some() || self.finies.contains(&l.contree) {
+        // D'un port, d'un passage, du lieu où l'on est arrivé, ou quand tout est fini ici, on rejoint
+        // les contrées connues. On arrive parfois dans un village : il n'est pas un passage, mais on
+        // en repart par où l'on est venu.
+        if sortie.is_some() || self.monde.frontiere_ouverte(self.lieu) || self.finies.contains(&l.contree) {
             for (vers, heures) in self.accessibles() {
                 let x = &self.monde.lieux[vers];
                 if !x.connu {
