@@ -1,0 +1,237 @@
+{
+  "title": "Races",
+  "titleSingular": "Race",
+  "type": "object",
+  "properties": {
+    "nom": {
+      "type": "string",
+      "title": "Nom"
+    },
+    "feminin": {
+      "type": "string",
+      "title": "Au féminin"
+    },
+    "image": {
+      "type": "string",
+      "format": "image",
+      "title": "Image"
+    },
+    "apparence": {
+      "type": "string",
+      "format": "textarea",
+      "title": "Apparence",
+      "description": "L'IA s'en sert pour raconter et pour dessiner"
+    },
+    "description": {
+      "type": "string",
+      "format": "textarea",
+      "title": "Culture et caractère"
+    },
+    "particularites": {
+      "type": "string",
+      "format": "textarea",
+      "title": "Particularités"
+    },
+    "force": {
+      "type": "number",
+      "title": "Force",
+      "description": "De -3 à 3, pour un nouveau personnage de cette race",
+      "x-onglet": "Jeu"
+    },
+    "agilite": {
+      "type": "number",
+      "title": "Agilité",
+      "description": "De -3 à 3, pour un nouveau personnage de cette race",
+      "x-onglet": "Jeu"
+    },
+    "constitution": {
+      "type": "number",
+      "title": "Constitution",
+      "description": "De -3 à 3, pour un nouveau personnage de cette race",
+      "x-onglet": "Jeu"
+    },
+    "intelligence": {
+      "type": "number",
+      "title": "Intelligence",
+      "description": "De -3 à 3, pour un nouveau personnage de cette race",
+      "x-onglet": "Jeu"
+    },
+    "volonte": {
+      "type": "number",
+      "title": "Volonté",
+      "description": "De -3 à 3, pour un nouveau personnage de cette race",
+      "x-onglet": "Jeu"
+    },
+    "charisme": {
+      "type": "number",
+      "title": "Charisme",
+      "description": "De -3 à 3, pour un nouveau personnage de cette race",
+      "x-onglet": "Jeu"
+    },
+    "don_vie": {
+      "type": "number",
+      "title": "Points de vie",
+      "description": "De -6 à 10, pour tous ceux de cette race",
+      "x-onglet": "Jeu"
+    },
+    "don_protection": {
+      "type": "number",
+      "title": "Protection naturelle",
+      "description": "De 0 à 2, pour tous ceux de cette race",
+      "x-onglet": "Jeu"
+    },
+    "don_initiative": {
+      "type": "number",
+      "title": "Initiative en combat",
+      "description": "De -3 à 4, pour tous ceux de cette race",
+      "x-onglet": "Jeu"
+    },
+    "don_energie": {
+      "type": "number",
+      "title": "Énergie pour le pouvoir",
+      "description": "De -1 à 3, pour tous ceux de cette race",
+      "x-onglet": "Jeu"
+    },
+    "don_repos": {
+      "type": "number",
+      "title": "Récupération la nuit (%)",
+      "description": "De -20 à 40, pour tous ceux de cette race",
+      "x-onglet": "Jeu"
+    },
+    "don_penombre": {
+      "type": "number",
+      "title": "Aisance dans l'obscurité (%)",
+      "description": "De -20 à 20, pour tous ceux de cette race",
+      "x-onglet": "Jeu"
+    },
+    "combat_rapproche": {
+      "type": "number",
+      "title": "Combat rapproché",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "combat_distance": {
+      "type": "number",
+      "title": "Tir",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "esquive": {
+      "type": "number",
+      "title": "Esquive",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "athletisme": {
+      "type": "number",
+      "title": "Athlétisme",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "discretion": {
+      "type": "number",
+      "title": "Discrétion",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "perception": {
+      "type": "number",
+      "title": "Perception",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "survie": {
+      "type": "number",
+      "title": "Survie",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "soins": {
+      "type": "number",
+      "title": "Soins",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "savoir": {
+      "type": "number",
+      "title": "Savoir",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "artisanat": {
+      "type": "number",
+      "title": "Artisanat et serrures",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "persuasion": {
+      "type": "number",
+      "title": "Persuasion",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "intimidation": {
+      "type": "number",
+      "title": "Intimidation",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "tromperie": {
+      "type": "number",
+      "title": "Tromperie",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "commandement": {
+      "type": "number",
+      "title": "Commandement",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    },
+    "pouvoir": {
+      "type": "number",
+      "title": "Magie",
+      "description": "Compétence, de 0 à 2, pour un nouveau personnage",
+      "x-onglet": "Jeu"
+    }
+  },
+  "x-ordre": [
+    "nom",
+    "feminin",
+    "image",
+    "apparence",
+    "description",
+    "particularites",
+    "force",
+    "agilite",
+    "constitution",
+    "intelligence",
+    "volonte",
+    "charisme",
+    "don_vie",
+    "don_protection",
+    "don_initiative",
+    "don_energie",
+    "don_repos",
+    "don_penombre",
+    "combat_rapproche",
+    "combat_distance",
+    "esquive",
+    "athletisme",
+    "discretion",
+    "perception",
+    "survie",
+    "soins",
+    "savoir",
+    "artisanat",
+    "persuasion",
+    "intimidation",
+    "tromperie",
+    "commandement",
+    "pouvoir"
+  ],
+  "x-onglets": [
+    "Identité",
+    "Jeu"
+  ]
+}

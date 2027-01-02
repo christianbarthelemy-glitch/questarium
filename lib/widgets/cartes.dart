@@ -10,8 +10,9 @@ import 'package:material_ui/material_ui.dart';
 import '../jeu.dart';
 import '../src/rust/api/jeu.dart' as noyau;
 import 'dessins.dart';
+import 'planete.dart';
 
-void _ecrire(Canvas c, String s, Offset centre, TextStyle style, {double max = 110, Color? fond, Color? halo}) {
+void ecrireCarte(Canvas c, String s, Offset centre, TextStyle style, {double max = 110, Color? fond, Color? halo}) {
   TextPainter p(TextStyle st) =>
       TextPainter(text: TextSpan(text: s, style: st), textAlign: TextAlign.center, textDirection: TextDirection.ltr, maxLines: 2, ellipsis: '…')..layout(maxWidth: max);
   final t = p(style);
@@ -32,14 +33,24 @@ void _ecrire(Canvas c, String s, Offset centre, TextStyle style, {double max = 1
   t.paint(c, o);
 }
 
+/// Des points du noyau à une image de l'écran.
+Future<ui.Image> imageDePoints(Uint8List points, int large) {
+  final fini = Completer<ui.Image>();
+  ui.decodeImageFromPixels(points, large, points.length ~/ 4 ~/ large, ui.PixelFormat.rgba8888, fini.complete);
+  return fini.future;
+}
+
 /// Le terrain d'une contrée : son image peinte, et ce qui se dessine par-dessus.
-class _Fond {
-  _Fond(this.image, this.mer, Json d)
+class FondCarte {
+  FondCarte(this.image, this.mer, Json d)
       : bord = (d['bord'] as num).toDouble(),
         signes = [for (final s in listeDe(d['signes'])) (s['dessin'] as String, Offset((s['x'] as num).toDouble(), (s['y'] as num).toDouble()), (s['taille'] as num).toDouble())],
         rivieres = [
           for (final r in d['rivieres'] as List) [for (final p in r as List) Offset(((p as List)[0] as num).toDouble(), (p[1] as num).toDouble())],
         ];
+  /// Un terrain d'exemple, qui n'est pas celui d'une partie.
+  static Future<FondCarte> terrain(noyau.Terrain t) async => FondCarte(await imageDePoints(t.pixels, t.cote), null, jsonDecode(t.details) as Json);
+
   final ui.Image image;
 
   /// Autour d'une île, la mer que l'on voit toujours ; null ailleurs.
@@ -49,31 +60,54 @@ class _Fond {
   final List<List<Offset>> rivieres;
 
   /// Le terrain ne change jamais : une contrée déjà peinte est gardée.
-  static final Map<String, Future<_Fond>> _peints = {};
+  static final Map<String, Future<FondCarte>> _peints = {};
 
-  static Future<_Fond> de(Json carte) => _peints.putIfAbsent(carte['cle'] as String, () async {
+  /// L'hiver blanchit une région de la planète : chaque saison a son image, et une seule est gardée.
+  static Future<FondCarte> de(Json carte) {
+    final cle = '${carte['cle']}';
+    if (_saisons[cle] != '${carte['saison']}') {
+      _saisons[cle] = '${carte['saison']}';
+      _peints.remove(cle);
+    }
+    return _peindre(carte);
+  }
+
+  static final _saisons = <String, String>{};
+  static Future<FondCarte> _peindre(Json carte) => _peints.putIfAbsent(carte['cle'] as String, () async {
         try {
           final t = await noyau.terrain(contree: carte['numero'] as int);
-          Future<ui.Image> image(Uint8List points) {
-            final fini = Completer<ui.Image>();
-            ui.decodeImageFromPixels(points, t.cote, t.cote, ui.PixelFormat.rgba8888, fini.complete);
-            return fini.future;
-          }
-
           ui.Image? mer;
           if (carte['ile'] == true) {
             final masque = Uint8List(t.pixels.length);
             for (var i = 3; i < masque.length; i += 4) {
               if (t.pixels[i] < 255) masque[i] = 255;
             }
-            mer = await image(masque);
+            mer = await imageDePoints(masque, t.cote);
           }
-          return _Fond(await image(t.pixels), mer, jsonDecode(t.details) as Json);
+          return FondCarte(await imageDePoints(t.pixels, t.cote), mer, jsonDecode(t.details) as Json);
         } catch (_) {
           unawaited(_peints.remove(carte['cle']));
           rethrow;
         }
       });
+}
+
+/// Une région d'exemple, entièrement découverte.
+class CarteExemple extends StatelessWidget {
+  const CarteExemple({super.key, required this.carte, required this.fond});
+  final Json carte;
+  final FondCarte fond;
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+        aspectRatio: 1,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Semantics(
+            label: 'Exemple de région : ${carte['nom']}',
+            child: RepaintBoundary(child: CustomPaint(painter: _PeintreContree(carte, fond, false, sansBrume: true), child: const SizedBox.expand())),
+          ),
+        ),
+      );
 }
 
 class CarteContree extends StatelessWidget {
@@ -89,8 +123,8 @@ class CarteContree extends StatelessWidget {
       aspectRatio: 1,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),
-        child: FutureBuilder<_Fond>(
-          future: _Fond.de(carte),
+        child: FutureBuilder<FondCarte>(
+          future: FondCarte.de(carte),
           builder: (context, s) => Semantics(
             label: 'Carte de la contrée ${carte['contree']}',
             child: RepaintBoundary(child: CustomPaint(painter: _PeintreContree(carte, s.data, agrandir), child: const SizedBox.expand())),
@@ -109,7 +143,7 @@ class CarteContree extends StatelessWidget {
     ]);
   }
 
-  void _ouvrir(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => EcranCartes(numero: carte['numero'] as int)));
+  void _ouvrir(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => Jeu.instance.vue!['planete'] == true ? EcranMonde(contree: carte['numero'] as int) : EcranCartes(numero: carte['numero'] as int)));
 }
 
 /// Toutes les cartes de l'aventure : celles des contrées terminées restent là.
@@ -189,9 +223,12 @@ class _EcranCartesState extends State<EcranCartes> {
 }
 
 class _PeintreContree extends CustomPainter {
-  _PeintreContree(this.carte, this.fond, this.environs);
+  _PeintreContree(this.carte, this.fond, this.environs, {this.sansBrume = false});
+
+  /// Un exemple, dans les réglages : tout est montré.
+  final bool sansBrume;
   final Json carte;
-  final _Fond? fond;
+  final FondCarte? fond;
 
   /// Seulement les environs du groupe, si la contrée est grande.
   final bool environs;
@@ -236,15 +273,15 @@ class _PeintreContree extends CustomPainter {
         final p = pos(o.dx, o.dy);
         if (visible.contains(p)) dessinerSigne(canvas, dessin, p, t, u);
       }
-      _brume(canvas, cadre, u, pos, lieux, routes, f.mer, morceau);
+      if (!sansBrume) _brume(canvas, cadre, u, pos, lieux, routes, f.mer, morceau);
     }
     for (final r in routes) {
       if (r['sure'] != true) {
-        _ecrire(canvas, '?', pos(r['bx'] as num, r['by'] as num), TextStyle(color: encre, fontWeight: FontWeight.bold, fontSize: max(13, u * 3.4), fontFamily: 'serif'), halo: _parchemin);
+        ecrireCarte(canvas, '?', pos(r['bx'] as num, r['by'] as num), TextStyle(color: encre, fontWeight: FontWeight.bold, fontSize: max(13, u * 3.4), fontFamily: 'serif'), halo: _parchemin);
       }
     }
     // Les signes des lieux gardent une taille lisible sur une petite carte.
-    final r = max(9.0, u * 2.9);
+    final petit = sansBrume && size.width < 260, r = petit ? 5.0 : max(9.0, u * 2.9);
     for (final l in lieux) {
       final p = pos(l['x'] as num, l['y'] as num), ici = l['ici'] == true;
       if (ici) {
@@ -259,9 +296,9 @@ class _PeintreContree extends CustomPainter {
       }
       dessinerLieu(canvas, l['genre'] as String, l['sorte'] as String, p, r, visite: l['visite'] == true || ici);
     }
-    for (final l in lieux) {
+    for (final l in petit ? const <Json>[] : lieux) {
       final ici = l['ici'] == true;
-      _ecrire(
+      ecrireCarte(
         canvas,
         l['nom'] as String,
         pos(l['x'] as num, l['y'] as num) + Offset(0, r * 1.75 + 8),
@@ -270,7 +307,7 @@ class _PeintreContree extends CustomPainter {
         halo: const Color(0xFFF3E9D0),
       );
     }
-    dessinerRose(canvas, Offset(size.width - u * 9, size.height - u * 9), u * 5);
+    if (!petit) dessinerRose(canvas, Offset(size.width - u * 9, size.height - u * 9), u * 5);
     canvas.drawRect(
         cadre.deflate(u * 0.9),
         Paint()
@@ -314,6 +351,9 @@ class _PeintreContree extends CustomPainter {
     final gomme = Paint()
       ..blendMode = BlendMode.dstOut
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 2.6);
+    for (final v in (carte['vu'] as List? ?? const []).cast<List>()) {
+      c.drawCircle(pos(v[0] as num, v[1] as num), u * (v[2] as num), gomme);
+    }
     for (final l in lieux) {
       final vu = l['visite'] == true || l['ici'] == true;
       c.drawCircle(pos(l['x'] as num, l['y'] as num), u * (vu ? 17 : 8), gomme);
@@ -508,10 +548,10 @@ class PeintreDonjon extends CustomPainter {
         canvas.drawCircle(o, chiffre * 0.82, _plein(const Color(0xFFA62B1F)));
         canvas.drawCircle(o, chiffre * 0.68, _plume(max(0.8, u * 0.08), const Color(0xCCFFE9B8)));
       }
-      _ecrire(canvas, '${salle['numero']}', o, TextStyle(color: ici ? Colors.white : encre, fontSize: chiffre * (ici ? 0.86 : 1), fontFamily: 'serif', fontWeight: FontWeight.bold));
+      ecrireCarte(canvas, '${salle['numero']}', o, TextStyle(color: ici ? Colors.white : encre, fontSize: chiffre * (ici ? 0.86 : 1), fontFamily: 'serif', fontWeight: FontWeight.bold));
     }
     for (final (o, n) in suites) {
-      _ecrire(canvas, '$n ?', o, const TextStyle(color: Color(0xFFFFF3D2), fontSize: 11, fontFamily: 'serif', fontWeight: FontWeight.bold), fond: const Color(0xDD3B2A1C));
+      ecrireCarte(canvas, '$n ?', o, const TextStyle(color: Color(0xFFFFF3D2), fontSize: 11, fontFamily: 'serif', fontWeight: FontWeight.bold), fond: const Color(0xDD3B2A1C));
     }
     canvas.drawRect(feuille.deflate(u * 0.4), _plume(max(0.8, u * 0.1), const Color(0x993B2A1C)));
     canvas.restore();

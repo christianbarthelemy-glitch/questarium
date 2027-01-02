@@ -33,6 +33,8 @@ pub fn vue(p: &Partie) -> Value {
         "planete": p.planete.is_some(),
         "vivres": if regle(R::Vivres) > 0 { json!({ "nombre": p.vivres, "max": p.vivres_max(), "jours": p.vivres / (regle(R::Vivres) * p.vivants().max(1) as i32) }) } else { Value::Null },
         "regles_nom": p.regles.nom,
+        "regles": p.regles,
+        "numero_monde": p.planete.map(|_| p.graine.to_string()),
         "or": p.or,
         "monnaie": t.monnaie,
         "remedes": p.remedes,

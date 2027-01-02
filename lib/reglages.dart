@@ -116,6 +116,9 @@ class ReglagesAventure {
   /// Difficulté et mort définitive changées en cours de route ; null : comme au départ.
   String? get difficulte => _json['difficulte'] as String?;
   set difficulte(String? v) => _json['difficulte'] = v;
+  /// Les règles changées pour cette aventure ; null : celles de la partie.
+  Map<String, dynamic>? get regles => (_json['regles'] as Map?)?.cast<String, dynamic>();
+  set regles(Map<String, dynamic>? v) => _json['regles'] = v;
   bool? get mortDefinitive => _json['mort_definitive'] as bool?;
   set mortDefinitive(bool? v) => _json['mort_definitive'] = v;
 }
@@ -299,6 +302,13 @@ class Reglages extends ChangeNotifier {
   String moteurDictee = 'systeme';
   String modeleWhisper = 'small';
 
+  // ----- Règles du jeu
+
+  /// D'où part une nouvelle aventure, et les difficultés inventées par le joueur :
+  /// chacune est {difficulte, regles} (voir regles.dart).
+  Map<String, dynamic>? reglesDefaut;
+  List<Map<String, dynamic>> difficultesPerso = [];
+
   // ----- Cartes de l'univers
   final Map<String, Object> _cartes = {'nom': true, 'type': true, 'image': true, 'role': true, 'relations': true, 'scenes': true, 'taille': 200.0};
   T _carte<T>(String cle) => _lire('cartes', cle, _cartes[cle] as T);
@@ -393,6 +403,8 @@ class Reglages extends ChangeNotifier {
       synchroAuto = (j['synchroAuto'] as bool?) ?? synchroAuto;
       imageModeles = textes(j['imageModeles']);
       theme = ThemeMode.values.asNameMap()[j['theme']] ?? theme;
+      reglesDefaut = (j['reglesDefaut'] as Map?)?.cast<String, dynamic>();
+      difficultesPerso = [for (final d in (j['difficultesPerso'] as List? ?? const [])) (d as Map).cast<String, dynamic>()];
       romansAilleurs = [for (final r in (j['romansAilleurs'] as List? ?? const [])) '$r'];
     } catch (_) {
       // Fichier abîmé : on repart des valeurs par défaut.
@@ -452,6 +464,8 @@ class Reglages extends ChangeNotifier {
             for (final e in _cartes.entries) e.key == 'taille' ? 'tailleCartes' : 'carte${e.key[0].toUpperCase()}${e.key.substring(1)}': e.value,
             'dossierRomans': dossierRomans,
             'synchroAuto': synchroAuto,
+            'reglesDefaut': ?reglesDefaut,
+            'difficultesPerso': difficultesPerso,
           }),
           flush: true);
       await tmp.rename(f.path);

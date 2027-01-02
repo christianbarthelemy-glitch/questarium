@@ -1,0 +1,182 @@
+{"n":18,"minutes":855,"genre":"geste","texte":"Vous dormez à l'auberge.","lieu":0,"chapitre":0}
+{"n":19,"minutes":855,"genre":"recit","texte":"Une soupe chaude, des draps presque propres, une porte qui ferme. La nuit passe.","lieu":0,"chapitre":0}
+{"n":20,"minutes":1920,"genre":"info","texte":"Jour 2, orage.","lieu":0,"chapitre":0}
+{"n":21,"minutes":1920,"genre":"recit","texte":"Héros mage a donné une part des vivres à un mendiant, et Héros voleur l'apprend au moment du repas.","lieu":0,"chapitre":0}
+{"n":22,"minutes":1920,"genre":"info","texte":"Héros voleur et Héros mage sont en froid. À vous de décider comment cela finit.","lieu":0,"chapitre":0}
+{"n":23,"minutes":1920,"genre":"geste","texte":"Héros voleur baratine Thierry.","lieu":0,"chapitre":0}
+{"n":24,"minutes":1965,"genre":"recit","texte":"Thierry plisse les yeux : l'histoire ne tient pas.","tirage":{"qui":"Héros voleur","quoi":"Tromperie","chance":60,"de":84,"issue":"echec"},"lieu":0,"chapitre":0}
+{"n":25,"minutes":1965,"genre":"geste","texte":"Vous les laissez s'expliquer.","lieu":0,"chapitre":0}
+{"n":26,"minutes":1965,"genre":"recit","texte":"Héros voleur et Héros mage s'expliquent à l'écart. Le silence qui suit est pire que les cris.","lieu":0,"chapitre":0}
+{"n":27,"minutes":1965,"genre":"geste","texte":"Héros voleur propose à Lirael de rejoindre le groupe.","lieu":0,"chapitre":0}
+{"n":28,"minutes":1995,"genre":"recit","texte":"Héros voleur explique où vous allez et pourquoi. Lirael réfléchit, puis hoche la tête.","tirage":{"qui":"Héros voleur","quoi":"Persuasion","chance":78,"de":42,"issue":"reussite"},"lieu":0,"chapitre":0}
+{"n":29,"minutes":1995,"genre":"info","texte":"Lirael rejoint le groupe : c'est maintenant un de vos personnages.","lieu":0,"chapitre":0}
+{"n":30,"minutes":1995,"genre":"info","texte":"Achat : Potion de soins. Vous en avez 3.","lieu":0,"chapitre":0}
+{"n":31,"minutes":1995,"genre":"geste","texte":"Vous suivez une piste inconnue.","lieu":0,"chapitre":0}
+{"n":32,"minutes":2235,"genre":"recit","texte":"Après 4 h de marche sous un ciel changeant (orage), vous arrivez : Grotte des Noyés. Une gueule de pierre d'où sort un souffle froid.","lieu":6,"chapitre":0}
+{"n":33,"minutes":2235,"genre":"geste","texte":"Vous entrez : Grotte des Noyés.","lieu":6,"chapitre":0}
+{"n":34,"minutes":2235,"genre":"recit","texte":"Vous entrez. Une gueule de pierre d'où sort un souffle froid.","lieu":6,"chapitre":0}
+{"n":35,"minutes":2235,"genre":"recit","texte":"Salle 1. Un lac souterrain, parfaitement immobile.","lieu":6,"chapitre":0}
+{"n":36,"minutes":2235,"genre":"geste","texte":"Vous ressortez à l'air libre.","lieu":6,"chapitre":0}
+{"n":37,"minutes":2255,"genre":"recit","texte":"L'air libre, enfin. Vous clignez des yeux.","lieu":6,"chapitre":0}
+{"n":38,"minutes":2255,"genre":"geste","texte":"Vous entrez : Grotte des Noyés.","lieu":6,"chapitre":0}
+{"n":39,"minutes":2255,"genre":"recit","texte":"Vous entrez. Une gueule de pierre d'où sort un souffle froid.","lieu":6,"chapitre":0}
+{"n":40,"minutes":2255,"genre":"recit","texte":"Vous revenez dans la salle 1.","lieu":6,"chapitre":0}
+{"n":41,"minutes":2255,"genre":"geste","texte":"Vous avancez vers la salle 8.","lieu":6,"chapitre":0}
+{"n":42,"minutes":2265,"genre":"recit","texte":"Salle 8. Des champignons pâles éclairent faiblement la roche.","lieu":6,"chapitre":0}
+{"n":43,"minutes":2265,"genre":"recit","texte":"Dans la pénombre, Lirael lève la main. Droit devant, sans vous avoir vus : Troll 1, Troll 2 et Troll 3.","tirage":{"qui":"Lirael","quoi":"Perception","chance":87,"de":58,"issue":"reussite"},"lieu":6,"chapitre":0}
+{"n":44,"minutes":2265,"genre":"geste","texte":"Vous contournez le danger sans bruit ; Héros voleur ouvre la marche.","lieu":6,"chapitre":0}
+{"n":45,"minutes":2265,"genre":"recit","texte":"Héros voleur trouve un détour. Vous retenez votre souffle, et vous passez.","tirage":{"qui":"Héros voleur","quoi":"Discrétion","chance":87,"de":78,"issue":"reussite"},"lieu":6,"chapitre":0}
+{"n":46,"minutes":2265,"genre":"geste","texte":"Lirael fouille la salle.","lieu":6,"chapitre":0}
+{"n":47,"minutes":2285,"genre":"recit","texte":"Lirael fouille avec méthode.","tirage":{"qui":"Lirael","quoi":"Perception","chance":77,"de":56,"issue":"reussite"},"lieu":6,"chapitre":0}
+{"n":48,"minutes":2285,"genre":"info","texte":"Vous trouvez 4 pièces d'or.","lieu":6,"chapitre":0}
+{"n":49,"minutes":2285,"genre":"geste","texte":"Vous retournez dans la salle 1.","lieu":6,"chapitre":0}
+{"n":50,"minutes":2295,"genre":"recit","texte":"Vous revenez dans la salle 1.","lieu":6,"chapitre":0}
+{"n":51,"minutes":2295,"genre":"geste","texte":"Vous retournez dans la salle 8.","lieu":6,"chapitre":0}
+{"n":52,"minutes":2305,"genre":"recit","texte":"Vous revenez dans la salle 8.","lieu":6,"chapitre":0}
+{"n":53,"minutes":2305,"genre":"recit","texte":"Dans la pénombre, Lirael lève la main. Droit devant, sans vous avoir vus : Troll 1, Troll 2 et Troll 3.","tirage":{"qui":"Lirael","quoi":"Perception","chance":87,"de":72,"issue":"reussite"},"lieu":6,"chapitre":0}
+{"n":54,"minutes":2305,"genre":"geste","texte":"Vous rebroussez chemin.","lieu":6,"chapitre":0}
+{"n":55,"minutes":2305,"genre":"recit","texte":"Vous reculez pas à pas, sans quitter le danger des yeux.","lieu":6,"chapitre":0}
+{"n":56,"minutes":2305,"genre":"geste","texte":"Vous ressortez à l'air libre.","lieu":6,"chapitre":0}
+{"n":57,"minutes":2325,"genre":"recit","texte":"L'air libre, enfin. Vous clignez des yeux.","lieu":6,"chapitre":0}
+{"n":58,"minutes":2325,"genre":"geste","texte":"Vous entrez : Grotte des Noyés.","lieu":6,"chapitre":0}
+{"n":59,"minutes":2325,"genre":"recit","texte":"Vous entrez. Une gueule de pierre d'où sort un souffle froid.","lieu":6,"chapitre":0}
+{"n":60,"minutes":2325,"genre":"recit","texte":"Vous revenez dans la salle 1.","lieu":6,"chapitre":0}
+{"n":61,"minutes":2325,"genre":"geste","texte":"Vous retournez dans la salle 8.","lieu":6,"chapitre":0}
+{"n":62,"minutes":2335,"genre":"recit","texte":"Vous revenez dans la salle 8.","lieu":6,"chapitre":0}
+{"n":63,"minutes":2335,"genre":"recit","texte":"Dans la pénombre, Lirael lève la main. Droit devant, sans vous avoir vus : Troll 1, Troll 2 et Troll 3.","tirage":{"qui":"Lirael","quoi":"Perception","chance":87,"de":67,"issue":"reussite"},"lieu":6,"chapitre":0}
+{"n":64,"minutes":2335,"genre":"geste","texte":"Vous attaquez par surprise.","lieu":6,"chapitre":0}
+{"n":65,"minutes":2335,"genre":"combat","texte":"Vous frappez les premiers, par surprise. Face à vous : Troll 1, Troll 2 et Troll 3.","lieu":6,"chapitre":0}
+{"n":66,"minutes":2335,"genre":"combat","texte":"Héros voleur crie la retraite, et tout le monde suit.","tirage":{"qui":"Héros voleur","quoi":"Fuite","chance":61,"de":5,"issue":"exceptionnelle"},"lieu":6,"chapitre":0}
+{"n":67,"minutes":2335,"genre":"combat","texte":"Vous courez sans vous retourner.","lieu":6,"chapitre":0}
+{"n":68,"minutes":2345,"genre":"geste","texte":"Lirael fouille la salle.","lieu":6,"chapitre":0}
+{"n":69,"minutes":2365,"genre":"recit","texte":"Lirael fouille avec méthode.","tirage":{"qui":"Lirael","quoi":"Perception","chance":77,"de":22,"issue":"reussite"},"lieu":6,"chapitre":0}
+{"n":70,"minutes":2365,"genre":"info","texte":"Vous trouvez 9 pièces d'or.","lieu":6,"chapitre":0}
+{"n":71,"minutes":2365,"genre":"geste","texte":"Vous avancez vers la salle 4.","lieu":6,"chapitre":0}
+{"n":72,"minutes":2375,"genre":"recit","texte":"Salle 4. Des cristaux renvoient la lueur de votre torche.","lieu":6,"chapitre":0}
+{"n":73,"minutes":2375,"genre":"geste","texte":"Vous avancez vers la salle 6.","lieu":6,"chapitre":0}
+{"n":74,"minutes":2385,"genre":"recit","texte":"Salle 6. Un courant d'air froid vient d'une fissure.","lieu":6,"chapitre":0}
+{"n":75,"minutes":2385,"genre":"geste","texte":"Lirael fouille la salle.","lieu":6,"chapitre":0}
+{"n":76,"minutes":2405,"genre":"recit","texte":"Lirael fouille avec méthode.","tirage":{"qui":"Lirael","quoi":"Perception","chance":77,"de":25,"issue":"reussite"},"lieu":6,"chapitre":0}
+{"n":77,"minutes":2405,"genre":"info","texte":"Vous trouvez 37 pièces d'or.","lieu":6,"chapitre":0}
+{"n":78,"minutes":2405,"genre":"geste","texte":"Vous avancez vers la salle 5.","lieu":6,"chapitre":0}
+{"n":79,"minutes":2415,"genre":"recit","texte":"Salle 5. Des os jonchent le sol.","lieu":6,"chapitre":0}
+{"n":80,"minutes":2415,"genre":"recit","texte":"Une lourde clé pend à un clou, couverte de poussière. Vous la prenez.","lieu":6,"chapitre":0}
+{"n":81,"minutes":2415,"genre":"geste","texte":"Vous avancez vers la salle 2.","lieu":6,"chapitre":0}
+{"n":82,"minutes":2415,"genre":"recit","texte":"La clé tourne en grinçant. La porte cède.","lieu":6,"chapitre":0}
+{"n":83,"minutes":2425,"genre":"recit","texte":"Salle 2. Une caverne où l'eau goutte sans fin.","lieu":6,"chapitre":0}
+{"n":84,"minutes":2425,"genre":"recit","texte":"Le maître des lieux est là.","lieu":6,"chapitre":0}
+{"n":85,"minutes":2425,"genre":"recit","texte":"Au fond de la salle, Lirael lève la main. Droit devant, sans vous avoir vus : Reine araignée, Troll 1 et Troll 2.","tirage":{"qui":"Lirael","quoi":"Perception","chance":87,"de":30,"issue":"reussite"},"lieu":6,"chapitre":0}
+{"n":86,"minutes":2425,"genre":"geste","texte":"Vous attaquez par surprise.","lieu":6,"chapitre":0}
+{"n":87,"minutes":2425,"genre":"combat","texte":"Vous frappez les premiers, par surprise. Face à vous : Reine araignée, Troll 1 et Troll 2.","lieu":6,"chapitre":0}
+{"n":88,"minutes":2425,"genre":"combat","texte":"Héros voleur ouvre une brèche pour Héros mage.","lieu":6,"chapitre":0}
+{"n":89,"minutes":2425,"genre":"combat","texte":"Lirael cherche une issue, sans la trouver.","tirage":{"qui":"Lirael","quoi":"Fuite","chance":61,"de":76,"issue":"echec"},"lieu":6,"chapitre":0}
+{"n":90,"minutes":2425,"genre":"combat","texte":"Héros guerrier touche Troll 2 : 4 dégâts.","tirage":{"qui":"Héros guerrier","quoi":"Attaque","chance":88,"de":84,"issue":"reussite"},"lieu":6,"chapitre":0}
+{"n":91,"minutes":2425,"genre":"combat","texte":"L'attaque glisse : Héros mage manque Reine araignée.","tirage":{"qui":"Héros mage","quoi":"Attaque","chance":58,"de":78,"issue":"echec"},"lieu":6,"chapitre":0}
+{"n":92,"minutes":2425,"genre":"combat","texte":"Tour 2","lieu":6,"chapitre":0}
+{"n":93,"minutes":2425,"genre":"combat","texte":"Héros voleur ouvre une brèche pour Lirael.","lieu":6,"chapitre":0}
+{"n":94,"minutes":2425,"genre":"combat","texte":"Lirael ouvre une brèche pour Héros guerrier.","lieu":6,"chapitre":0}
+{"n":95,"minutes":2425,"genre":"combat","texte":"Héros guerrier esquive. Reine araignée frappe dans le vide.","tirage":{"qui":"Reine araignée","quoi":"Attaque","chance":55,"de":89,"issue":"echec"},"lieu":6,"chapitre":0}
+{"n":96,"minutes":2425,"genre":"combat","texte":"Héros guerrier se met en garde.","lieu":6,"chapitre":0}
+{"n":97,"minutes":2425,"genre":"combat","texte":"Héros mage atteint Troll 1 (magie) : 5 dégâts.","tirage":{"qui":"Héros mage","quoi":"Attaque","chance":88,"de":15,"issue":"reussite"},"lieu":6,"chapitre":0}
+{"n":98,"minutes":2425,"genre":"combat","texte":"Troll 1 manque Lirael et perd l'équilibre.","tirage":{"qui":"Troll 1","quoi":"Attaque","chance":44,"de":99,"issue":"echec_critique"},"lieu":6,"chapitre":0}
+{"n":99,"minutes":2425,"genre":"combat","texte":"L'attaque glisse : Troll 2 manque Héros guerrier.","tirage":{"qui":"Troll 2","quoi":"Attaque","chance":20,"de":59,"issue":"echec"},"lieu":6,"chapitre":0}
+{"n":100,"minutes":2425,"genre":"combat","texte":"Tour 3","lieu":6,"chapitre":0}
+{"n":101,"minutes":2425,"genre":"combat","texte":"Héros mage déchaîne son art (magie). Troll 1 prend le choc de plein fouet : 17 dégâts. Troll 1 s'écroule.","tirage":{"qui":"Héros mage","quoi":"Attaque","chance":88,"de":9,"issue":"exceptionnelle"},"lieu":6,"chapitre":0}
+{"n":102,"minutes":2425,"genre":"combat","texte":"Héros voleur trouve la faille parfaite. Troll 2 encaisse un coup terrible : 11 dégâts.","tirage":{"qui":"Héros voleur","quoi":"Attaque","chance":76,"de":8,"issue":"exceptionnelle"},"lieu":6,"chapitre":0}
+{"n":103,"minutes":2425,"genre":"combat","texte":"Troll 2 manque Héros mage et perd l'équilibre.","tirage":{"qui":"Troll 2","quoi":"Attaque","chance":45,"de":96,"issue":"echec_critique"},"lieu":6,"chapitre":0}
+{"n":104,"minutes":2425,"genre":"combat","texte":"Troll 2 ne pare pas assez vite. Héros voleur inflige 6 dégâts. Troll 2 s'écroule.","tirage":{"qui":"Héros voleur","quoi":"Attaque","chance":76,"de":48,"issue":"reussite"},"lieu":6,"chapitre":0}
+{"n":105,"minutes":2425,"genre":"combat","texte":"Héros guerrier trouve la faille parfaite. Reine araignée encaisse un coup terrible : 14 dégâts. Reine araignée s'écroule.","tirage":{"qui":"Héros guerrier","quoi":"Attaque","chance":82,"de":4,"issue":"exceptionnelle"},"lieu":6,"chapitre":0}
+{"n":106,"minutes":2425,"genre":"combat","texte":"Le silence retombe. Vous avez gagné.","lieu":6,"chapitre":0}
+{"n":107,"minutes":2435,"genre":"info","texte":"Butin : 20 pièces d'or.","lieu":6,"chapitre":0}
+{"n":108,"minutes":2435,"genre":"recit","texte":"Le maître des lieux n'agissait pas seul. Parmi ses affaires, ceci. Un masque blanc, sans bouche, et un billet : « Celui d'ici gêne. Remplacez-le avant la lune. »","lieu":6,"chapitre":0}
+{"n":109,"minutes":2435,"genre":"info","texte":"Vous trouvez 27 pièces d'or.","lieu":6,"chapitre":0}
+{"n":110,"minutes":2435,"genre":"recit","texte":"Dans une niche, sous un linge gris : le diadème d'étain.","lieu":6,"chapitre":0}
+{"n":111,"minutes":2435,"genre":"info","texte":"Quête accomplie : Rapporter le diadème d'étain. Il reste à prévenir Fulbert (Franchebourg).","lieu":6,"chapitre":0}
+{"n":112,"minutes":2435,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":113,"minutes":2445,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":114,"minutes":2445,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":115,"minutes":2455,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":116,"minutes":2455,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":117,"minutes":2465,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":118,"minutes":2465,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":119,"minutes":2475,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":120,"minutes":2475,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":121,"minutes":2485,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":122,"minutes":2485,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":123,"minutes":2495,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":124,"minutes":2495,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":125,"minutes":2505,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":126,"minutes":2505,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":127,"minutes":2515,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":128,"minutes":2515,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":129,"minutes":2525,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":130,"minutes":2525,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":131,"minutes":2535,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":132,"minutes":2535,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":133,"minutes":2545,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":134,"minutes":2545,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":135,"minutes":2555,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":136,"minutes":2555,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":137,"minutes":2565,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":138,"minutes":2565,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":139,"minutes":2575,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":140,"minutes":2575,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":141,"minutes":2585,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":142,"minutes":2585,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":143,"minutes":2595,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":144,"minutes":2595,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":145,"minutes":2605,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":146,"minutes":2605,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":147,"minutes":2615,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":148,"minutes":2615,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":149,"minutes":2625,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":150,"minutes":2625,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":151,"minutes":2635,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":152,"minutes":2635,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":153,"minutes":2645,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":154,"minutes":2645,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":155,"minutes":2655,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":156,"minutes":2655,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":157,"minutes":2665,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":158,"minutes":2665,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":159,"minutes":2675,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":160,"minutes":2675,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":161,"minutes":2685,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":162,"minutes":2685,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":163,"minutes":2695,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":164,"minutes":2695,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":165,"minutes":2705,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":166,"minutes":2705,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":167,"minutes":2715,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":168,"minutes":2715,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":169,"minutes":2725,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":170,"minutes":2725,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":171,"minutes":2735,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":172,"minutes":2735,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":173,"minutes":2745,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":174,"minutes":2745,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":175,"minutes":2755,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":176,"minutes":2755,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":177,"minutes":2765,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":178,"minutes":2765,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":179,"minutes":2775,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":180,"minutes":2775,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":181,"minutes":2785,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":182,"minutes":2785,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":183,"minutes":2795,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":184,"minutes":2795,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":185,"minutes":2805,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":186,"minutes":2805,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":187,"minutes":2815,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":188,"minutes":2815,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":189,"minutes":2825,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":190,"minutes":2825,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":191,"minutes":2835,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":192,"minutes":2835,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":193,"minutes":2845,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":194,"minutes":2845,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":195,"minutes":2855,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":196,"minutes":2855,"genre":"geste","texte":"Vous retournez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":197,"minutes":2865,"genre":"recit","texte":"Vous revenez dans la salle 5.","lieu":6,"chapitre":0}
+{"n":198,"minutes":2865,"genre":"geste","texte":"Vous retournez dans la salle 6.","lieu":6,"chapitre":0}
+{"n":199,"minutes":2875,"genre":"recit","texte":"Vous revenez dans la salle 6.","lieu":6,"chapitre":0}

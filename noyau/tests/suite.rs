@@ -193,3 +193,36 @@ fn consignes_du_joueur() {
     consignes::poser(Default::default());
     assert_eq!(consignes::consigne("image").systeme, consignes::action("image").unwrap().systeme);
 }
+
+fn copier(de: &std::path::Path, vers: &std::path::Path) {
+    std::fs::create_dir_all(vers).unwrap();
+    for e in std::fs::read_dir(de).unwrap().flatten() {
+        if e.path().is_dir() { copier(&e.path(), &vers.join(e.file_name())) } else { std::fs::copy(e.path(), vers.join(e.file_name())).map(|_| ()).unwrap() }
+    }
+}
+
+/// Une vraie partie de la 0.8, arrêtée dans un donjon : elle s'ouvre, garde sa carte et continue.
+#[test]
+fn une_partie_de_la_0_8() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path().join("partie");
+    copier(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/donnees/partie-0.8"), &d);
+    let brut: serde_json::Value = serde_json::from_slice(&std::fs::read(d.join("partie/etat.json")).unwrap()).unwrap();
+    assert_eq!(brut["version"], 5);
+    let mut s = Session::ouvrir(&d).unwrap();
+    let place = |p: &Partie| p.monde.lieux.iter().map(|l| (l.nom.clone(), l.x, l.y)).collect::<Vec<_>>();
+    let avant = place(&s.partie);
+    let lieux = brut["monde"]["lieux"].as_array().unwrap();
+    assert!(lieux.len() == avant.len() && lieux.iter().zip(&avant).all(|(l, a)| l["nom"] == a.0 && l["x"] == a.1 && l["y"] == a.2));
+    let v = questarium_noyau::vue::vue(&s.partie);
+    assert!(v["planete"] == false && v["carte"]["region"] == false && !v["choix"].as_array().unwrap().is_empty() && v["degres"].is_number());
+    for i in 0..150 {
+        let c: Vec<_> = s.partie.choix().into_iter().filter(|c| c.categorie != Categorie::Groupe).collect();
+        if c.is_empty() || s.partie.perdue { break; }
+        let c = c.iter().find(|c| matches!(c.action, Action::SortirDonjon)).unwrap_or(&c[i * 5 % c.len()]).action.clone();
+        let _ = s.agir(c);
+    }
+    assert_eq!(place(&s.partie)[..avant.len()], avant[..]);
+    assert!(s.partie.jour() > brut["minutes"].as_i64().unwrap_or(0) / 1440);
+    assert_eq!(Session::ouvrir(&d).unwrap().partie, s.partie);
+}

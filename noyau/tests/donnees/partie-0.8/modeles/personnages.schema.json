@@ -1,0 +1,304 @@
+{
+  "title": "Personnages",
+  "titleSingular": "Personnage",
+  "type": "object",
+  "properties": {
+    "nom": {
+      "type": "string",
+      "title": "Nom"
+    },
+    "portrait": {
+      "type": "string",
+      "format": "image",
+      "title": "Portrait"
+    },
+    "genre": {
+      "type": "string",
+      "title": "Genre",
+      "enum": [
+        "Féminin",
+        "Masculin",
+        "Non précisé"
+      ],
+      "description": "Pour les accords dans le récit et pour le portrait"
+    },
+    "race": {
+      "type": "string",
+      "format": "fiche",
+      "x-type-fiche": "races",
+      "title": "Race"
+    },
+    "role": {
+      "type": "string",
+      "title": "Rôle",
+      "enum": [
+        "Protagoniste",
+        "Antagoniste",
+        "Secondaire",
+        "Figurant"
+      ]
+    },
+    "metier": {
+      "type": "string",
+      "title": "Métier ou archétype"
+    },
+    "caractere": {
+      "type": "string",
+      "title": "Caractère"
+    },
+    "apparence": {
+      "type": "string",
+      "format": "textarea",
+      "title": "Apparence",
+      "description": "L'IA s'en sert pour raconter et pour dessiner"
+    },
+    "voix": {
+      "type": "string",
+      "title": "Façon de parler"
+    },
+    "but": {
+      "type": "string",
+      "format": "textarea",
+      "title": "Ce qu'il veut"
+    },
+    "souvenirs": {
+      "type": "string",
+      "format": "textarea",
+      "title": "Ce qu'il retient"
+    },
+    "renseignements": {
+      "type": "string",
+      "format": "textarea",
+      "title": "Ce qu'il vous a appris"
+    },
+    "lieu": {
+      "type": "string",
+      "format": "fiche",
+      "x-type-fiche": "lieux",
+      "title": "Lieu principal"
+    },
+    "etat": {
+      "type": "string",
+      "title": "État"
+    },
+    "pv": {
+      "type": "number",
+      "title": "Points de vie",
+      "description": "Pour les personnages du groupe",
+      "x-onglet": "Jeu"
+    },
+    "pv_max": {
+      "type": "number",
+      "title": "Points de vie au maximum",
+      "description": "",
+      "x-onglet": "Jeu"
+    },
+    "energie": {
+      "type": "number",
+      "title": "Énergie",
+      "description": "Utilisations du pouvoir jusqu'à la prochaine nuit de repos",
+      "x-onglet": "Jeu"
+    },
+    "arme": {
+      "type": "string",
+      "title": "Arme",
+      "enum": [
+        "Bâton",
+        "Dagues de lancer",
+        "Masse",
+        "Rapière",
+        "Épée",
+        "Arc",
+        "Grande hache",
+        "Arbalète",
+        "Lame runique"
+      ],
+      "description": "Pour les personnages du groupe",
+      "x-onglet": "Jeu"
+    },
+    "armure": {
+      "type": "string",
+      "title": "Armure",
+      "enum": [
+        "Robe épaisse",
+        "Armure de cuir",
+        "Cotte de mailles",
+        "Armure de plates"
+      ],
+      "description": "Pour les personnages du groupe",
+      "x-onglet": "Jeu"
+    },
+    "force": {
+      "type": "number",
+      "title": "Force",
+      "description": "De 1 à 10",
+      "x-onglet": "Jeu"
+    },
+    "agilite": {
+      "type": "number",
+      "title": "Agilité",
+      "description": "De 1 à 10",
+      "x-onglet": "Jeu"
+    },
+    "constitution": {
+      "type": "number",
+      "title": "Constitution",
+      "description": "De 1 à 10",
+      "x-onglet": "Jeu"
+    },
+    "intelligence": {
+      "type": "number",
+      "title": "Intelligence",
+      "description": "De 1 à 10",
+      "x-onglet": "Jeu"
+    },
+    "volonte": {
+      "type": "number",
+      "title": "Volonté",
+      "description": "De 1 à 10",
+      "x-onglet": "Jeu"
+    },
+    "charisme": {
+      "type": "number",
+      "title": "Charisme",
+      "description": "De 1 à 10",
+      "x-onglet": "Jeu"
+    },
+    "combat_rapproche": {
+      "type": "number",
+      "title": "Combat rapproché",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "combat_distance": {
+      "type": "number",
+      "title": "Tir",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "esquive": {
+      "type": "number",
+      "title": "Esquive",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "athletisme": {
+      "type": "number",
+      "title": "Athlétisme",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "discretion": {
+      "type": "number",
+      "title": "Discrétion",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "perception": {
+      "type": "number",
+      "title": "Perception",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "survie": {
+      "type": "number",
+      "title": "Survie",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "soins": {
+      "type": "number",
+      "title": "Soins",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "savoir": {
+      "type": "number",
+      "title": "Savoir",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "artisanat": {
+      "type": "number",
+      "title": "Artisanat et serrures",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "persuasion": {
+      "type": "number",
+      "title": "Persuasion",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "intimidation": {
+      "type": "number",
+      "title": "Intimidation",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "tromperie": {
+      "type": "number",
+      "title": "Tromperie",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "commandement": {
+      "type": "number",
+      "title": "Commandement",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    },
+    "pouvoir": {
+      "type": "number",
+      "title": "Magie",
+      "description": "Compétence, de 0 à 5",
+      "x-onglet": "Jeu"
+    }
+  },
+  "x-ordre": [
+    "nom",
+    "portrait",
+    "genre",
+    "race",
+    "role",
+    "metier",
+    "caractere",
+    "apparence",
+    "voix",
+    "but",
+    "souvenirs",
+    "renseignements",
+    "lieu",
+    "etat",
+    "pv",
+    "pv_max",
+    "energie",
+    "arme",
+    "armure",
+    "force",
+    "agilite",
+    "constitution",
+    "intelligence",
+    "volonte",
+    "charisme",
+    "combat_rapproche",
+    "combat_distance",
+    "esquive",
+    "athletisme",
+    "discretion",
+    "perception",
+    "survie",
+    "soins",
+    "savoir",
+    "artisanat",
+    "persuasion",
+    "intimidation",
+    "tromperie",
+    "commandement",
+    "pouvoir"
+  ],
+  "x-onglets": [
+    "Identité",
+    "Jeu"
+  ]
+}

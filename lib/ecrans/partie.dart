@@ -14,6 +14,7 @@ import '../widgets/groupe.dart';
 import '../widgets/recit.dart';
 import '../widgets/image_partie.dart';
 import '../widgets/micro.dart';
+import '../widgets/planete.dart';
 import '../widgets/rappel.dart';
 import '../widgets/visages.dart';
 import 'creation.dart' show accueillirRemplacant;
@@ -128,7 +129,7 @@ class _EcranPartieState extends State<EcranPartie> {
           final barre = AppBar(
             title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(vue['titre'] as String, style: Theme.of(context).textTheme.titleMedium),
-              Text('Jour ${vue['jour']}, ${vue['heure']}, ${vue['meteo']}. Livre ${histoire['livre']}, chapitre ${histoire['chapitre']}', style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.ellipsis),
+              Text('Jour ${vue['jour']}, ${vue['heure']}, ${vue['meteo']}${vue['degres'] is num ? ' (${vue['degres']} °C)' : ''}${vue['saison'] is String ? ', ${vue['saison']}' : ''}. Livre ${histoire['livre']}, chapitre ${histoire['chapitre']}', style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.ellipsis),
             ]),
             actions: [
               const BoutonDessiner(sujet: {'type': 'scene'}, texte: 'Illustrer cette scène', discret: true),
@@ -455,6 +456,16 @@ class _PanneauLieu extends StatelessWidget {
         const SizedBox(height: 12),
       ],
       CarteContree(carte: vue['carte'] as Json),
+      if (vue['planete'] == true)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('voir-planete'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const EcranMonde(globe: true))),
+            icon: const Icon(Icons.public, size: 18),
+            label: const Text('Voir la planète'),
+          ),
+        ),
       Align(
         alignment: Alignment.centerLeft,
         child: BoutonDessiner(sujet: {'type': 'lieu', 'numero': numero}, texte: image.isEmpty ? 'Dessiner ce lieu' : 'Redessiner ce lieu'),

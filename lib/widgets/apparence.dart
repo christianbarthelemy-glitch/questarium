@@ -35,7 +35,7 @@ class EditeurApparence extends StatelessWidget {
             final cle = p[0] as String, valeurs = {for (final v in (p[2] as List).cast<List>()) v[0] as String: v[1] as String};
             final lu = main[cle] == null ? valeurs[vus[cle]] : null;
             return SizedBox(
-              width: 168,
+              width: 192,
               child: InputDecorator(
                 decoration: InputDecoration(labelText: p[1] as String, border: const OutlineInputBorder(), isDense: true, contentPadding: const EdgeInsets.fromLTRB(10, 6, 4, 6)),
                 child: DropdownButtonHideUnderline(
@@ -45,7 +45,7 @@ class EditeurApparence extends StatelessWidget {
                     isDense: true,
                     value: valeurs.containsKey(main[cle]) ? main[cle] : '',
                     items: [
-                      DropdownMenuItem(value: '', child: Text(lu == null ? 'Au choix du jeu' : 'Décrit : ${lu.toLowerCase()}', overflow: TextOverflow.ellipsis, style: TextStyle(color: t.colorScheme.onSurfaceVariant))),
+                      DropdownMenuItem(value: '', child: Text(lu == null ? 'Automatique' : 'Décrit : ${lu.toLowerCase()}', overflow: TextOverflow.ellipsis, style: TextStyle(color: t.colorScheme.onSurfaceVariant))),
                       for (final v in valeurs.entries) DropdownMenuItem(value: v.key, child: Text(v.value, overflow: TextOverflow.ellipsis)),
                     ],
                     onChanged: (v) => changer({...main}..remove(cle)..addAll({if (v != '') cle: v!})),

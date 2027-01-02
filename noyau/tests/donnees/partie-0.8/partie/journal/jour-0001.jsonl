@@ -1,0 +1,17 @@
+{"n":1,"minutes":480,"genre":"recit","texte":"Pays des Hautes Herbes : Les Granges. Des champs, un moulin, une auberge à l'enseigne écaillée. Sédilie, forgeronne plutôt rusée, vous fait signe : « On dit que la dague de verre se trouve encore au plus profond d'un lieu nommé “Prison de Sel”. Accepteriez-vous d'y aller ? »","lieu":0,"chapitre":0}
+{"n":2,"minutes":480,"genre":"geste","texte":"Vous acceptez la quête : Rapporter la dague de verre.","lieu":0,"chapitre":0}
+{"n":3,"minutes":480,"genre":"recit","texte":"Sédilie vous indique le chemin sur la carte : Prison de Sel.","lieu":0,"chapitre":0}
+{"n":4,"minutes":480,"genre":"info","texte":"Nouvelle quête : Rapporter la dague de verre.","lieu":0,"chapitre":0}
+{"n":5,"minutes":480,"genre":"geste","texte":"Héros voleur propose à Lirael de rejoindre le groupe.","lieu":0,"chapitre":0}
+{"n":6,"minutes":510,"genre":"recit","texte":"Lirael écoute Héros voleur jusqu'au bout, puis refuse : pas maintenant.","tirage":{"qui":"Héros voleur","quoi":"Persuasion","chance":78,"de":88,"issue":"echec"},"lieu":0,"chapitre":0}
+{"n":7,"minutes":510,"genre":"info","texte":"Lirael ne rejoint pas le groupe aujourd'hui.","lieu":0,"chapitre":0}
+{"n":8,"minutes":510,"genre":"info","texte":"Héros mage s'équipe : Épée.","lieu":0,"chapitre":0}
+{"n":9,"minutes":510,"genre":"geste","texte":"Héros mage fait pression sur Sédilie.","lieu":0,"chapitre":0}
+{"n":10,"minutes":555,"genre":"recit","texte":"Héros mage fait un pas de trop. Sédilie pâlit et parle.","tirage":{"qui":"Héros mage","quoi":"Intimidation","chance":80,"de":37,"issue":"reussite"},"lieu":0,"chapitre":0}
+{"n":11,"minutes":555,"genre":"info","texte":"Nouveau lieu sur la carte : Orvanne (village).","lieu":0,"chapitre":0}
+{"n":12,"minutes":555,"genre":"recit","texte":"Sédilie montre un endroit sur votre carte : « Orvanne (village) se trouve au nord de : Les Granges. »","lieu":0,"chapitre":0}
+{"n":13,"minutes":555,"genre":"geste","texte":"Vous partez pour ce lieu : Orvanne.","lieu":0,"chapitre":0}
+{"n":14,"minutes":795,"genre":"recit","texte":"Après 4 h de marche sous un ciel changeant (brouillard), vous arrivez : Orvanne. Des champs, un moulin, une auberge à l'enseigne écaillée.","lieu":4,"chapitre":0}
+{"n":15,"minutes":795,"genre":"recit","texte":"En chemin, Héros mage lève la main. Droit devant, sans vous avoir vus : Orque 1, Orque 2 et Orque 3.","tirage":{"qui":"Héros mage","quoi":"Perception","chance":85,"de":75,"issue":"reussite"},"lieu":4,"chapitre":0}
+{"n":16,"minutes":795,"genre":"geste","texte":"Vous rebroussez chemin.","lieu":4,"chapitre":0}
+{"n":17,"minutes":795,"genre":"recit","texte":"Vous reculez pas à pas, sans quitter le danger des yeux.","lieu":4,"chapitre":0}

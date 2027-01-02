@@ -84,7 +84,7 @@ impl Regard {
     /// La planète vue de l'espace, tournée vers ce point. `rayon` en points de l'image.
     pub fn globe(&self, x: f32, y: f32, rayon: f32, taille: usize, brume: bool) -> Image {
         let p = Planete::de(self.recette);
-        let plan = self.plan(&p, brume);
+        let plan = self.plan(&p, 2560, brume);
         let (lon0, lat0) = (x / p.largeur() as f32 * std::f32::consts::TAU, (p.latitude(y)).to_radians());
         let (sin0, cos0) = lat0.sin_cos();
         let m = taille as f32 / 2.0;
@@ -97,7 +97,9 @@ impl Regard {
                 if d >= 1.0 {
                     // Un fin halo d'air autour de la planète.
                     let halo = (1.0 - (d.sqrt() - 1.0) * 14.0).clamp(0.0, 1.0);
-                    v.extend([150, 190, 220, (halo * halo * 130.0) as u8]);
+                    // Couleurs déjà multipliées par l'opacité, comme l'écran les attend.
+                    let o = halo * halo * 0.5;
+                    v.extend([(150.0 * o) as u8, (190.0 * o) as u8, (220.0 * o) as u8, (255.0 * o) as u8]);
                     continue;
                 }
                 let c = (1.0 - d).sqrt();
@@ -114,13 +116,13 @@ impl Regard {
                 // La lumière vient d'en haut à gauche, et l'air bleuit les bords.
                 let jour = (0.62 + 0.55 * (c * 0.75 - a * 0.42 + b * 0.42)).clamp(0.35, 1.12);
                 let air = (1.0 - c).powi(3) * 0.55;
-                let bord = ((1.0 - d.sqrt()) * rayon).clamp(0.0, 1.0);
+                let bord = 0.5 + 0.5 * ((1.0 - d.sqrt()) * rayon).clamp(0.0, 1.0);
                 for (k, teinte) in [170.0, 205.0, 232.0].iter().enumerate() {
                     let q = (point(0, 0, k) * (1.0 - fu) + point(1, 0, k) * fu) * (1.0 - fw) + (point(0, 1, k) * (1.0 - fu) + point(1, 1, k) * fu) * fw;
                     let q = q * jour;
-                    v.push((q + (teinte - q) * air).clamp(0.0, 255.0) as u8);
+                    v.push(((q + (teinte - q) * air) * bord).clamp(0.0, 255.0) as u8);
                 }
-                v.push((130.0 + 125.0 * bord) as u8);
+                v.push((255.0 * bord) as u8);
             }
             v
         });
@@ -128,15 +130,15 @@ impl Regard {
     }
 
     /// Toute la planète à plat. Gardée en mémoire : le globe tourne sans la refaire.
-    fn plan(&self, p: &Planete, brume: bool) -> Arc<Image> {
+    fn plan(&self, p: &Planete, large: usize, brume: bool) -> Arc<Image> {
         static PLANS: Mutex<Vec<(Recette, Option<Saison>, usize, bool, Arc<Image>)>> = Mutex::new(vec![]);
-        let cle = |x: &(Recette, Option<Saison>, usize, bool, Arc<Image>)| x.0 == self.recette && x.1 == self.saison && x.2 == self.vu.len() && x.3 == brume;
+        let cle = |x: &(Recette, Option<Saison>, usize, bool, Arc<Image>)| x.0 == self.recette && x.1 == self.saison && x.2 == self.vu.len() && x.3 == brume && x.4.large == large;
         if let Some(x) = PLANS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|x| cle(x)) {
             return x.4.clone();
         }
-        let mut im = p.plan(1536, self.saison);
+        let mut im = p.plan(large, self.saison);
         if brume {
-            self.voiler(p, &mut im, 0.0, 0.0, p.largeur() as f32 / 1536.0);
+            self.voiler(p, &mut im, 0.0, 0.0, p.largeur() as f32 / large as f32);
         }
         let im = Arc::new(im);
         let mut v = PLANS.lock().unwrap_or_else(|e| e.into_inner());
@@ -212,7 +214,13 @@ pub fn expliquer(p: &Partie, x: f32, y: f32, brume: bool) -> Option<String> {
     }
     let t = &p.theme().nature;
     let (n, s) = (pl.nature(x, y), pl.saison(y, p.jour()));
-    let betes = t.animaux(n, s);
+    // « des cerfs qui brament » dit déjà « des cerfs ».
+    let mut betes: Vec<&str> = vec![];
+    for b in t.animaux(n, s) {
+        if !betes.iter().any(|x| x.starts_with(b) || b.starts_with(x)) {
+            betes.push(b);
+        }
+    }
     let fleuve = if pl.distance_fleuve(x, y) < 14.0 { pl.fleuve_proche(x, y).map(|k| t.fleuve(pl.r.graine, k)) } else { None };
     let mut texte = pl.expliquer(x, y);
     if let Some(f) = fleuve {
@@ -236,7 +244,7 @@ pub fn apercu_monde(theme: &str, graine: u64, genre: TypeMonde, d: Difficulte, r
     let mut m = Monde::default();
     m.ajouter_region(&t, &t.races, &p, c);
     let regard = Regard { recette, vu: vec![], saison: None };
-    let plan = (*regard.plan(&p, false)).clone();
+    let plan = (*regard.plan(&p, 1536, false)).clone();
     let compte = |g: crate::theme::GenreLieu| m.lieux.iter().filter(|l| l.genre == g).count();
     use crate::theme::GenreLieu::*;
     let details = json!({

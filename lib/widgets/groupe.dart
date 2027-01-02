@@ -100,7 +100,7 @@ class PanneauGroupe extends StatelessWidget {
       Bloc('sac', 'Bourse et objets', part: 0.9, [
         Padding(
           padding: const EdgeInsets.all(4),
-          child: Text('${vue['or']} ${vue['monnaie']}\n${vue['nom_remede']} : ${vue['remedes']}${[for (final o in vue['objets'] as List) '\n$o'].join()}'),
+          child: Text('${vue['or']} ${vue['monnaie']}\n${vue['nom_remede']} : ${vue['remedes']}${vue['vivres'] is Map ? '\nVivres : ${vue['vivres']['nombre']} rations, pour ${vue['vivres']['jours']} jours hors des villages' : ''}${[for (final o in vue['objets'] as List) '\n$o'].join()}'),
         ),
       ]),
       Bloc('quetes', 'Quêtes', part: 1.6, [

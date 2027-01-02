@@ -1,0 +1,39 @@
+{
+  "title": "Quêtes",
+  "titleSingular": "Quête",
+  "type": "object",
+  "properties": {
+    "nom": {
+      "type": "string",
+      "title": "Nom"
+    },
+    "etat": {
+      "type": "string",
+      "title": "État"
+    },
+    "donneur": {
+      "type": "string",
+      "format": "fiche",
+      "x-type-fiche": "personnages",
+      "title": "Confiée par"
+    },
+    "lieu": {
+      "type": "string",
+      "format": "fiche",
+      "x-type-fiche": "lieux",
+      "title": "Lieu"
+    },
+    "description": {
+      "type": "string",
+      "format": "textarea",
+      "title": "Description"
+    }
+  },
+  "x-ordre": [
+    "nom",
+    "etat",
+    "donneur",
+    "lieu",
+    "description"
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "title": "Objets",
+  "titleSingular": "Objet",
+  "type": "object",
+  "properties": {
+    "nom": {
+      "type": "string",
+      "title": "Nom"
+    },
+    "image": {
+      "type": "string",
+      "format": "image",
+      "title": "Image"
+    },
+    "sorte": {
+      "type": "string",
+      "title": "Sorte"
+    },
+    "description": {
+      "type": "string",
+      "format": "textarea",
+      "title": "Description",
+      "description": "L'IA s'en sert pour dessiner l'objet"
+    },
+    "usage": {
+      "type": "string",
+      "format": "textarea",
+      "title": "Usage ou pouvoir"
+    },
+    "histoire": {
+      "type": "string",
+      "format": "textarea",
+      "title": "Histoire"
+    },
+    "possesseur": {
+      "type": "string",
+      "format": "fiche",
+      "x-type-fiche": "personnages",
+      "title": "Possesseur"
+    },
+    "lieu": {
+      "type": "string",
+      "format": "fiche",
+      "x-type-fiche": "lieux",
+      "title": "Lieu"
+    },
+    "etat": {
+      "type": "string",
+      "title": "État"
+    }
+  },
+  "x-ordre": [
+    "nom",
+    "image",
+    "sorte",
+    "description",
+    "usage",
+    "histoire",
+    "possesseur",
+    "lieu",
+    "etat"
+  ]
+}

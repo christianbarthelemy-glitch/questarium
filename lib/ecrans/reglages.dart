@@ -19,13 +19,14 @@ import 'liste_centree.dart';
 import 'modeles.dart';
 import 'musique.dart';
 import 'reglages_ia.dart';
+import 'regles_jeu.dart';
 import 'reglages_images.dart';
 import 'types_relations.dart';
 import 'univers_partie.dart';
 
 const _pages = <int?>[null, 0xFFFFFFFF, 0xFFFFFDF7, 0xFFFAF3E3, 0xFFF1F4F0, 0xFFF4F1EA, 0xFF2A2A2A, 0xFF1F1B16];
 
-enum OngletReglages { aventure, apparence, dictee, univers, assistant, images, musique, sauvegarde, modeles, relations }
+enum OngletReglages { aventure, regles, apparence, dictee, univers, assistant, images, musique, sauvegarde, modeles, relations }
 
 class EcranReglages extends StatelessWidget {
   const EcranReglages({super.key, this.projet, this.onglet = OngletReglages.apparence});
@@ -50,6 +51,7 @@ class EcranReglages extends StatelessWidget {
               tabAlignment: TabAlignment.start,
               tabs: [
                 if (projet != null) const Tab(icon: Icon(Icons.explore_outlined), text: 'Cette aventure'),
+                const Tab(key: Key('onglet-regles'), icon: Icon(Icons.rule), text: 'Règles du jeu'),
                 const Tab(icon: Icon(Icons.palette_outlined), text: 'Apparence'),
                 const Tab(icon: Icon(Icons.mic_none), text: 'Dictée'),
                 const Tab(icon: Icon(Icons.public), text: 'Univers'),
@@ -69,6 +71,8 @@ class EcranReglages extends StatelessWidget {
               // et les interrupteurs ne suivraient pas les réglages modifiés.
               builder: (context, _) => TabBarView(children: [
                 if (projet != null) _Aventure(projet!),
+                // ignore: prefer_const_constructors
+                OngletRegles(ouverte: projet != null),
                 // ignore: prefer_const_constructors
                 _Apparence(),
                 // ignore: prefer_const_constructors
@@ -153,17 +157,10 @@ class _AventureState extends State<_Aventure> {
   Widget _difficulte(Reglages r) {
     final vue = Jeu.instance.vue;
     if (vue == null) return const SizedBox.shrink();
-    final difficulte = r.aventure?.difficulte ?? vue['difficulte'] as String;
     final cosy = vue['tonalite'] == 'cosy', mort = !cosy && (r.aventure?.mortDefinitive ?? vue['mort_definitive'] == true);
     return _section(context, 'Difficulté', aide: "Vaut dès que vous revenez au jeu, même en plein combat.", [
-      Wrap(spacing: 8, runSpacing: 4, children: [
-        for (final e in difficultes.entries)
-          ChoiceChip(key: Key('difficulte-${e.key}'), label: Text(e.value.$1), selected: difficulte == e.key, onSelected: (_) => setState(() {
-              r.modifier((r) => r.aventure?.difficulte = e.key);
-            })),
-      ]),
-      const SizedBox(height: 6),
-      Text(difficultes[difficulte]!.$2),
+      ChoixDifficulte(regles: reglesDeLAventure(), changer: changerReglesDeLAventure),
+      TextButton.icon(onPressed: () => DefaultTabController.of(context).animateTo(OngletReglages.regles.index), icon: const Icon(Icons.rule, size: 18), label: const Text('Toutes les règles du jeu')),
       SwitchListTile(
         key: const Key('mort-definitive'),
         contentPadding: EdgeInsets.zero,
@@ -228,6 +225,8 @@ class _AventureState extends State<_Aventure> {
               r.modifier((r) => r.aventure?.typeMonde = v);
             }),
           ),
+          if (Jeu.instance.vue!['numero_monde'] case final String n)
+            Padding(padding: const EdgeInsets.only(top: 10), child: SelectableText('Numéro de ce monde : $n. Avec les mêmes règles, il redonne la même planète.')),
         ]),
       _section(context, 'Images, musiques et présentation', [for (final g in groupesAventure.keys) PropreAventure(g, nommer: true)],
           aide: "Activez une ligne pour que l'aventure ait ses propres choix, puis réglez-les dans l'onglet du même nom."),

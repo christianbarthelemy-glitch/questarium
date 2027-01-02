@@ -1,0 +1,583 @@
+{
+  "livres": {
+    "0": {
+      "chemin": "manuscrit/01-pays-des-hautes-herbes",
+      "titre": "Pays des Hautes Herbes"
+    }
+  },
+  "chapitres": {
+    "0": {
+      "chemin": "manuscrit/01-pays-des-hautes-herbes/01-chapitre-1",
+      "titre": "Chapitre 1"
+    }
+  },
+  "scenes": {
+    "1": {
+      "chemin": "manuscrit/01-pays-des-hautes-herbes/01-chapitre-1/001-les-granges.md",
+      "jusque": 13,
+      "empreinte": "0da54ea25ee94b081eff2413",
+      "retouchee": false
+    },
+    "14": {
+      "chemin": "manuscrit/01-pays-des-hautes-herbes/01-chapitre-1/002-orvanne.md",
+      "jusque": 17,
+      "empreinte": "315c79f86b538d8e02b2e383",
+      "retouchee": false
+    },
+    "18": {
+      "chemin": "manuscrit/01-pays-des-hautes-herbes/01-chapitre-1/003-les-granges.md",
+      "jusque": 31,
+      "empreinte": "8c9eaaf994014a718a9d13f4",
+      "retouchee": false
+    },
+    "32": {
+      "chemin": "manuscrit/01-pays-des-hautes-herbes/01-chapitre-1/004-grotte-des-noyes.md",
+      "jusque": 207,
+      "empreinte": "577cfe04735ac21a970d5ea8",
+      "retouchee": false
+    }
+  },
+  "fiches": {
+    "habitant:0": {
+      "chemin": "fiches/personnages/sedilie.md",
+      "champs": {
+        "nom": "Sédilie",
+        "genre": "Féminin",
+        "role": "Secondaire",
+        "metier": "forgeronne",
+        "caractere": "rusée",
+        "souvenirs": "Le groupe m'a fait peur pour me faire parler.",
+        "renseignements": "Orvanne (village) se trouve au nord de : Les Granges.",
+        "etat": "sur ses gardes envers le groupe",
+        "pv_max": 13,
+        "force": 7,
+        "agilite": 5,
+        "constitution": 5,
+        "intelligence": 5,
+        "volonte": 4,
+        "charisme": 6,
+        "combat_rapproche": 2,
+        "combat_distance": 0,
+        "esquive": 0,
+        "athletisme": 0,
+        "discretion": 0,
+        "perception": 0,
+        "survie": 0,
+        "soins": 0,
+        "savoir": 0,
+        "artisanat": 3,
+        "persuasion": 0,
+        "intimidation": 0,
+        "tromperie": 0,
+        "commandement": 0,
+        "pouvoir": 0,
+        "lieu": "fiches/lieux/les-granges.md",
+        "race": "fiches/races/humain.md"
+      }
+    },
+    "habitant:1": {
+      "chemin": "fiches/personnages/thierry.md",
+      "champs": {
+        "nom": "Thierry",
+        "genre": "Masculin",
+        "role": "Secondaire",
+        "metier": "érudit",
+        "caractere": "bavard",
+        "souvenirs": "Le groupe a essayé de me mentir.",
+        "etat": "sur ses gardes envers le groupe",
+        "pv_max": 11,
+        "force": 4,
+        "agilite": 5,
+        "constitution": 4,
+        "intelligence": 5,
+        "volonte": 6,
+        "charisme": 4,
+        "combat_rapproche": 0,
+        "combat_distance": 0,
+        "esquive": 0,
+        "athletisme": 0,
+        "discretion": 0,
+        "perception": 1,
+        "survie": 0,
+        "soins": 0,
+        "savoir": 3,
+        "artisanat": 0,
+        "persuasion": 0,
+        "intimidation": 0,
+        "tromperie": 0,
+        "commandement": 0,
+        "pouvoir": 2,
+        "lieu": "fiches/lieux/les-granges.md",
+        "race": "fiches/races/humain.md"
+      }
+    },
+    "habitant:10": {
+      "chemin": "fiches/personnages/brunna.md",
+      "champs": {
+        "nom": "Brunna",
+        "genre": "Féminin",
+        "role": "Secondaire",
+        "metier": "aubergiste",
+        "caractere": "méfiante",
+        "etat": "neutre envers le groupe",
+        "pv_max": 20,
+        "force": 5,
+        "agilite": 4,
+        "constitution": 7,
+        "intelligence": 5,
+        "volonte": 6,
+        "charisme": 4,
+        "combat_rapproche": 0,
+        "combat_distance": 0,
+        "esquive": 0,
+        "athletisme": 0,
+        "discretion": 0,
+        "perception": 2,
+        "survie": 0,
+        "soins": 0,
+        "savoir": 0,
+        "artisanat": 1,
+        "persuasion": 3,
+        "intimidation": 0,
+        "tromperie": 0,
+        "commandement": 0,
+        "pouvoir": 0,
+        "lieu": "fiches/lieux/orvanne.md",
+        "race": "fiches/races/nain.md"
+      }
+    },
+    "habitant:11": {
+      "chemin": "fiches/personnages/gauvain.md",
+      "champs": {
+        "nom": "Gauvain",
+        "genre": "Masculin",
+        "role": "Secondaire",
+        "metier": "tisserand",
+        "caractere": "mélancolique",
+        "etat": "bien disposé envers vous envers le groupe",
+        "pv_max": 11,
+        "force": 4,
+        "agilite": 7,
+        "constitution": 4,
+        "intelligence": 5,
+        "volonte": 5,
+        "charisme": 4,
+        "combat_rapproche": 0,
+        "combat_distance": 0,
+        "esquive": 0,
+        "athletisme": 0,
+        "discretion": 0,
+        "perception": 2,
+        "survie": 0,
+        "soins": 0,
+        "savoir": 0,
+        "artisanat": 3,
+        "persuasion": 0,
+        "intimidation": 1,
+        "tromperie": 0,
+        "commandement": 0,
+        "pouvoir": 0,
+        "lieu": "fiches/lieux/orvanne.md",
+        "race": "fiches/races/humain.md"
+      }
+    },
+    "habitant:5": {
+      "chemin": "fiches/personnages/fulbert.md",
+      "champs": {
+        "nom": "Fulbert",
+        "genre": "Masculin",
+        "role": "Secondaire",
+        "metier": "prêtre",
+        "caractere": "rusé",
+        "etat": "sur ses gardes envers le groupe",
+        "pv_max": 15,
+        "force": 5,
+        "agilite": 6,
+        "constitution": 6,
+        "intelligence": 7,
+        "volonte": 5,
+        "charisme": 6,
+        "combat_rapproche": 1,
+        "combat_distance": 0,
+        "esquive": 0,
+        "athletisme": 0,
+        "discretion": 0,
+        "perception": 0,
+        "survie": 0,
+        "soins": 2,
+        "savoir": 3,
+        "artisanat": 0,
+        "persuasion": 0,
+        "intimidation": 0,
+        "tromperie": 0,
+        "commandement": 0,
+        "pouvoir": 0,
+        "lieu": "fiches/lieux/franchebourg.md",
+        "race": "fiches/races/humain.md"
+      }
+    },
+    "heros:0": {
+      "chemin": "fiches/personnages/heros-guerrier.md",
+      "champs": {
+        "nom": "Héros guerrier",
+        "genre": "Non précisé",
+        "role": "Protagoniste",
+        "metier": "Guerrier",
+        "apparence": "Un guerrier balafré.",
+        "arme": "Épée",
+        "armure": "Cotte de mailles",
+        "pv": 26,
+        "energie": 0,
+        "pv_max": 26,
+        "force": 8,
+        "agilite": 5,
+        "constitution": 7,
+        "intelligence": 4,
+        "volonte": 5,
+        "charisme": 4,
+        "combat_rapproche": 3,
+        "combat_distance": 0,
+        "esquive": 1,
+        "athletisme": 2,
+        "discretion": 0,
+        "perception": 0,
+        "survie": 0,
+        "soins": 0,
+        "savoir": 0,
+        "artisanat": 0,
+        "persuasion": 0,
+        "intimidation": 1,
+        "tromperie": 0,
+        "commandement": 1,
+        "pouvoir": 0
+      }
+    },
+    "heros:1": {
+      "chemin": "fiches/personnages/heros-mage.md",
+      "champs": {
+        "nom": "Héros mage",
+        "genre": "Non précisé",
+        "role": "Protagoniste",
+        "metier": "Mage",
+        "apparence": "Un mage balafré.",
+        "arme": "Épée",
+        "armure": "Robe épaisse",
+        "pv": 13,
+        "energie": 0,
+        "pv_max": 22,
+        "force": 3,
+        "agilite": 5,
+        "constitution": 5,
+        "intelligence": 8,
+        "volonte": 8,
+        "charisme": 4,
+        "combat_rapproche": 0,
+        "combat_distance": 0,
+        "esquive": 1,
+        "athletisme": 0,
+        "discretion": 0,
+        "perception": 1,
+        "survie": 0,
+        "soins": 0,
+        "savoir": 3,
+        "artisanat": 0,
+        "persuasion": 0,
+        "intimidation": 0,
+        "tromperie": 0,
+        "commandement": 0,
+        "pouvoir": 3,
+        "relations": [
+          {
+            "fiche": "fiches/personnages/heros-guerrier.md",
+            "type": "ami de"
+          }
+        ]
+      }
+    },
+    "heros:2": {
+      "chemin": "fiches/personnages/heros-voleur.md",
+      "champs": {
+        "nom": "Héros voleur",
+        "genre": "Non précisé",
+        "role": "Protagoniste",
+        "metier": "Voleur",
+        "apparence": "Un voleur balafré.",
+        "arme": "Dagues de lancer",
+        "armure": "Armure de cuir",
+        "pv": 22,
+        "energie": 0,
+        "pv_max": 22,
+        "force": 4,
+        "agilite": 9,
+        "constitution": 5,
+        "intelligence": 6,
+        "volonte": 4,
+        "charisme": 5,
+        "combat_rapproche": 0,
+        "combat_distance": 1,
+        "esquive": 2,
+        "athletisme": 0,
+        "discretion": 2,
+        "perception": 0,
+        "survie": 0,
+        "soins": 0,
+        "savoir": 0,
+        "artisanat": 2,
+        "persuasion": 0,
+        "intimidation": 0,
+        "tromperie": 1,
+        "commandement": 0,
+        "pouvoir": 0,
+        "relations": [
+          {
+            "fiche": "fiches/personnages/heros-guerrier.md",
+            "type": "ami de"
+          },
+          {
+            "fiche": "fiches/personnages/heros-mage.md",
+            "type": "ami de"
+          }
+        ]
+      }
+    },
+    "heros:3": {
+      "chemin": "fiches/personnages/lirael.md",
+      "champs": {
+        "nom": "Lirael",
+        "genre": "Féminin",
+        "role": "Protagoniste",
+        "metier": "Chasseuse",
+        "arme": "Arc",
+        "armure": "Armure de cuir",
+        "pv": 13,
+        "energie": 0,
+        "pv_max": 20,
+        "force": 4,
+        "agilite": 8,
+        "constitution": 4,
+        "intelligence": 6,
+        "volonte": 4,
+        "charisme": 4,
+        "combat_rapproche": 0,
+        "combat_distance": 3,
+        "esquive": 0,
+        "athletisme": 0,
+        "discretion": 0,
+        "perception": 1,
+        "survie": 2,
+        "soins": 0,
+        "savoir": 0,
+        "artisanat": 0,
+        "persuasion": 0,
+        "intimidation": 0,
+        "tromperie": 0,
+        "commandement": 0,
+        "pouvoir": 0,
+        "caractere": "jovial",
+        "but": "Réparer le toit avant les grandes pluies",
+        "race": "fiches/races/elfe.md",
+        "relations": [
+          {
+            "fiche": "fiches/personnages/heros-guerrier.md",
+            "type": "ami de"
+          },
+          {
+            "fiche": "fiches/personnages/heros-mage.md",
+            "type": "ami de"
+          },
+          {
+            "fiche": "fiches/personnages/heros-voleur.md",
+            "type": "ami de"
+          }
+        ]
+      },
+      "habitant": 2
+    },
+    "lieu:0": {
+      "chemin": "fiches/lieux/les-granges.md",
+      "champs": {
+        "nom": "Les Granges",
+        "sorte": "Village",
+        "contree": "Pays des Hautes Herbes",
+        "description": "Des champs, un moulin, une auberge à l'enseigne écaillée."
+      }
+    },
+    "lieu:1": {
+      "chemin": "fiches/lieux/franchebourg.md",
+      "champs": {
+        "nom": "Franchebourg",
+        "sorte": "Ville",
+        "contree": "Pays des Hautes Herbes"
+      }
+    },
+    "lieu:4": {
+      "chemin": "fiches/lieux/orvanne.md",
+      "champs": {
+        "nom": "Orvanne",
+        "sorte": "Village",
+        "contree": "Pays des Hautes Herbes",
+        "description": "Des champs, un moulin, une auberge à l'enseigne écaillée."
+      }
+    },
+    "lieu:5": {
+      "chemin": "fiches/lieux/prison-de-sel.md",
+      "champs": {
+        "nom": "Prison de Sel",
+        "sorte": "Forteresse",
+        "contree": "Pays des Hautes Herbes"
+      }
+    },
+    "lieu:6": {
+      "chemin": "fiches/lieux/grotte-des-noyes.md",
+      "champs": {
+        "nom": "Grotte des Noyés",
+        "sorte": "Grotte",
+        "contree": "Pays des Hautes Herbes",
+        "description": "Une gueule de pierre d'où sort un souffle froid."
+      }
+    },
+    "quete:0": {
+      "chemin": "fiches/quetes/rapporter-la-dague-de-verre.md",
+      "champs": {
+        "nom": "Rapporter la dague de verre",
+        "etat": "En cours",
+        "description": "On dit que la dague de verre se trouve encore au plus profond d'un lieu nommé “Prison de Sel”.",
+        "donneur": "fiches/personnages/sedilie.md",
+        "lieu": "fiches/lieux/prison-de-sel.md"
+      }
+    },
+    "quete:1": {
+      "chemin": "fiches/quetes/rapporter-le-diademe-detain.md",
+      "champs": {
+        "nom": "Rapporter le diadème d'étain",
+        "etat": "Accomplie",
+        "description": "On dit que le diadème d'étain se trouve encore au plus profond d'un lieu nommé “Grotte des Noyés”.",
+        "donneur": "fiches/personnages/fulbert.md",
+        "lieu": "fiches/lieux/grotte-des-noyes.md"
+      }
+    },
+    "race:0": {
+      "chemin": "fiches/races/humain.md",
+      "champs": {
+        "nom": "Humain",
+        "feminin": "Humaine",
+        "apparence": "Taille moyenne, traits et teints très variés, sans signe distinctif.",
+        "description": "Le peuple le plus nombreux, curieux et pressé : ses vies sont courtes. On en trouve partout, dans tous les métiers.",
+        "particularites": "Polyvalent : aucun point fort imposé, aucun point faible."
+      }
+    },
+    "race:1": {
+      "chemin": "fiches/races/elfe.md",
+      "champs": {
+        "nom": "Elfe",
+        "feminin": "Elfe",
+        "apparence": "Grand et élancé, visage fin, oreilles longues et pointues, yeux clairs très brillants.",
+        "description": "Un peuple ancien des forêts, qui vit plusieurs siècles, garde de vieilles rancunes et trouve les humains bien pressés.",
+        "particularites": "Vit plusieurs siècles. Voit dans la pénombre et entend de loin.",
+        "force": -1,
+        "agilite": 1,
+        "constitution": -1,
+        "intelligence": 1,
+        "perception": 1,
+        "don_initiative": 1,
+        "don_penombre": 10
+      }
+    },
+    "race:2": {
+      "chemin": "fiches/races/nain.md",
+      "champs": {
+        "nom": "Nain",
+        "feminin": "Naine",
+        "apparence": "Petit et très large d'épaules, mains épaisses, barbe ou cheveux tressés avec des anneaux de métal.",
+        "description": "Un peuple des montagnes, de mineurs et de forgerons. La parole donnée y vaut un contrat, et l'insulte aussi.",
+        "particularites": "Encaisse les coups et résiste aux poisons. Voit dans l'obscurité des mines.",
+        "agilite": -1,
+        "constitution": 2,
+        "charisme": -1,
+        "artisanat": 1,
+        "don_vie": 3,
+        "don_penombre": 10
+      }
+    },
+    "race:3": {
+      "chemin": "fiches/races/halfelin.md",
+      "champs": {
+        "nom": "Halfelin",
+        "feminin": "Halfeline",
+        "apparence": "Haut comme un enfant de dix ans, joues rondes, cheveux bouclés, pieds nus et velus.",
+        "description": "Un peuple des collines, gourmand, hospitalier, et bien plus courageux qu'il n'en a l'air.",
+        "particularites": "Passe inaperçu. Récupère vite avec un bon repas et une nuit de sommeil.",
+        "force": -2,
+        "agilite": 2,
+        "constitution": -1,
+        "charisme": 1,
+        "discretion": 1,
+        "don_repos": 20
+      }
+    },
+    "race:4": {
+      "chemin": "fiches/races/gnome.md",
+      "champs": {
+        "nom": "Gnome",
+        "feminin": "Gnome",
+        "apparence": "Très petit, grand nez, sourcils broussailleux, cheveux de couleurs vives en bataille.",
+        "description": "Un peuple d'inventeurs et d'érudits, bavard, distrait, qui démonte tout ce qu'il ne comprend pas.",
+        "particularites": "La magie lui vient facilement : plus d'énergie pour ses pouvoirs.",
+        "force": -1,
+        "constitution": -1,
+        "intelligence": 2,
+        "savoir": 1,
+        "don_energie": 1
+      }
+    },
+    "race:5": {
+      "chemin": "fiches/races/demi-orc.md",
+      "champs": {
+        "nom": "Demi-orc",
+        "feminin": "Demi-orque",
+        "apparence": "Grand et massif, peau gris-vert, mâchoire forte, canines inférieures qui dépassent.",
+        "description": "Né entre deux peuples et mal accueilli par les deux. Beaucoup deviennent gardes, chasseurs ou mercenaires.",
+        "particularites": "Tient debout quand d'autres seraient tombés.",
+        "force": 2,
+        "intelligence": -1,
+        "charisme": -1,
+        "intimidation": 1,
+        "don_vie": 4,
+        "don_penombre": 5
+      }
+    },
+    "race:6": {
+      "chemin": "fiches/races/sang-dragon.md",
+      "champs": {
+        "nom": "Sang-dragon",
+        "feminin": "Sang-dragon",
+        "apparence": "Silhouette humaine de haute taille couverte d'écailles colorées, tête de dragon, yeux fendus, sans ailes.",
+        "description": "Un peuple rare et fier, qui se dit descendant des premiers dragons et vit en clans très stricts.",
+        "particularites": "Ses écailles arrêtent une partie des coups.",
+        "force": 1,
+        "agilite": -1,
+        "volonte": 1,
+        "charisme": -1,
+        "commandement": 1,
+        "don_protection": 1
+      }
+    },
+    "race:7": {
+      "chemin": "fiches/races/felide.md",
+      "champs": {
+        "nom": "Félide",
+        "feminin": "Félide",
+        "apparence": "Silhouette humaine souple couverte d'un pelage ras tigré ou tacheté, tête de chat, longue queue.",
+        "description": "Un peuple nomade de marchands et de conteurs venus du sud, curieux de tout et attaché à rien.",
+        "particularites": "Retombe sur ses pattes et réagit avant tout le monde.",
+        "agilite": 2,
+        "constitution": -1,
+        "volonte": -1,
+        "athletisme": 1,
+        "don_initiative": 2,
+        "don_penombre": 10
+      }
+    }
+  },
+  "modeles": 3
+}

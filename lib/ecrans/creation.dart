@@ -8,6 +8,9 @@ import '../widgets/choix_monde.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
+import '../regles.dart';
+import '../reglages.dart';
+import 'regles_jeu.dart';
 
 const _caracs = <String, String>{
   'force': 'Force',
@@ -106,7 +109,8 @@ class _EcranCreationState extends State<EcranCreation> {
   final _titre = TextEditingController(text: 'Ma première aventure');
   final _debut = TextEditingController();
   String _tonalite = 'serieuse';
-  String _difficulte = 'normal';
+  ReglesJeu _regles = ReglesJeu.depuisJson(Reglages.instance.reglesDefaut).copie();
+  int _numero = numeroAuHasard();
   bool _mort = true;
   String _monde = 'continents';
   final _groupe = <_Heros>[];
@@ -147,7 +151,8 @@ class _EcranCreationState extends State<EcranCreation> {
         'titre': _titre.text,
         'theme': _theme['id'],
         'tonalite': _tonalite,
-        'difficulte': _difficulte,
+        'difficulte': _regles.difficulte,
+        'regles': _regles.regles,
         'mort_definitive': _mort && _tonalite != 'cosy',
         'type_monde': _monde,
         'debut': _debut.text,
@@ -188,7 +193,7 @@ class _EcranCreationState extends State<EcranCreation> {
 
   Future<void> _commencer() async {
     setState(() => _envoi = true);
-    final erreur = await Jeu.instance.creer(_options());
+    final erreur = await Jeu.instance.creer(_options(), _numero);
     if (!mounted) return;
     setState(() => _envoi = false);
     if (erreur != null) return montrerErreur(context, erreur);
@@ -228,18 +233,35 @@ class _EcranCreationState extends State<EcranCreation> {
                 Text('${_theme['nom']} : ${_theme['description']}'),
                 titre('Monde'),
                 ChoixMonde(valeur: _monde, choisir: (v) => setState(() => _monde = v)),
+                const SizedBox(height: 14),
+                LayoutBuilder(
+                  builder: (context, c) => SizedBox(
+                    width: min(c.maxWidth, 700),
+                    child: ApercuRegles(regles: _regles, numero: _numero, typeMonde: _monde, choisir: (n) => setState(() => _numero = n), large: false, donjon: false),
+                  ),
+                ),
                 titre('Tonalité'),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   for (final e in tonalites.entries)
                     ChoiceChip(label: Text(e.value), selected: _tonalite == e.key, onSelected: (_) => setState(() => _tonalite = e.key)),
                 ]),
                 titre('Difficulté'),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final e in difficultes.entries)
-                    ChoiceChip(label: Text(e.value.$1), selected: _difficulte == e.key, onSelected: (_) => setState(() => _difficulte = e.key)),
-                ]),
+                ChoixDifficulte(regles: _regles, changer: (r) => setState(() => _regles = r)),
                 const SizedBox(height: 8),
-                Text(difficultes[_difficulte]!.$2),
+                OutlinedButton.icon(
+                  key: const Key('regles-creation'),
+                  onPressed: () async {
+                    final choisi = await Navigator.of(context).push(MaterialPageRoute<(ReglesJeu, int)>(builder: (_) => PageRegles(regles: _regles, numero: _numero, typeMonde: _monde)));
+                    if (choisi != null && mounted) {
+                      setState(() {
+                        _regles = choisi.$1;
+                        _numero = choisi.$2;
+                      });
+                    }
+                  },
+                  icon: const Icon(Icons.rule),
+                  label: const Text('Changer les règles du jeu'),
+                ),
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -433,6 +455,7 @@ class _CarteHeros extends StatelessWidget {
             tilePadding: EdgeInsets.zero,
             childrenPadding: const EdgeInsets.only(top: 8),
             shape: const Border(),
+            expandedAlignment: Alignment.topLeft,
             title: const Text("Régler l'apparence du portrait"),
             expandedCrossAxisAlignment: CrossAxisAlignment.start,
             children: [

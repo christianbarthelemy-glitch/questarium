@@ -123,8 +123,9 @@ class Jeu extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<String?> creer(Json options) async {
-    final graine = BigInt.from(Random.secure().nextInt(1 << 32)) << 20 | BigInt.from(Random.secure().nextInt(1 << 20));
+  /// [numero] : le numéro du monde. Le même, avec les mêmes règles, redonne le même monde.
+  Future<String?> creer(Json options, [int? numero]) async {
+    final graine = BigInt.from(numero ?? Random.secure().nextInt(999999999) + 1);
     final dossier = (await dossierRomans()).path;
     await dossierModelesAppli();
     await _liberer();
