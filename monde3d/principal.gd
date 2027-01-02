@@ -168,6 +168,7 @@ func _etat(e, retour: bool) -> void:
 	if retour or premier:
 		place = false
 		suspendu = false
+		pas = 0.0
 	if not place:
 		pos = Vector3(e.x, 0, e.z)
 		metres = 0.0
@@ -228,6 +229,8 @@ func _notification(quoi: int) -> void:
 func _process(delta: float) -> void:
 	reseau.ecouter()
 	_mesurer(delta)
+	if options.has("promenade") and Engine.get_process_frames() % 20 == 0:
+		print("ESSAI image ", Engine.get_process_frames(), " place ", place, " pays ", pays.complet, " pas ", pas, " durée ", snappedf(delta, 0.01))
 	if not place: return
 	pays.suivre(pos, delta)
 	if pays.complet:

@@ -44,11 +44,14 @@ void main() {
 
     Future<void> promenade() async {
       Paysage.instance.mesures = null;
-      expect(await Paysage.instance.ouvrir(essai: const {'promenade': 30}), isNull);
+      expect(await Paysage.instance.ouvrir(essai: const {'promenade': 15, 'qualite': 0}), isNull);
       expect(Paysage.instance.ouvert, isTrue);
-      for (var i = 0; i < 3000 && Paysage.instance.ouvert; i++) {
-        await t.pump(const Duration(milliseconds: 100));
+      for (var i = 0; i < 3600 && Paysage.instance.ouvert; i++) {
+        // Sur iPad, le paysage couvre l'application : Flutter ne dessine plus, et attendre une image bloquerait.
+        Platform.isIOS ? await Future<void>.delayed(const Duration(milliseconds: 100)) : await t.pump(const Duration(milliseconds: 100));
+        if (i % 100 == 0) debugPrint('ESSAI ${i ~/ 10} s');
       }
+      if (Platform.isIOS) await Future<void>.delayed(const Duration(seconds: 3));
       expect(Paysage.instance.erreur, isNull);
       expect(Paysage.instance.ouvert, isFalse, reason: 'le héros doit avoir marché puis être revenu');
       debugPrint('MESURES ${Paysage.instance.mesures}');
