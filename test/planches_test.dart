@@ -48,13 +48,37 @@ void main() {
       for (final temps in ['brouillard', 'orage', 'nuages bas']) (PeintreDecor(Ambiance(genre: 'village', milieu: '', heure: 9, meteo: temps, graine: 8)), s),
       (const PeintreDecorSousTerre(), s),
     ], 2498);
+    await planche(t, 'decors-neufs', [
+      for (final m in ['neige', 'savane', 'jungle', 'cote', 'plaine', 'desert']) (PeintreDecor(Ambiance(genre: 'sauvage', milieu: m, heure: 11, meteo: 'ciel clair', graine: m.length + 3)), s),
+      for (final w in ['neige', 'tempête de neige', 'vent de sable', 'chaleur écrasante', 'averses', 'pluie battante', 'ciel étoilé', 'froid mordant'])
+        (PeintreDecor(Ambiance(genre: 'village', milieu: '', heure: w == 'ciel étoilé' ? 23 : 13, meteo: w, graine: 8, saison: w.contains('froid') ? 'hiver' : 'été', nature: w == 'vent de sable' ? 'desert' : w == 'chaleur écrasante' ? 'savane' : w == 'averses' ? 'jungle' : '')), s),
+      (PeintreDecor(const Ambiance(genre: 'sauvage', milieu: 'foret', heure: 12, meteo: 'ciel clair', graine: 4, saison: 'automne')), s),
+      (PeintreDecor(const Ambiance(genre: 'sauvage', milieu: 'foret', heure: 16.6, meteo: 'ciel clair', graine: 4, saison: 'hiver', lever: 8.5, coucher: 16.5)), s),
+    ], 1880);
   });
 
   testWidgets('tous les visages', (t) async {
     const s = Size(150, 150);
     const races = ['humain', 'elfe', 'nain', 'halfelin', 'gnome', 'demi-orc', 'sang-dragon', 'felide'];
     const roles = ['guerrier', 'rodeur', 'mage', 'voleur', 'soigneur', 'barde', 'aubergiste', 'forgeron', 'marchand', 'pretre', 'erudit', 'meunier'];
-    const monstres = ['gobelin', 'bandit', 'loup', 'araignee', 'squelette', 'orque', 'troll', 'capitaine', 'liche', 'reine-araignee', 'drake', 'garde', 'grand-adversaire', 'inconnu'];
+    const monstres = ['gobelin', 'bandit', 'loup', 'araignee', 'squelette', 'orque', 'troll', 'capitaine', 'liche', 'reine-araignee', 'drake', 'garde', 'grand-adversaire', 'inconnu', 'scorpion', 'hyene', 'serpent', 'fauve', 'ours-blanc', 'loup-blanc', 'crabe'];
+    Visage decrit(String nom, String genre, String role, Map<String, String> traits, [String espece = 'humain']) => Visage(nom: nom, espece: espece, genre: genre, role: role, traits: traits);
+    await planche(t, 'visages-decrits', [
+      for (final v in [
+        decrit('Hildegarde', 'feminin', 'guerriere', const {'cheveux': 'blonds', 'coiffure': 'courts', 'tenue': 'plaques', 'yeux': 'bleus'}),
+        decrit('Aldric', 'masculin', 'guerrier', const {'cheveux': 'gris', 'barbe': 'longue', 'age': 'vieux', 'tenue': 'mailles', 'cicatrice': 'oeil'}),
+        decrit('Mira', 'feminin', 'voleuse', const {'cheveux': 'noirs', 'coiffure': 'tresses', 'peau': 'brune', 'tenue': 'cuir', 'cicatrice': 'bandeau'}),
+        decrit('Yves', 'masculin', 'mage', const {'coiffure': 'chauve', 'barbe': 'courte', 'cheveux': 'blancs', 'tenue': 'tissu', 'coiffe': 'aucune'}),
+        decrit('Lina', 'feminin', 'barde', const {'cheveux': 'roux', 'coiffure': 'boucles', 'yeux': 'verts', 'coiffe': 'aucune', 'tenue': 'tissu'}),
+        decrit('Bran', 'masculin', 'rodeur', const {'cheveux': 'bruns', 'coiffure': 'attaches', 'barbe': 'moustache', 'tenue': 'cuir', 'cicatrice': 'joue'}),
+        decrit('Oda', 'feminin', 'guerriere', const {'coiffure': 'ras', 'cheveux': 'noirs', 'peau': 'noire', 'tenue': 'plaques'}),
+        decrit('Garde', 'masculin', 'garde', const {'coiffe': 'casque', 'tenue': 'mailles', 'barbe': 'aucune'}),
+        decrit('Syl', 'feminin', 'rodeuse', const {'cheveux': 'violets', 'coiffure': 'longs', 'peau': 'pale', 'coiffe': 'capuche', 'tenue': 'cuir'}, 'elfe'),
+        decrit('Rok', 'masculin', 'guerrier', const {'peau': 'rouge', 'tenue': 'plaques', 'yeux': 'bleus'}, 'sang-dragon'),
+      ])
+        (PeintreVisage(v), const Size(220, 220)),
+      for (final m in ['scorpion', 'hyene', 'serpent', 'fauve', 'ours-blanc', 'loup-blanc', 'crabe']) (PeintreVisage(Visage.adversaire(m, m)), const Size(220, 220)),
+    ], 1350);
     await planche(t, 'visages', [
       for (final r in races)
         for (final (i, m) in roles.indexed) (PeintreVisage(Visage(nom: '$r$m', espece: r, genre: i.isEven ? 'feminin' : 'masculin', role: m)), s),

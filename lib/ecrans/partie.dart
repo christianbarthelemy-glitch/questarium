@@ -5,6 +5,7 @@ import '../musique.dart';
 import '../reglages.dart';
 import '../stockage.dart';
 import '../widgets/ambiance.dart';
+import '../widgets/apparence.dart';
 import '../widgets/blocs.dart';
 import '../widgets/cartes.dart';
 import '../widgets/choix.dart';
@@ -464,7 +465,10 @@ class _PanneauLieu extends StatelessWidget {
         for (final h in habitants)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Portrait.de(h),
+            leading: Tooltip(
+              message: 'Régler son apparence',
+              child: InkWell(key: Key('visage-${h['numero']}'), customBorder: const CircleBorder(), onTap: () => ouvrirApparence(context, 'habitant:${h['numero']}'), child: Portrait.de(h)),
+            ),
             title: Text(h['nom'] as String),
             subtitle: Text([h['metier'], if (h['race'] != '') h['race'], h['temperament'], h['attitude'], if (h['suit'] == true) 'vous accompagne'].join(', ') +
                 [

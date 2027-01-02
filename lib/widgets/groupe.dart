@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
+import 'apparence.dart';
 import 'blocs.dart';
 import 'image_partie.dart';
 import 'visages.dart';
@@ -209,6 +210,7 @@ class FicheHeros extends StatelessWidget {
                   ),
                 ),
               ),
+            TextButton.icon(key: const Key('apparence'), onPressed: () => ouvrirApparence(context, 'heros:$numero'), icon: const Icon(Icons.face_retouching_natural, size: 18), label: const Text('Régler son apparence')),
             BoutonDessiner(sujet: {'type': 'heros', 'numero': numero}, texte: portrait.isEmpty ? 'Dessiner son portrait' : 'Refaire son portrait'),
             if ((h['description'] as String).isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(h['description'] as String)),
             if (h['race'] != '')

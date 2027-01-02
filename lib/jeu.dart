@@ -246,6 +246,11 @@ class Jeu extends ChangeNotifier {
   /// Fait entrer dans la partie ce qui a été corrigé dans les fiches de l'univers.
   Future<String?> relireFiches() => _appeler(noyau.relireFiches);
 
+  Future<String?> reglerApparence(String cible, Map<String, String> traits) => _appeler(() => noyau.reglerApparence(cible: cible, traits: jsonEncode(traits)));
+  Future<String?> nommerLieu(int lieu, String nom) => _appeler(() => noyau.nommerLieu(lieu: lieu, nom: nom));
+  Future<String?> nommerRepere(int x, int y, String nom) => _appeler(() => noyau.nommerRepere(x: x, y: y, nom: nom));
+  Future<String?> reglerZone(int contree, Map<String, int> reglages) => _appeler(() => noyau.reglerZone(contree: contree, reglages: jsonEncode(reglages)));
+
   static Future<String?> ficheDe(String cle) => noyau.ficheDe(cle: cle);
 
   // ------------------------------------------------------------------ images

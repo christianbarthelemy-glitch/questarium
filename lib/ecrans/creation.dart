@@ -2,6 +2,7 @@
 import 'dart:math';
 import '../widgets/image_partie.dart' show Portrait;
 import '../widgets/visages.dart';
+import '../widgets/apparence.dart';
 import '../widgets/choix_monde.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -37,6 +38,14 @@ class _Heros {
   String race = 'humain';
   final raceNom = TextEditingController();
   final raceDescription = TextEditingController();
+
+  /// L'apparence réglée à la main, et celle que l'IA a remplie avec la description.
+  Traits traits = {}, traitsIa = {};
+  Traits get vus {
+    final t = traitsDecrits(description.text, main: traits, ia: traitsIa);
+    final porte = const {'robe': 'tissu', 'cuir': 'cuir', 'mailles': 'mailles', 'plates': 'plaques'}[archetype['armure']];
+    return {'tenue': ?porte, ...t};
+  }
   late Map<String, int> caracs;
   late Map<String, int> competences;
 
@@ -55,6 +64,8 @@ class _Heros {
     nom.text = f['nom'] as String;
     description.text = f['description'] as String;
     genre = f['genre'] as String;
+    traits = traitsDe(f['traits']);
+    traitsIa = traitsDe(f['traits_ia']);
     final lue = f['race'] as String? ?? '';
     race = races.any((r) => r['id'] == lue) ? lue : autreRace;
     if (race == autreRace) raceNom.text = lue;
@@ -75,6 +86,8 @@ class _Heros {
         'race': race == autreRace ? raceNom.text.trim() : race,
         if (race == autreRace) 'race_description': raceDescription.text,
         'description': description.text,
+        'traits': traits,
+        'traits_ia': traitsIa,
         'archetype': archetype['id'],
         'caracs': caracs,
         'competences': {for (final e in competences.entries) if (e.value > 0) e.key: e.value},
@@ -369,8 +382,8 @@ class _CarteHeros extends StatelessWidget {
           Row(children: [
             // Son visage, qui change avec ce qu'on choisit.
             ListenableBuilder(
-              listenable: h.nom,
-              builder: (_, _) => Portrait(rayon: 34, visage: Visage(nom: h.nom.text, espece: h.race, genre: h.genre, role: Visage.simplifier(accorder(h.archetype['nom'] as String)))),
+              listenable: Listenable.merge([h.nom, h.description]),
+              builder: (_, _) => Portrait(rayon: 34, visage: Visage(nom: h.nom.text, espece: h.race, genre: h.genre, role: Visage.simplifier(accorder(h.archetype['nom'] as String)), traits: h.vus)),
             ),
             const SizedBox(width: 16),
             Expanded(child: TextField(controller: h.nom, maxLength: 40, decoration: const InputDecoration(labelText: 'Nom', counterText: ''))),
@@ -414,6 +427,27 @@ class _CarteHeros extends StatelessWidget {
             maxLines: 6,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(labelText: 'Apparence, passé, caractère (facultatif)', border: OutlineInputBorder(), alignLabelWithHint: true),
+          ),
+          ExpansionTile(
+            key: const Key('apparence'),
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(top: 8),
+            shape: const Border(),
+            title: const Text("Régler l'apparence du portrait"),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ListenableBuilder(
+                listenable: h.description,
+                builder: (_, _) => EditeurApparence(
+                  main: h.traits,
+                  vus: h.vus,
+                  changer: (t) {
+                    h.traits = t;
+                    changer();
+                  },
+                ),
+              ),
+            ],
           ),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,

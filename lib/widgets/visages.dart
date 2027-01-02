@@ -2,6 +2,7 @@
 // son métier et son nom. Le même personnage garde toujours le même visage.
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
@@ -9,7 +10,7 @@ import '../jeu.dart';
 /// De quoi dessiner quelqu'un.
 @immutable
 class Visage {
-  const Visage({required this.nom, this.espece = 'humain', this.genre = '', this.role = '', this.etat = ''});
+  const Visage({required this.nom, this.espece = 'humain', this.genre = '', this.role = '', this.etat = '', this.traits = const {}});
 
   /// Un héros ou un habitant.
   Visage.de(Json h)
@@ -19,6 +20,7 @@ class Visage {
           genre: '${h['genre'] ?? ''}',
           role: simplifier('${h['archetype'] ?? h['metier'] ?? ''}'),
           etat: '${h['etat'] ?? ''}',
+          traits: ((h['traits'] as Map?) ?? const {}).cast<String, String>(),
         );
 
   /// Un adversaire : sa sorte dit tout.
@@ -26,15 +28,18 @@ class Visage {
 
   final String nom, espece, genre, role, etat;
 
+  /// Ce que disent la description et les réglages du joueur ; le reste est tiré du nom.
+  final Map<String, String> traits;
+
   static String simplifier(String s) => s.toLowerCase().replaceAll(RegExp('[éèê]'), 'e').replaceAll('ô', 'o').replaceAll('â', 'a');
 
   /// Un nombre tiré du nom, pour varier les traits. Un « Gobelin 2 » n'est pas le « Gobelin 1 ».
   int get graine => nom.codeUnits.fold(17, (g, c) => (g * 31 + c) & 0x3FFFFFFF);
 
   @override
-  bool operator ==(Object other) => other is Visage && other.nom == nom && other.espece == espece && other.genre == genre && other.role == role && other.etat == etat;
+  bool operator ==(Object other) => other is Visage && other.nom == nom && other.espece == espece && other.genre == genre && other.role == role && other.etat == etat && mapEquals(other.traits, traits);
   @override
-  int get hashCode => Object.hash(nom, espece, genre, role, etat);
+  int get hashCode => Object.hash(nom, espece, genre, role, etat, Object.hashAllUnordered([for (final e in traits.entries) '${e.key}=${e.value}']));
 }
 
 /// Dessine sur un carré de cent de côté, mis à l'échelle.
@@ -42,6 +47,8 @@ class PeintreVisage extends CustomPainter {
   PeintreVisage(this.v) : _g = Random(v.graine);
   final Visage v;
   final Random _g;
+
+  String _dit(String cle) => v.traits[cle] ?? '';
 
   Paint _p(Color c) => Paint()..color = c;
   Paint _t(Color c, double l) => Paint()
@@ -70,9 +77,11 @@ class PeintreVisage extends CustomPainter {
     final (clair, fonce) = switch (v.espece) {
       'grand-adversaire' || 'liche' => (const Color(0xFF6B3550), const Color(0xFF1C0E1C)),
       'drake' => (const Color(0xFFC06A35), const Color(0xFF431A14)),
-      'loup' || 'squelette' => (const Color(0xFF7A879C), const Color(0xFF232C3B)),
+      'loup' || 'loup-blanc' || 'ours-blanc' || 'squelette' => (const Color(0xFF7A879C), const Color(0xFF232C3B)),
       'araignee' || 'reine-araignee' => (const Color(0xFF7C6A88), const Color(0xFF251D2E)),
       'gobelin' || 'troll' || 'orque' => (const Color(0xFF9A8F58), const Color(0xFF35301F)),
+      'scorpion' || 'serpent' || 'hyene' || 'fauve' => (const Color(0xFFDDB070), const Color(0xFF6E4526)),
+      'crabe' => (const Color(0xFF8FB7BF), const Color(0xFF2E5563)),
       'bandit' || 'capitaine' => (const Color(0xFFA0785A), const Color(0xFF38271F)),
       _ => _un(const [
           (Color(0xFFE7C98F), Color(0xFF9A6A3A)),
@@ -85,7 +94,21 @@ class PeintreVisage extends CustomPainter {
     c.drawRect(cadre, Paint()..shader = RadialGradient(center: const Alignment(-0.2, -0.4), radius: 0.95, colors: [clair, fonce]).createShader(cadre));
     switch (v.espece) {
       case 'loup':
-        _loup(c);
+        _loup(c, _un(const [Color(0xFF7D7F86), Color(0xFF5C5552), Color(0xFF92887C)]));
+      case 'loup-blanc':
+        _loup(c, const Color(0xFFE6EAEE));
+      case 'hyene':
+        _loup(c, const Color(0xFFB8935E), taches: true);
+      case 'ours-blanc':
+        _ours(c, const Color(0xFFEFEBE0));
+      case 'fauve':
+        _ours(c, const Color(0xFFD29A4E), fauve: true);
+      case 'scorpion':
+        _scorpion(c);
+      case 'serpent':
+        _serpent(c);
+      case 'crabe':
+        _crabe(c);
       case 'araignee' || 'reine-araignee':
         _araignee(c, reine: v.espece != 'araignee');
       case 'drake':
@@ -118,9 +141,10 @@ class PeintreVisage extends CustomPainter {
     final nain = e == 'nain', elfe = e == 'elfe', gnome = e == 'gnome';
     final hostile = gobelin || orque || troll || e == 'grand-adversaire';
     final femme = v.genre == 'feminin' || (v.genre != 'masculin' && !hostile && _g.nextBool());
-    final vieux = !hostile && (r == 'erudit' || r == 'pretre' ? _g.nextDouble() < 0.6 : _g.nextDouble() < 0.16);
+    final tireVieux = !hostile && (r == 'erudit' || r == 'pretre' ? _g.nextDouble() < 0.6 : _g.nextDouble() < 0.16);
+    final vieux = switch (_dit('age')) { 'vieux' => true, '' => tireVieux && const {'', 'gris', 'blancs'}.contains(_dit('cheveux')), _ => false };
 
-    final peau = _un(switch (e) {
+    final tirePeau = _un(switch (e) {
       'elfe' => const [Color(0xFFF3DCC6), Color(0xFFE9C9A4), Color(0xFFC99A72), Color(0xFFD8C4CF)],
       'nain' => const [Color(0xFFE3AE8B), Color(0xFFD79A76), Color(0xFFB97B58)],
       'gnome' => const [Color(0xFFE8BD97), Color(0xFFCF9F78), Color(0xFFDDB4A0)],
@@ -133,7 +157,10 @@ class PeintreVisage extends CustomPainter {
       'sang-dragon' => const [Color(0xFFA5442F), Color(0xFF5E7F55), Color(0xFF51708F), Color(0xFFB58A3C)],
       _ => const [Color(0xFFF2CFB0), Color(0xFFE6B78F), Color(0xFFCF9A6E), Color(0xFFA97148), Color(0xFF7E5235), Color(0xFF5E3B28)],
     });
-    final poil = vieux
+    // Blonde ou rousse, sans autre précision : un teint plutôt clair.
+    final blond = e == 'humain' && const {'blonds', 'roux'}.contains(_dit('cheveux')) && tirePeau.computeLuminance() < 0.3;
+    final peau = _couleurPeau(_dit('peau'), felin: felin) ?? (blond ? const Color(0xFFF0C9A8) : tirePeau);
+    final tirePoil = vieux
         ? _un(const [Color(0xFFD9D6D0), Color(0xFFB4B0AB)])
         : _un(switch (e) {
             'elfe' => const [Color(0xFFEBD9A0), Color(0xFFD9D9DF), Color(0xFF6B3E26), Color(0xFF2B2A33), Color(0xFFB5622E)],
@@ -144,15 +171,40 @@ class PeintreVisage extends CustomPainter {
             'grand-adversaire' => const [Color(0xFF17141C)],
             _ => const [Color(0xFF2A1C17), Color(0xFF4A2E1E), Color(0xFF7A4A28), Color(0xFFC08A46), Color(0xFF9C4322), Color(0xFF181519)],
           });
+    final poil = switch (_dit('cheveux')) {
+      'blonds' => const Color(0xFFE2BD6B),
+      'roux' => const Color(0xFFB8501F),
+      'chatains' => const Color(0xFF7A4E2C),
+      'bruns' => const Color(0xFF4A2E1E),
+      'noirs' => const Color(0xFF1B171A),
+      'gris' => const Color(0xFF9B9894),
+      'blancs' => const Color(0xFFEDEAE3),
+      'bleus' => const Color(0xFF3D6FA8),
+      'verts' => const Color(0xFF4F8A4E),
+      'violets' => const Color(0xFF7D559E),
+      _ => tirePoil,
+    };
 
     // La largeur et la hauteur du visage, et sa place.
     final l = switch (e) { 'nain' => 22.5, 'elfe' => 17.5, 'troll' => 24.0, 'orque' => 23.0, 'demi-orc' => 21.5, 'halfelin' => 20.5, 'gnome' => 20.0, 'gobelin' => 20.0, _ => 19.5 } - (femme ? 1.2 : 0);
     final h = switch (e) { 'nain' => 23.0, 'gobelin' => 20.0, 'gnome' => 22.0, 'halfelin' => 22.5, 'troll' => 25.0, _ => 25.0 };
     final cy = switch (e) { 'nain' || 'gnome' || 'halfelin' || 'gobelin' => 50.0, _ => 46.0 };
 
-    final chapeau = _coiffe(r, e);
-    final long = femme ? _g.nextDouble() < 0.72 : (elfe ? _g.nextDouble() < 0.6 : _g.nextDouble() < 0.18);
-    final chauve = (!femme && !elfe && !felin && _g.nextDouble() < (orque || troll ? 0.5 : 0.12)) || dragon || gobelin;
+    final coiffure = _dit('coiffure');
+    final tireCoiffe = _coiffe(r, e);
+    final chapeau = switch (_dit('coiffe')) {
+      'aucune' => '',
+      'casque' => 'casque',
+      'capuche' => 'capuche',
+      'chapeau' => const {'pointu', 'plume', 'toque', 'bonnet'}.contains(tireCoiffe) ? tireCoiffe : r.startsWith('mag') ? 'pointu' : 'plume',
+      // Des cheveux décrits se voient : rien ne les cache, sauf si on l'a voulu.
+      _ => (tireCoiffe == 'casque' || tireCoiffe == 'capuche') && (coiffure != '' || _dit('cheveux') != '') ? '' : tireCoiffe,
+    };
+    final tireLong = femme ? _g.nextDouble() < 0.72 : (elfe ? _g.nextDouble() < 0.6 : _g.nextDouble() < 0.18);
+    final tireChauve = !femme && !elfe && !felin && _g.nextDouble() < (orque || troll ? 0.5 : 0.12);
+    final long = switch (coiffure) { '' => tireLong, 'longs' => true, _ => false };
+    final chauve = (coiffure == '' ? tireChauve && _dit('cheveux') == '' : coiffure == 'chauve') || dragon || gobelin;
+    final ras = coiffure == 'ras' && !chauve;
 
     if (chapeau == 'capuche') _capuche(c, _tenue(r, e).$1, derriere: true, y: cy - 46);
     // Les cheveux qui tombent derrière.
@@ -198,7 +250,7 @@ class PeintreVisage extends CustomPainter {
     c.restore();
 
     final oy = cy + 1;
-    _yeux(c, e, l, oy, peau, poil, femme: femme, vieux: vieux, hostile: hostile || e == 'bandit' || e == 'capitaine');
+    _yeux(c, e, l, oy, peau, chauve && _dit('cheveux') == '' ? _sombre(peau, 0.5) : poil, femme: femme, vieux: vieux, hostile: hostile || e == 'bandit' || e == 'capitaine');
     if (felin) {
       _museau(c, cy, peau);
     } else {
@@ -256,9 +308,23 @@ class PeintreVisage extends CustomPainter {
     }
 
     // La barbe.
-    final barbu = e != 'bandit' && !femme && !elfe && !felin && !dragon && !gobelin && !troll && (nain || _g.nextDouble() < (vieux ? 0.75 : e == 'capitaine' ? 0.9 : e == 'grand-adversaire' ? 1 : gnome ? 0.6 : 0.42));
-    if (barbu) _barbe(c, e, l, h, cy, poil, longue: nain || (vieux && _g.nextBool()));
-    if (nain && femme) {
+    final tireBarbu = e != 'bandit' && !femme && !elfe && !felin && !dragon && !gobelin && !troll && (nain || _g.nextDouble() < (vieux ? 0.75 : e == 'capitaine' ? 0.9 : e == 'grand-adversaire' ? 1 : gnome ? 0.6 : 0.42));
+    final tireLongue = nain || (vieux && _g.nextBool()), barbe = felin || dragon ? 'aucune' : _dit('barbe');
+    if (barbe == '' ? tireBarbu : barbe == 'courte' || barbe == 'longue') _barbe(c, e, l, h, cy, poil, longue: barbe == '' ? tireLongue : barbe == 'longue');
+    if (barbe == 'moustache') {
+      final y = cy + h * 0.6;
+      for (final x in [-1, 1]) {
+        c.drawPath(
+            Path()
+              ..moveTo(50, y - 2)
+              ..quadraticBezierTo(50 + x * 9, y - 3, 50 + x * 14, y + 5)
+              ..quadraticBezierTo(50 + x * 6, y + 3.5, 50, y + 2)
+              ..close(),
+            _p(poil));
+      }
+    }
+    final tresses = coiffure == 'tresses' || (coiffure == '' && nain && femme);
+    if (tresses && !felin && !dragon) {
       for (final x in [-1, 1]) {
         for (var i = 0; i < 4; i++) {
           c.drawOval(Rect.fromCenter(center: Offset(50 + x * (l + 2), cy + 14 + i * 7.5), width: 7, height: 8.5), _p(i.isEven ? poil : _sombre(poil, 0.15)));
@@ -266,7 +332,35 @@ class PeintreVisage extends CustomPainter {
       }
     }
 
-    if (!chauve && !felin && chapeau != 'casque' && chapeau != 'capuche') _cheveux(c, l, h, cy, poil, femme: femme, orque: orque || demi);
+    if (ras && !felin) {
+      c.save();
+      c.clipPath(tete);
+      c.drawPath(
+          Path()
+            ..moveTo(50 - l - 2, cy - 4)
+            ..lineTo(50 - l - 2, cy - h - 8)
+            ..lineTo(50 + l + 2, cy - h - 8)
+            ..lineTo(50 + l + 2, cy - 4)
+            ..quadraticBezierTo(50 + l * 0.8, cy - h * 0.6, 50, cy - h * 0.6)
+            ..quadraticBezierTo(50 - l * 0.8, cy - h * 0.6, 50 - l - 2, cy - 4),
+          _p(Color.lerp(peau, poil, 0.62)!));
+      c.restore();
+    } else if (!chauve && !felin && chapeau != 'casque' && chapeau != 'capuche') {
+      if (coiffure == 'boucles') {
+        for (final (k, f) in [(1.0, 0.18), (0.78, 0.0)]) {
+          for (var i = 0; i <= 12; i++) {
+            final a = pi * (1.08 - i * 1.16 / 12);
+            c.drawCircle(Offset(50 + cos(a) * (l + 2) * (k == 1 ? 1.08 : 0.8), cy - 4 - sin(a) * h * (k == 1 ? 0.95 : 0.78)), 6.4, _p(f > 0 ? _sombre(poil, f) : poil));
+          }
+        }
+        for (final x in [-1, 1]) {
+          for (var i = 0; i < 3; i++) {
+            c.drawCircle(Offset(50 + x * (l + 2.5), cy + i * 7.5), 5.6 - i * 0.4, _p(i.isEven ? poil : _sombre(poil, 0.12)));
+          }
+        }
+      }
+      _cheveux(c, l, h, cy, poil, femme: femme, orque: (orque || demi) && coiffure == '', style: coiffure == 'attaches' ? 2 : null, chignon: coiffure == 'attaches');
+    }
     if (dragon) {
       for (final x in [-1, 1]) {
         c.drawPath(
@@ -286,8 +380,29 @@ class PeintreVisage extends CustomPainter {
         c.drawLine(Offset(43, cy - h * y), Offset(57, cy - h * y), _t(_sombre(peau, 0.2), 0.7));
       }
     }
-    final balafre = e == 'capitaine' || e == 'orque' || (!femme && (r == 'guerrier' || r == 'garde') && _g.nextDouble() < 0.4);
-    if (balafre) c.drawLine(Offset(50 + l * 0.3, cy - 9), Offset(50 + l * 0.62, cy + 13), _t(const Color(0xAAB2463C), 1.5));
+    final cicatrice = _dit('cicatrice');
+    final tireBalafre = e == 'capitaine' || e == 'orque' || (!femme && (r == 'guerrier' || r == 'garde') && _g.nextDouble() < 0.4);
+    final marque = _t(Color.lerp(peau, const Color(0xFFA8362E), 0.62)!, 1.7);
+    if (cicatrice == '' ? tireBalafre : cicatrice == 'oeil') c.drawLine(Offset(50 + l * 0.34, cy - 11), Offset(50 + l * 0.6, cy + 13), marque);
+    if (cicatrice == 'joue') {
+      c.drawLine(Offset(50 + l * 0.34, cy + 7), Offset(50 + l * 0.72, cy + 15), marque);
+      for (final k in [0.3, 0.7]) {
+        final o = Offset(50 + l * (0.34 + 0.38 * k), cy + 7 + 8 * k);
+        c.drawLine(o + const Offset(1, -2), o + const Offset(-1, 2), _t(marque.color, 1));
+      }
+    }
+    if (cicatrice == 'bandeau') {
+      final noir = _p(const Color(0xFF241C1A)), o = Offset(50 + l * 0.46, cy + 1);
+      c.drawLine(Offset(50 - l, cy - 10), o + const Offset(0, -2), _t(noir.color, 2));
+      c.drawLine(o + const Offset(0, -2), Offset(50 + l, cy - 4), _t(noir.color, 2));
+      c.drawPath(
+          Path()
+            ..moveTo(o.dx - 6.5, o.dy - 4.5)
+            ..lineTo(o.dx + 6.5, o.dy - 4.5)
+            ..quadraticBezierTo(o.dx + 5.5, o.dy + 6.5, o.dx, o.dy + 6.5)
+            ..quadraticBezierTo(o.dx - 5.5, o.dy + 6.5, o.dx - 6.5, o.dy - 4.5),
+          noir);
+    }
     if (e == 'bandit') {
       c.drawPath(
           Path()
@@ -302,6 +417,20 @@ class PeintreVisage extends CustomPainter {
     }
     _poserCoiffe(c, chapeau, r, e, l, h, cy);
   }
+
+  static Color? _couleurPeau(String t, {required bool felin}) => switch (t) {
+        'pale' => felin ? const Color(0xFFEDE8DE) : const Color(0xFFF7E2D3),
+        'claire' => felin ? const Color(0xFFE2C9A2) : const Color(0xFFF0C9A8),
+        'halee' => felin ? const Color(0xFFD08A45) : const Color(0xFFD19C6E),
+        'brune' => const Color(0xFF9C6840),
+        'noire' => felin ? const Color(0xFF3A3434) : const Color(0xFF5E3B28),
+        'grise' => const Color(0xFF94989A),
+        'verte' => const Color(0xFF7F9A55),
+        'bleue' => const Color(0xFF6A8FB5),
+        'rouge' => const Color(0xFFB3503C),
+        'doree' => const Color(0xFFD2A34B),
+        _ => null,
+      };
 
   /// La couleur de la tenue, et celle de ses garnitures.
   (Color, Color) _tenue(String r, String e) => switch (e) {
@@ -364,8 +493,41 @@ class PeintreVisage extends CustomPainter {
     c.save();
     c.clipPath(corps);
     c.drawRect(Rect.fromLTRB(62, 0, 100, 104), _p(_sombre(tenue, 0.16)));
-    final plates = r.startsWith('guerri') || r == 'garde' || e == 'garde' || e == 'capitaine';
-    if (plates) {
+    final matiere = _dit('tenue');
+    final plates = matiere == '' ? r.startsWith('guerri') || r == 'garde' || e == 'garde' || e == 'capitaine' : matiere == 'plaques';
+    if (matiere == 'plaques') {
+      // Un plastron bombé, sous les épaulières.
+      const fer = Color(0xFFA7B1BC);
+      c.drawRect(const Rect.fromLTRB(0, 0, 100, 104), _p(fer));
+      c.drawRect(const Rect.fromLTRB(52, 0, 100, 104), _p(_sombre(fer, 0.16)));
+      c.drawLine(Offset(52, y + 8), const Offset(52, 104), _t(_claire(fer, 0.5), 1.4));
+      for (final k in [0.55, 0.85]) {
+        c.drawLine(Offset(50 - large, y + (104 - y) * k + 3), Offset(50 + large, y + (104 - y) * k + 3), _t(_sombre(fer, 0.4), 1.2));
+      }
+    }
+    if (matiere == 'mailles') {
+      const fer = Color(0xFF7D8791);
+      c.drawRect(const Rect.fromLTRB(0, 0, 100, 104), _p(_sombre(fer, 0.28)));
+      for (var j = 0; j * 3.2 + y < 106; j++) {
+        for (var x = 50 - large + (j.isEven ? 0 : 2); x < 50 + large; x += 4) {
+          c.drawArc(Rect.fromCenter(center: Offset(x, y + j * 3.2), width: 4.2, height: 4.2), 0.2, pi - 0.4, false, _t(x > 62 ? fer : _claire(fer, 0.28), 1.1));
+        }
+      }
+      c.drawPath(Path()..addPolygon([Offset(50 - l * 0.7, y + 1), Offset(50, y + 17), Offset(50 + l * 0.7, y + 1)], false), _t(garni, 3.4));
+    } else if (matiere == 'cuir') {
+      const cuir = Color(0xFF7A4F2E);
+      c.drawRect(const Rect.fromLTRB(0, 0, 100, 104), _p(cuir));
+      c.drawRect(const Rect.fromLTRB(62, 0, 100, 104), _p(_sombre(cuir, 0.18)));
+      for (final x in [-1, 1]) {
+        c.drawPath(_forme([(50 + x * l * 0.6, y + 1), (50 + x * large, y + 8), (50 + x * large, y + 26), (50 + x * (large - 14), y + 22)]), _p(_sombre(cuir, 0.3)));
+        c.drawLine(Offset(50 + x * l * 0.62, y + 3), Offset(50 + x * 7, 104), _t(_sombre(cuir, 0.42), 1.6));
+      }
+      for (var i = 0; i < 4; i++) {
+        final o = Offset(50, y + 15 + i * 7);
+        c.drawLine(o + const Offset(-5, -2), o + const Offset(5, 2), _t(_claire(cuir, 0.45), 1.3));
+        c.drawLine(o + const Offset(5, -2), o + const Offset(-5, 2), _t(_claire(cuir, 0.45), 1.3));
+      }
+    } else if (plates) {
       for (final x in [-1, 1]) {
         final o = Offset(50 + x * large * 0.78, y + 15);
         for (final (t, q) in [(17.0, _sombre(const Color(0xFF9AA5B1), 0.25)), (14.0, const Color(0xFF9AA5B1)), (10.0, const Color(0xFFB9C2CC))]) {
@@ -418,12 +580,22 @@ class PeintreVisage extends CustomPainter {
   }
 
   void _yeux(Canvas c, String e, double l, double y, Color peau, Color poil, {required bool femme, required bool vieux, required bool hostile}) {
-    final iris = switch (e) {
+    final tire = switch (e) {
       'gobelin' || 'orque' || 'troll' => const Color(0xFFF2C32E),
       'grand-adversaire' => const Color(0xFFD8262A),
       'felide' => _un(const [Color(0xFF9CC53F), Color(0xFFE5B02F), Color(0xFF5FB6C4)]),
       'sang-dragon' => const Color(0xFFF0B429),
       _ => _un(const [Color(0xFF5A3B22), Color(0xFF3E6E8C), Color(0xFF4F7A45), Color(0xFF6D5A3A), Color(0xFF7A8792)]),
+    };
+    final iris = switch (_dit('yeux')) {
+      'bruns' => const Color(0xFF5A3B22),
+      'bleus' => const Color(0xFF3A78B0),
+      'verts' => const Color(0xFF4C8C43),
+      'gris' => const Color(0xFF80898F),
+      'noirs' => const Color(0xFF241D1C),
+      'dores' => const Color(0xFFE0A62B),
+      'rouges' => const Color(0xFFC7312B),
+      _ => tire,
     };
     final fente = e == 'felide' || e == 'sang-dragon', d = l * 0.46, larg = (e == 'gobelin' ? 9.4 : femme || fente || e == 'elfe' ? 8.8 : 7.8).toDouble(), haut = hostile ? 4.4 : femme || fente ? 6.0 : 5.0;
     for (final x in [-1, 1]) {
@@ -454,8 +626,9 @@ class PeintreVisage extends CustomPainter {
     }
   }
 
-  void _cheveux(Canvas c, double l, double h, double cy, Color q, {required bool femme, required bool orque}) {
-    final haut = cy - h * 0.92, style = _g.nextInt(4);
+  void _cheveux(Canvas c, double l, double h, double cy, Color q, {required bool femme, required bool orque, int? style, bool chignon = false}) {
+    final haut = cy - h * 0.92, tire = _g.nextInt(4);
+    style ??= tire;
     if (orque) {
       // Une crête, ou une queue nouée au sommet.
       c.drawPath(
@@ -495,7 +668,7 @@ class PeintreVisage extends CustomPainter {
           ..quadraticBezierTo(50 - l * 0.95, cy - h * 0.3, 50 - l - 1.5, cy - 1);
     }
     c.drawPath(p..close(), _p(q));
-    if (femme && style == 2) c.drawCircle(Offset(50, cy - h * 1.14), 7.5, _p(_sombre(q, 0.1)));
+    if (chignon || (femme && style == 2)) c.drawCircle(Offset(50, cy - h * 1.14), 7.5, _p(_sombre(q, 0.1)));
     c.drawPath(
         Path()
           ..moveTo(50 - l * 0.7, cy - h * 0.82)
@@ -700,8 +873,7 @@ class PeintreVisage extends CustomPainter {
 
   // ------------------------------------------------------------------ bêtes et morts
 
-  void _loup(Canvas c) {
-    final q = _un(const [Color(0xFF7D7F86), Color(0xFF5C5552), Color(0xFF92887C)]);
+  void _loup(Canvas c, Color q, {bool taches = false}) {
     c.drawPath(_forme([(14, 102), (20, 68), (12, 60), (24, 54), (20, 42), (80, 42), (76, 54), (88, 60), (80, 68), (86, 102)]), _p(_sombre(q, 0.3)));
     for (final x in [-1, 1]) {
       c.drawPath(_forme([(50 + x * 30, 42), (50 + x * 29, 8), (50 + x * 8, 28)]), _p(_sombre(q, 0.15)));
@@ -710,6 +882,11 @@ class PeintreVisage extends CustomPainter {
     c.drawPath(_forme([(50, 24), (70, 30), (80, 50), (72, 58), (76, 66), (60, 74), (50, 92), (40, 74), (24, 66), (28, 58), (20, 50), (30, 30)]), _p(q));
     c.drawPath(_forme([(50, 50), (62, 60), (60, 74), (50, 92), (40, 74), (38, 60)]), _p(_claire(q, 0.5)));
     c.drawPath(_forme([(50, 24), (56, 50), (50, 60), (44, 50)]), _p(_sombre(q, 0.28)));
+    if (taches) {
+      for (final (x, y, t) in [(30.0, 34.0, 2.6), (37.0, 29.0, 2.0), (27.0, 46.0, 2.2), (70.0, 34.0, 2.6), (63.0, 29.0, 2.0), (73.0, 46.0, 2.2), (24.0, 80.0, 4.0), (32.0, 92.0, 4.4), (74.0, 82.0, 4.2), (68.0, 95.0, 3.8)]) {
+        c.drawCircle(Offset(x, y), t, _p(_sombre(q, 0.55)));
+      }
+    }
     for (final x in [-1, 1]) {
       c.drawPath(_forme([(50 + x * 10, 51), (50 + x * 23, 43), (50 + x * 21, 51), (50 + x * 14, 54)]), _p(const Color(0xFFF3C63A)));
       c.drawCircle(Offset(50 + x * 16.5, 49.5), 2, _p(const Color(0xFF14100E)));
@@ -720,6 +897,109 @@ class PeintreVisage extends CustomPainter {
     for (final x in [-1, 1]) {
       c.drawPath(_forme([(50 + x * 9.5, 79.5), (50 + x * 5.5, 80.5), (50 + x * 7, 88)]), _p(const Color(0xFFF6EFDC)));
     }
+  }
+
+  /// Une large tête ronde : l'ours des glaces, ou un grand félin.
+  void _ours(Canvas c, Color q, {bool fauve = false}) {
+    c.drawOval(const Rect.fromLTRB(4, 62, 96, 140), _p(_sombre(q, 0.22)));
+    for (final x in [-1, 1]) {
+      c.drawCircle(Offset(50 + x * 25, 23), 11, _p(_sombre(q, 0.14)));
+      c.drawCircle(Offset(50 + x * 24, 24), 6, _p(fauve ? const Color(0xFF7E4A34) : const Color(0xFF9A8C88)));
+    }
+    c.drawOval(const Rect.fromLTRB(17, 16, 83, 84), _p(q));
+    c.drawOval(const Rect.fromLTRB(33, 48, 67, 86), _p(_claire(q, 0.55)));
+    if (fauve) {
+      for (final (x, y, r) in [(50.0, 22.0, 3.0), (42.0, 27.0, 2.6), (58.0, 27.0, 2.6), (50.0, 32.0, 2.4), (34.0, 30.0, 3.0), (66.0, 30.0, 3.0), (24.0, 44.0, 3.0), (76.0, 44.0, 3.0), (25.0, 56.0, 3.2), (75.0, 56.0, 3.2), (29.0, 68.0, 2.8), (71.0, 68.0, 2.8), (18.0, 88.0, 4.5), (34.0, 94.0, 4.0), (66.0, 94.0, 4.0), (82.0, 88.0, 4.5)]) {
+        c.drawCircle(Offset(x, y), r, _t(const Color(0xFF4A2D1A), 1.8));
+      }
+    }
+    for (final x in [-1, 1]) {
+      c.drawOval(Rect.fromCenter(center: Offset(50 + x * 14, 45), width: fauve ? 11 : 7, height: fauve ? 7 : 6.5), _p(fauve ? const Color(0xFFE8C23A) : const Color(0xFF1D1716)));
+      c.drawCircle(Offset(50 + x * 14, 45), 2, _p(const Color(0xFF14100E)));
+      c.drawCircle(Offset(50 + x * 14 - 1, 43.8), 0.9, _p(Colors.white));
+      c.drawLine(Offset(50 + x * 7, 42), Offset(50 + x * 22, 36.5), _t(_sombre(q, 0.45), 2.6));
+    }
+    c.drawOval(const Rect.fromLTRB(42.5, 53, 57.5, 62), _p(const Color(0xFF231A1B)));
+    c.drawPath(_forme([(38, 69), (50, 66), (62, 69), (58, 81), (42, 81)]), _p(const Color(0xFF45161A)));
+    for (final x in [-1, 1]) {
+      c.drawPath(_forme([(50 + x * 10, 69), (50 + x * 5.5, 68), (50 + x * 7, 77)]), _p(const Color(0xFFF6EFDC)));
+    }
+  }
+
+  void _scorpion(Canvas c) {
+    const q = Color(0xFF5A3320);
+    for (final x in [-1, 1]) {
+      for (var i = 0; i < 4; i++) {
+        c.drawPath(Path()..addPolygon([Offset(50 + x * 12, 62 + i * 6), Offset(50.0 + x * (30 + i), 56 + i * 9), Offset(50.0 + x * (38 + i), 72 + i * 9)], false), _t(_sombre(q, 0.25), 3.4));
+      }
+      c.drawPath(Path()..addPolygon([Offset(50 + x * 12, 80), Offset(50 + x * 32, 88), Offset(50 + x * 36, 74)], false), _t(q, 6));
+      c.drawOval(Rect.fromCenter(center: Offset(50 + x * 36, 68), width: 15, height: 20), _p(_claire(q, 0.1)));
+      c.drawPath(_forme([(50 + x * 36, 70), (50 + x * 31, 50), (50 + x * 37, 58), (50 + x * 43, 50)]), _p(_claire(q, 0.1)));
+    }
+    final queue = [const Offset(50, 46), const Offset(58, 36), const Offset(62, 25), const Offset(57, 14), const Offset(46, 10)];
+    for (final (i, o) in queue.indexed) {
+      c.drawCircle(o, 8 - i * 0.7, _p(i.isEven ? q : _claire(q, 0.12)));
+    }
+    c.drawPath(_forme([(44, 4), (48, 16), (32, 24)]), _p(const Color(0xFFE8B04A)));
+    for (var i = 0; i < 5; i++) {
+      c.drawOval(Rect.fromCenter(center: Offset(50, 50 + i * 7), width: 24 + i * 2.5, height: 13), _p(i.isEven ? q : _claire(q, 0.12)));
+    }
+    c.drawOval(const Rect.fromLTRB(35, 76, 65, 97), _p(q));
+    for (final x in [-5.0, 5.0]) {
+      c.drawCircle(Offset(50 + x, 86), 2.6, _p(const Color(0xFFE9442E)));
+    }
+  }
+
+  void _serpent(Canvas c) {
+    const q = Color(0xFF8A7A34);
+    for (final (y, l) in [(92.0, 78.0), (80.0, 62.0), (69.0, 46.0)]) {
+      c.drawOval(Rect.fromCenter(center: Offset(50, y), width: l, height: 22), _p(_sombre(q, 0.4)));
+      c.drawOval(Rect.fromCenter(center: Offset(50, y - 2), width: l - 3, height: 18), _p(q));
+      for (var x = -l / 2 + 9; x < l / 2 - 6; x += 11) {
+        c.drawPath(_forme([(50 + x, y - 7), (50 + x + 5, y - 2), (50 + x, y + 4), (50 + x - 5, y - 2)]), _p(const Color(0xFF4A3A1C)));
+      }
+    }
+    c.drawPath(
+        Path()
+          ..moveTo(42, 70)
+          ..cubicTo(34, 54, 60, 50, 46, 34)
+          ..lineTo(60, 30)
+          ..cubicTo(74, 50, 54, 56, 60, 70)
+          ..close(),
+        _p(_sombre(q, 0.12)));
+    c.drawPath(_forme([(50, 10), (64, 16), (69, 28), (60, 42), (50, 47), (40, 42), (31, 28), (36, 16)]), _p(q));
+    c.drawPath(_forme([(50, 12), (57, 22), (50, 34), (43, 22)]), _p(const Color(0xFF4A3A1C)));
+    for (final x in [-1, 1]) {
+      c.drawPath(_forme([(50 + x * 8, 29), (50 + x * 16, 24), (50 + x * 15, 31), (50 + x * 10, 33)]), _p(const Color(0xFFF6C431)));
+      c.drawLine(Offset(50 + x * 12, 25.5), Offset(50 + x * 12, 32), _t(const Color(0xFF14100E), 1.3));
+      c.drawLine(const Offset(50, 52), Offset(50 + x * 4, 58), _t(const Color(0xFFC6283A), 1.5));
+    }
+    c.drawLine(const Offset(50, 44), const Offset(50, 52), _t(const Color(0xFFC6283A), 1.8));
+  }
+
+  void _crabe(Canvas c) {
+    const q = Color(0xFFB8482F);
+    for (final x in [-1, 1]) {
+      for (var i = 0; i < 4; i++) {
+        c.drawPath(Path()..addPolygon([Offset(50.0 + x * 24, 62 + i * 4), Offset(50.0 + x * (40 + i), 62 + i * 7), Offset(50.0 + x * (44 - i * 2), 80 + i * 6)], false), _t(_sombre(q, 0.25), 4));
+      }
+      c.drawLine(Offset(50 + x * 24, 54), Offset(50 + x * 36, 40), _t(q, 7));
+      c.drawOval(Rect.fromCenter(center: Offset(50 + x * 35, 28), width: 22, height: 27), _p(_claire(q, 0.1)));
+      c.drawPath(_forme([(50 + x * 35, 30), (50 + x * 27, 10), (50 + x * 35, 15), (50 + x * 42, 8)]), _p(const Color(0xFF8FB7BF)));
+      c.drawLine(Offset(50 + x * 9, 50), Offset(50 + x * 9, 37), _t(q, 3));
+      c.drawCircle(Offset(50 + x * 9, 35), 4.4, _p(const Color(0xFF1B1517)));
+      c.drawCircle(Offset(50 + x * 9 - 1.2, 33.8), 1.3, _p(Colors.white));
+    }
+    c.drawOval(const Rect.fromLTRB(20, 45, 80, 88), _p(q));
+    c.drawOval(const Rect.fromLTRB(27, 48, 66, 66), _p(_claire(q, 0.14)));
+    for (final (x, y) in [(36.0, 70.0), (50.0, 62.0), (64.0, 70.0), (43.0, 56.0), (58.0, 55.0)]) {
+      c.drawCircle(Offset(x, y), 2.2, _p(_sombre(q, 0.22)));
+    }
+    c.drawPath(
+        Path()
+          ..moveTo(40, 79)
+          ..quadraticBezierTo(50, 84, 60, 79),
+        _t(_sombre(q, 0.5), 1.8));
   }
 
   void _araignee(Canvas c, {required bool reine}) {

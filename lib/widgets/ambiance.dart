@@ -11,7 +11,7 @@ import 'image_partie.dart';
 /// Ce qui décide du décor et des couleurs.
 @immutable
 class Ambiance {
-  const Ambiance({required this.genre, required this.milieu, required this.heure, required this.meteo, this.graine = 0, this.donjon = false});
+  const Ambiance({required this.genre, required this.milieu, required this.heure, required this.meteo, this.graine = 0, this.donjon = false, this.lever = 6.5, this.coucher = 19.5, this.saison = '', this.nature = ''});
 
   factory Ambiance.de(Json vue) {
     final lieu = vue['lieu'] as Json;
@@ -22,10 +22,20 @@ class Ambiance {
       meteo: vue['meteo'] as String? ?? '',
       graine: lieu['numero'] as int? ?? 0,
       donjon: vue['donjon'] != null,
+      lever: _heure(vue['lever'], 6.5),
+      coucher: _heure(vue['coucher'], 19.5),
+      saison: '${vue['saison'] ?? ''}',
+      nature: '${lieu['nature'] ?? ''}',
     );
   }
 
-  final String genre, milieu, meteo;
+  /// Minutes depuis minuit, en heures.
+  static double _heure(Object? m, double defaut) => m is num ? m / 60 : defaut;
+
+  final String genre, milieu, meteo, saison, nature;
+
+  /// Quand le soleil se lève et se couche : cela dépend de la saison et de la latitude.
+  final double lever, coucher;
   final double heure;
   final int graine;
 
@@ -33,18 +43,22 @@ class Ambiance {
   final bool donjon;
 
   /// 1 en plein jour, 0 en pleine nuit.
-  double get jour => heure < 5 || heure > 21.5
-      ? 0
-      : heure < 8
-          ? (heure - 5) / 3
-          : heure < 18
-              ? 1
-              : (21.5 - heure) / 3.5;
+  double get jour => min((heure - lever + 1.2) / 2.4, (coucher + 1.5 - heure) / 2.8).clamp(0.0, 1.0);
+
+  /// L'heure qu'il serait par une journée de printemps, pour choisir la couleur du ciel.
+  double get soleil {
+    double entre(double h, double a, double b, double x, double y) => x + (y - x) * ((h - a) / max(0.01, b - a)).clamp(0.0, 1.0);
+    return heure < lever ? entre(heure, 0, lever, 0, 6.5) : heure < coucher ? entre(heure, lever, coucher, 6.5, 19.5) : entre(heure, coucher, 24, 19.5, 24);
+  }
   bool get sombre => donjon || jour < 0.35;
 
   /// Ce que le temps enlève de couleur.
-  double get gris => switch (meteo) { 'vent froid' => 0.15, 'nuages bas' => 0.45, 'pluie fine' => 0.6, 'brouillard' => 0.6, 'orage' => 0.8, _ => 0 };
-  bool get pluie => meteo == 'pluie fine' || meteo == 'orage';
+  double get gris => switch (meteo) { 'vent froid' => 0.15, 'froid mordant' => 0.12, 'nuages bas' => 0.45, 'averses' => 0.45, 'pluie fine' || 'brouillard' || 'neige' => 0.6, 'vent de sable' => 0.7, 'pluie battante' => 0.72, 'orage' || 'tempête de neige' => 0.8, _ => 0 };
+  bool get pluie => const {'pluie fine', 'averses', 'pluie battante', 'orage'}.contains(meteo);
+  bool get neige => meteo == 'neige' || meteo == 'tempête de neige';
+
+  /// De la neige au sol : il en tombe, ou c'est un pays de glaces.
+  bool get blanc => !donjon && (neige || milieu == 'neige' || const {'glace', 'toundra'}.contains(nature) && saison == 'hiver' || meteo == 'froid mordant' && saison == 'hiver');
 
   String get paysage => donjon ? 'donjon' : genre == 'ville' || genre == 'village' ? (milieu == 'port' ? 'port' : genre) : milieu.isEmpty ? 'route' : milieu;
 
@@ -52,7 +66,10 @@ class Ambiance {
         'donjon' => const Color(0xFFD07A2A),
         'ville' => const Color(0xFF9A5B2E),
         'village' => const Color(0xFF8C6A2C),
-        'port' || 'lac' => const Color(0xFF2F6E86),
+        'port' || 'lac' || 'cote' => const Color(0xFF2F6E86),
+        'neige' => const Color(0xFF4F7C9C),
+        'savane' || 'plaine' => const Color(0xFF8C7A2C),
+        'jungle' => const Color(0xFF2F7A4B),
         'foret' => const Color(0xFF3F7045),
         'marais' => const Color(0xFF5E6E3A),
         'montagne' || 'forteresse' => const Color(0xFF5A6B85),
@@ -64,7 +81,10 @@ class Ambiance {
 
   Color get _papier => switch (paysage) {
         'ville' || 'village' => const Color(0xFFF6EBD3),
-        'port' || 'lac' => const Color(0xFFEFF0E6),
+        'port' || 'lac' || 'cote' => const Color(0xFFEFF0E6),
+        'neige' => const Color(0xFFF0F3F4),
+        'savane' => const Color(0xFFF8EDCB),
+        'jungle' => const Color(0xFFEAF1DC),
         'foret' || 'marais' => const Color(0xFFF1F0DD),
         'desert' => const Color(0xFFF9EACB),
         'montagne' || 'forteresse' => const Color(0xFFF0EFEA),
@@ -94,9 +114,9 @@ class Ambiance {
 
   @override
   bool operator ==(Object other) =>
-      other is Ambiance && other.genre == genre && other.milieu == milieu && other.heure == heure && other.meteo == meteo && other.graine == graine && other.donjon == donjon;
+      other is Ambiance && other.genre == genre && other.milieu == milieu && other.heure == heure && other.meteo == meteo && other.graine == graine && other.donjon == donjon && other.lever == lever && other.coucher == coucher && other.saison == saison && other.nature == nature;
   @override
-  int get hashCode => Object.hash(genre, milieu, heure, meteo, graine, donjon);
+  int get hashCode => Object.hash(genre, milieu, heure, meteo, graine, donjon, lever, coucher, saison, nature);
 }
 
 /// Donne à l'écran de jeu les couleurs du lieu. « Clair » et « Sombre », choisis dans les
@@ -163,7 +183,7 @@ class DecorScene extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.headlineSmall?.copyWith(color: const Color(0xFFFFF6E2), fontFamily: 'serif', shadows: ombre)),
                   Text(
-                    d == null ? '${vue['heure']}, ${vue['meteo']}' : 'Salle ${d['salle']}, à la lueur des torches',
+                    d == null ? '${vue['heure']}, ${vue['meteo']}${vue['degres'] is num ? ', ${vue['degres']} °C' : ''}' : 'Salle ${d['salle']}, à la lueur des torches',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: t.bodyMedium?.copyWith(color: const Color(0xFFF3E6CB), shadows: ombre),
@@ -194,13 +214,18 @@ class PeintreDecor extends CustomPainter {
 
   (Color, Color) _ciel() {
     var i = 0;
-    while (i < _ciels.length - 2 && a.heure >= _ciels[i + 1].$1) {
+    final heure = a.soleil;
+    while (i < _ciels.length - 2 && heure >= _ciels[i + 1].$1) {
       i++;
     }
-    final x = _ciels[i], y = _ciels[i + 1], f = ((a.heure - x.$1) / (y.$1 - x.$1)).clamp(0.0, 1.0);
+    final x = _ciels[i], y = _ciels[i + 1], f = ((heure - x.$1) / (y.$1 - x.$1)).clamp(0.0, 1.0);
     final n = 0.25 + 0.75 * a.jour;
     Color temps(Color c, int g) => Color.lerp(c, Color.lerp(const Color(0xFF1B2030), Color(g), n), a.gris)!;
     final orage = a.meteo == 'orage';
+    if (a.meteo == 'vent de sable') {
+      Color sable(int c) => Color.lerp(const Color(0xFF1B1A20), Color(c), n)!;
+      return (sable(0xFFB98D58), sable(0xFFE0BC84));
+    }
     return (temps(Color.lerp(Color(x.$2), Color(y.$2), f)!, orage ? 0xFF3A4352 : 0xFF7B8790), temps(Color.lerp(Color(x.$3), Color(y.$3), f)!, orage ? 0xFF8C979C : 0xFFBEC4C2));
   }
 
@@ -208,10 +233,23 @@ class PeintreDecor extends CustomPainter {
 
   /// La couleur d'un objet à cette distance (0 : tout près, 1 : à l'horizon), à cette heure.
   Color _teinte(int base, double loin) {
+    // Les saisons et la neige passent sur les terres, pas sur les maisons.
+    base = _terres[base] ?? base;
     final nuit = Color.lerp(Color(base), const Color(0xFF0C1226), (1 - a.jour) * 0.72)!;
     final couvert = Color.lerp(nuit, Color.lerp(const Color(0xFF1B2030), a.meteo == 'orage' ? const Color(0xFF39424E) : const Color(0xFF8B9494), a.jour), a.gris * (a.meteo == 'orage' ? 0.6 : 0.35))!;
     return Color.lerp(couvert, _h.$2, loin * (a.meteo == 'brouillard' ? 0.95 : 0.78))!;
   }
+
+  static const _vertes = [0xFF5F7F6C, 0xFF2F4F3A, 0xFF2A4029, 0xFF6B7560, 0xFF55634A, 0xFF47503F, 0xFF3A4B2E, 0xFF7C8B7B, 0xFF6F7A45, 0xFF4B5530, 0xFF7D9180, 0xFF8A9556, 0xFF55622F, 0xFF5C6455, 0xFF3E4634, 0xFF3B3F34, 0xFF59604A, 0xFF38402C, 0xFF87935A, 0xFF45603A, 0xFF7F8B45, 0xFF4F5C2C, 0xFFC7A878];
+  late final Map<int, int> _terres = a.blanc
+      ? {for (final c in _vertes) c: Color.lerp(Color(c), const Color(0xFFEEF3F6), const {0xFF2F4F3A, 0xFF55634A, 0xFF45603A}.contains(c) ? 0.3 : 0.84)!.toARGB32()}
+      : a.saison == 'automne' && const {'', 'foret', 'plaine', 'route'}.contains(a.milieu)
+          ? {for (final c in _vertes) c: Color.lerp(Color(c), const Color(0xFFB5692C), 0.4)!.toARGB32()}
+          : const {'desert', 'savane'}.contains(a.nature)
+              ? {for (final c in _vertes) c: Color.lerp(Color(c), a.nature == 'desert' ? const Color(0xFFDDB070) : const Color(0xFFC2A24E), 0.72)!.toARGB32()}
+          : a.saison == 'hiver' && a.nature != 'jungle'
+              ? {for (final c in _vertes) c: Color.lerp(Color(c), const Color(0xFF8F8C7E), 0.42)!.toARGB32()}
+              : const {};
 
   Paint _p(Color c) => Paint()..color = c;
 
@@ -283,10 +321,16 @@ class PeintreDecor extends CustomPainter {
     void sapins(double y, double haut, double loin, double taille, double serre, {int couleur = 0xFF2F4F3A, bool melange = false}) {
       final cr = _crete(s, g, y, haut);
       c.drawPath(_sol(s, cr), _p(_teinte(couleur, loin)));
-      for (var x = -h * 0.05; x < l + h * 0.05; x += h * serre * (0.6 + g.nextDouble())) {
+      final chaud = const {'desert', 'savane', 'jungle'}.contains(a.nature);
+      for (var x = -h * 0.05; x < l + h * 0.05; x += h * serre * (chaud && a.nature != 'jungle' ? 5 : 1) * (0.6 + g.nextDouble())) {
+        if (chaud) {
+          final t = h * taille * (0.8 + g.nextDouble() * 0.6), o = Offset(x, _y(cr, x) + h * 0.015), q = _teinte(0xFF4C6B35, loin), bois = _teinte(0xFF4A3524, loin);
+          a.nature == 'savane' ? _acacia(c, o, t, q, bois) : _palmier(c, o, t, q, bois, g);
+          continue;
+        }
         final t = h * taille * (0.65 + g.nextDouble() * 0.6), o = Offset(x, _y(cr, x) + h * 0.015);
         final ombre = _teinte(Color.lerp(Color(couleur), Colors.black, g.nextDouble() * 0.22)!.toARGB32(), loin);
-        melange && g.nextDouble() < 0.35 ? _feuillu(c, o, t * 0.8, ombre, _teinte(0xFF3A2C22, loin)) : _sapin(c, o, t, ombre);
+        melange && g.nextDouble() < 0.35 ? _feuillu(c, o, t * 0.8, a.saison == 'automne' ? _teinte(const [0xFFB5622A, 0xFFC98A35, 0xFF9C4A2A][g.nextInt(3)], loin) : ombre, _teinte(0xFF3A2C22, loin)) : _sapin(c, o, t, ombre);
       }
     }
 
@@ -368,6 +412,46 @@ class PeintreDecor extends CustomPainter {
           _dune(c, s, g, y, _teinte(q, loin), _teinte(0xFF8A5527, loin));
         }
         _rocher(c, Offset(l * (0.2 + g.nextDouble() * 0.6), h * 0.77), h * 0.3, _teinte(0xFFA8643A, 0.2), _teinte(0xFF6E3F27, 0.2));
+      case 'neige':
+        sommets(0.66, 0.4, 0.75, 2);
+        for (final (y, q, loin) in [(0.68, 0xFFDDE7EE, 0.5), (0.8, 0xFFE8EFF3, 0.25)]) {
+          collines(q, y, 0.14, loin);
+        }
+        sapins(0.84, 0.05, 0.2, 0.2, 0.3, couleur: 0xFF4D6662);
+        collines(0xFFF2F6F8, 0.97, 0.14, 0);
+      case 'savane':
+        collines(0xFFB79E62, 0.57, 0.1, 0.8);
+        collines(0xFFC7A552, 0.7, 0.06, 0.45);
+        for (var i = 0; i < 5; i++) {
+          final f = g.nextDouble();
+          _acacia(c, Offset(l * (i + g.nextDouble()) / 5, h * (0.7 + f * 0.14)), h * (0.2 + f * 0.24), _teinte(0xFF66702F, 0.35 - f * 0.25), _teinte(0xFF4A3524, 0.35 - f * 0.25));
+        }
+        herbe(0xFFAD8A3C, haut: 0.16);
+      case 'jungle':
+        collines(0xFF5B8467, 0.52, 0.2, 0.85);
+        _brume(c, s, 0.56, 0.2, force: 0.5);
+        for (final (y, loin, n, t) in [(0.72, 0.5, 14, 0.4), (0.92, 0.18, 8, 0.66)]) {
+          collines(0xFF33603A, y, 0.14, loin);
+          for (var i = 0; i < n; i++) {
+            final o = Offset(l * (i + g.nextDouble()) / n, h * y);
+            i.isEven ? _feuillu(c, o, h * t, _teinte(0xFF2E5A35, loin), _teinte(0xFF3A2C22, loin)) : _palmier(c, o, h * t, _teinte(0xFF3B7040, loin), _teinte(0xFF4A3524, loin), g);
+          }
+        }
+        herbe(0xFF21452A, haut: 0.16);
+      case 'cote':
+        eau(0.52, 0.6);
+        final plage = Path()
+          ..moveTo(0, h * 0.74)
+          ..cubicTo(l * 0.3, h * 0.66, l * 0.55, h * 0.86, l, h * 0.78)
+          ..lineTo(l, h + 2)
+          ..lineTo(0, h + 2)
+          ..close();
+        c.drawPath(plage.shift(Offset(0, -h * 0.02)), _p(Color.lerp(_teinte(0xFFEAF2F0, 0.1), _h.$2, 0.2)!.withValues(alpha: 0.7)));
+        c.drawPath(plage, _p(_teinte(a.blanc ? 0xFFE8EFF3 : 0xFFE0C78E, 0.05)));
+        for (var i = 0; i < 4; i++) {
+          _rocher(c, Offset(l * (0.72 + i * 0.09), h * (0.7 + (i % 2) * 0.06)), h * (0.16 - i * 0.02), _teinte(0xFF8C8478, 0.2), _teinte(0xFF5C564F, 0.2));
+        }
+        herbe(0xFF7A8A4A, haut: 0.06, y: 1.02);
       case 'lac':
         sommets(0.62, 0.42, 0.72, 1.9);
         sapins(0.64, 0.04, 0.5, 0.13, 0.04);
@@ -444,8 +528,9 @@ class PeintreDecor extends CustomPainter {
       }
     }
     // Le soleil va de gauche à droite dans la journée, la lune dans la nuit.
-    final soleil = a.heure > 5.5 && a.heure < 20.5;
-    final f = soleil ? (a.heure - 5.5) / 15 : ((a.heure + 24 - 20.5) % 24) / 9;
+    final debut = a.lever - 0.5, fin = a.coucher + 0.5;
+    final soleil = a.heure > debut && a.heure < fin;
+    final f = soleil ? (a.heure - debut) / (fin - debut) : ((a.heure + 24 - fin) % 24) / (24 - fin + debut);
     final o = Offset(l * (0.1 + 0.8 * f), h * (0.56 - 0.44 * sin(pi * f)));
     final bas = (1 - sin(pi * f)).clamp(0.0, 1.0);
     final teinte = soleil ? Color.lerp(const Color(0xFFFFF7D8), const Color(0xFFFFC27A), bas)! : const Color(0xFFF1EFDC);
@@ -460,7 +545,8 @@ class PeintreDecor extends CustomPainter {
   }
 
   void _nuages(Canvas c, Size s, Random g) {
-    final h = s.height, n = switch (a.meteo) { 'ciel clair' => 2, 'vent froid' => 6, 'brouillard' => 0, 'nuages bas' => 11, _ => 13 };
+    final h = s.height, n = switch (a.meteo) { 'ciel clair' || 'ciel étoilé' || 'chaleur écrasante' || 'froid mordant' => 2, 'vent froid' => 6, 'averses' => 8, 'brouillard' || 'vent de sable' => 0, 'nuages bas' => 11, _ => 13 };
+    if (n == 0) return;
     final lourd = a.gris > 0.5;
     for (var i = 0; i < n; i++) {
       final o = Offset((i + g.nextDouble()) / n * s.width, h * (0.06 + g.nextDouble() * (lourd ? 0.2 : 0.3))), t = h * (0.09 + g.nextDouble() * 0.09) * (lourd ? 1.5 : 1);
@@ -489,6 +575,28 @@ class PeintreDecor extends CustomPainter {
       _brume(c, s, 0.5, 0.35);
       _brume(c, s, 0.8, 0.3, force: 0.55);
     }
+    if (a.neige) {
+      final fort = a.meteo == 'tempête de neige', q = Paint();
+      for (var i = 0; i < (fort ? 420 : 190) * s.width / 900; i++) {
+        final t = g.nextDouble(), o = Offset(g.nextDouble() * s.width, g.nextDouble() * h);
+        q.color = Color.fromRGBO(250, 252, 255, 0.35 + 0.55 * t);
+        if (fort) {
+          c.drawLine(o, o + Offset(-h * (0.03 + t * 0.05), h * 0.02), q..strokeWidth = h * (0.006 + t * 0.006));
+        } else {
+          c.drawCircle(o, h * (0.004 + t * 0.009), q);
+        }
+      }
+      if (fort) c.drawRect(Offset.zero & s, _p(const Color(0x55E8EEF4)));
+    }
+    if (a.meteo == 'vent de sable') {
+      c.drawRect(Offset.zero & s, _p(Color.lerp(const Color(0x882A2018), const Color(0x99D9AF74), a.jour)!));
+      final q = Paint()..color = const Color(0x44F6DDAE);
+      for (var i = 0; i < 90; i++) {
+        final o = Offset(g.nextDouble() * s.width, g.nextDouble() * h), d = h * (0.2 + g.nextDouble() * 0.6);
+        c.drawLine(o, o + Offset(d, -d * 0.06), q..strokeWidth = h * (0.004 + g.nextDouble() * 0.01));
+      }
+    }
+    if (a.meteo == 'chaleur écrasante') c.drawRect(Offset.zero & s, _p(const Color(0xFFFFC46B).withValues(alpha: 0.16 * a.jour)));
     if (a.meteo == 'orage') {
       var o = Offset(s.width * 0.24, h * 0.1);
       final eclair = Path()..moveTo(o.dx, o.dy);
@@ -508,7 +616,7 @@ class PeintreDecor extends CustomPainter {
         ..strokeWidth = h * 0.009);
     }
     if (a.pluie) {
-      final n = a.meteo == 'orage' ? 260 : 150, q = Paint()
+      final n = switch (a.meteo) { 'orage' || 'pluie battante' => 280, 'averses' => 110, _ => 150 }, q = Paint()
         ..color = const Color(0x55E6EEF5)
         ..strokeWidth = max(0.8, h * 0.004);
       for (var i = 0; i < n * s.width / 900; i++) {
@@ -536,6 +644,41 @@ class PeintreDecor extends CustomPainter {
       c.drawCircle(o + Offset(x, y) * t, r * t, _p(q));
     }
     c.drawCircle(o + Offset(-0.07, -0.82) * t, t * 0.12, _p(Color.lerp(q, _h.$2, 0.14)!));
+  }
+
+  void _acacia(Canvas c, Offset o, double t, Color q, Color bois) {
+    final b = Paint()
+      ..color = bois
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = t * 0.05;
+    c.drawLine(o, o + Offset(t * 0.02, -t * 0.5), b);
+    for (final x in [-0.3, -0.08, 0.3]) {
+      c.drawLine(o + Offset(t * 0.02, -t * 0.48), o + Offset(x, -0.78) * t, b..strokeWidth = t * 0.03);
+    }
+    for (final (x, y, l) in [(-0.2, -0.78, 0.7), (0.25, -0.8, 0.66), (0.0, -0.88, 0.8)]) {
+      c.drawOval(Rect.fromCenter(center: o + Offset(x, y) * t, width: l * t, height: t * 0.17), _p(q));
+    }
+  }
+
+  void _palmier(Canvas c, Offset o, double t, Color q, Color bois, Random g) {
+    final tete = o + Offset((g.nextDouble() - 0.5) * 0.3, -0.85) * t;
+    c.drawPath(
+        Path()
+          ..moveTo(o.dx, o.dy)
+          ..quadraticBezierTo(o.dx, o.dy - t * 0.5, tete.dx, tete.dy),
+        Paint()
+          ..color = bois
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = t * 0.05);
+    for (var i = 0; i < 8; i++) {
+      final a = -pi * (i + 0.3) / 7.6, b = tete + Offset(cos(a) * 0.42, sin(a) * 0.2 + 0.1) * t, m = tete + Offset(cos(a) * 0.24, sin(a) * 0.3 - 0.06) * t;
+      c.drawPath(
+          Path()
+            ..moveTo(tete.dx, tete.dy)
+            ..quadraticBezierTo(m.dx, m.dy - t * 0.05, b.dx, b.dy)
+            ..quadraticBezierTo(m.dx, m.dy + t * 0.07, tete.dx, tete.dy),
+          _p(q));
+    }
   }
 
   void _tronc(Canvas c, Size s, Offset o, double e, Color q) {

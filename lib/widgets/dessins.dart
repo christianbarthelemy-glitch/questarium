@@ -58,6 +58,42 @@ void dessinerSigne(Canvas c, String dessin, Offset o, double taille, double u) {
       c.drawPath(p, _plein(0xFF6F8A4B));
       c.drawCircle(o + Offset(-0.25, -2.2) * t, 0.45 * t, _plein(0xFF89A35C));
       c.drawPath(p, _trait(fin * 0.8));
+    case 'palmier':
+      c.drawPath(
+          Path()
+            ..moveTo(o.dx, o.dy)
+            ..quadraticBezierTo(o.dx + 0.1 * t, o.dy - 1.4 * t, o.dx + 0.5 * t, o.dy - 2.4 * t),
+          _trait(fin * 1.8, const Color(0xFF6B4A33)));
+      for (final (x, y) in [(-1.1, -2.1), (-0.8, -3.0), (0.2, -3.5), (1.3, -3.1), (1.9, -2.2)]) {
+        c.drawPath(
+            Path()
+              ..moveTo(o.dx + 0.5 * t, o.dy - 2.4 * t)
+              ..quadraticBezierTo(o.dx + (0.5 + x) / 2 * t, o.dy + (y - 0.9) * t, o.dx + x * t, o.dy + y * t)
+              ..quadraticBezierTo(o.dx + (0.5 + x) / 2 * t, o.dy + (y - 0.2) * t, o.dx + 0.5 * t, o.dy - 2.4 * t),
+            _plein(0xFF5C8246));
+      }
+    case 'acacia':
+      c.drawPath(forme([(0, 0), (0, -1.3), (-0.7, -2.0), (0, -1.3), (0.8, -2.0)], ferme: false), _trait(fin * 1.4, const Color(0xFF5A4030)));
+      final haut = Rect.fromCenter(center: o + Offset(0, -2.2) * t, width: 3.2 * t, height: 0.95 * t);
+      c.drawOval(haut, _plein(0xFF8A934A));
+      c.drawOval(haut, _trait(fin * 0.8));
+    case 'cactus':
+      final p = forme([(-0.9, -1.1), (-0.9, -0.7), (0, -0.7)], ferme: false)
+        ..addPolygon([o, o + Offset(0, -2) * t], false)
+        ..addPolygon([o + Offset(0, -1) * t, o + Offset(0.8, -1) * t, o + Offset(0.8, -1.6) * t], false);
+      c.drawPath(p, _trait(0.62 * t));
+      c.drawPath(p, _trait(0.4 * t, const Color(0xFF6E8C55)));
+    case 'herbe':
+      final p = _trait(fin, const Color(0xFF7F8447));
+      for (final x in [-0.5, 0.0, 0.5]) {
+        c.drawLine(o + Offset(x * 0.5, 0) * t, o + Offset(x * 1.3, -0.9) * t, p);
+      }
+    case 'neige':
+      final p = _trait(fin, const Color(0xFF8FA6B5));
+      for (var i = 0; i < 3; i++) {
+        final v = Offset(cos(i * pi / 3), sin(i * pi / 3)) * 0.6 * t;
+        c.drawLine(o - v, o + v, p);
+      }
     case 'roseaux':
       final p = _trait(fin, const Color(0xFF55633A));
       for (final (x, h) in [(-0.7, 1.1), (-0.2, 1.6), (0.3, 1.3), (0.8, 0.9)]) {
