@@ -69,7 +69,9 @@ const fn p(v: i32) -> [i32; 5] {
 catalogue! {
     "Difficulté" {
         BonusActions "bonus_actions" Aussitot "e" "Coup de pouce à vos actions" "S'ajoute à chaque chance de réussite du groupe, en combat comme ailleurs." "%" [-30 40 1] [15, 8, 0, -5, -10];
-        Victoires "victoires" Aussitot "e" "Combats gagnés" "Le jeu choisit les adversaires pour que le groupe, en forme et sans tactique, gagne cette part des combats." "%" [30 99 1] [99, 98, 94, 85, 70];
+        Victoires "victoires" Aussitot "e" "Combats gagnés" "Près du pays de départ, des héros débutants et sans tactique gagnent cette part des combats. L'expérience du groupe ne change pas les adversaires : des héros aguerris gagnent plus souvent." "%" [30 99 1] [99, 98, 94, 85, 70];
+        Eloignement "eloignement" Aussitot "e" "Adversaires plus forts au loin" "Ce qu'ils gagnent en force à chaque région qui vous sépare du pays de départ. 0 : partout pareil." "%" [0 50 1] [4, 5, 7, 9, 12];
+        EloignementMax "eloignement_max" Aussitot "" "Force la plus grande, au loin" "Au bout du monde, les adversaires ne gagnent pas plus que cela." "%" [0 300 10] [30, 45, 60, 75, 100];
         Patience "patience" Aussitot "" "Patience des gens" "Plus c'est haut, plus une quête peut attendre avant de mal tourner." "%" [30 400 10] [200, 150, 100, 90, 70];
     }
     "Mort" {
@@ -87,6 +89,7 @@ catalogue! {
         ChanceMax "chance_max" Aussitot "" "Chance la plus forte" "Aucune action ne monte plus haut." "%" [70 99 1] p(95);
         Exploits "exploits" Aussitot "" "Part d'exploits" "Parmi les réussites, celles qui sont exceptionnelles." "%" [0 50 1] p(10);
         Desastres "desastres" Aussitot "" "Part de désastres" "Parmi les échecs, ceux qui tournent très mal." "%" [0 50 1] p(10);
+        Suites "suites" Aussitot "" "Conséquences des exploits et des désastres" "Chaque réussite ou échec exceptionnel change vraiment la suite : blessure, réputation, trouvaille, garde brisée…" "" [0 1 1] p(1);
     }
     "Combats" {
         Aide "aide" Aussitot "" "Aider un compagnon" "Bonus à sa prochaine attaque." "%" [0 50 5] p(20);

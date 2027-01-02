@@ -453,7 +453,7 @@ impl Monde {
         }
         self.relier(premier, alea);
         self.peupler(theme, races, premier, alea);
-        self.proposer_quetes(theme, premier, alea);
+        self.proposer_quetes(theme, premier, contree, alea);
         // Au départ, on connaît le lieu d'arrivée et la ville ou le village le plus utile.
         self.lieux[premier].connu = true;
         self.lieux[premier + 1].connu = true;
@@ -649,8 +649,8 @@ impl Monde {
         self.habitants.push(h);
     }
 
-    /// Une quête par donjon, dont une au village d'arrivée.
-    pub(crate) fn proposer_quetes(&mut self, theme: &Theme, premier: usize, alea: &mut Alea) {
+    /// Une quête par donjon, dont une au village d'arrivée. Plus on est loin du départ, plus elle rapporte.
+    pub(crate) fn proposer_quetes(&mut self, theme: &Theme, premier: usize, loin: usize, alea: &mut Alea) {
         let donjons: Vec<(usize, String)> =
             self.lieux[premier..].iter().filter_map(|l| l.donjon.map(|d| (d, l.nom.clone()))).collect();
         let mut donneurs: Vec<usize> = (0..self.habitants.len()).filter(|&h| self.habitants[h].lieu > premier).collect();
@@ -670,7 +670,7 @@ impl Monde {
                     format!("Quelque chose s'est installé dans un lieu nommé “{lieu}”, et les gens disparaissent."),
                 ),
             };
-            let recompense = part(60 + 40 * self.contrees.len() as i32 + 10 * alea.entre(0, 4), R::QueteGain);
+            let recompense = part(100 + 40 * loin.min(10) as i32 + 10 * alea.entre(0, 4), R::QueteGain);
             self.quetes.push(Quete { titre, texte, but, objet, donneur, donjon, recompense, etat: EtatQuete::Cachee, depuis: None, aggravee: 0 });
         }
     }

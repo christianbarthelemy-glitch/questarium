@@ -880,8 +880,7 @@ impl Partie {
                     Some(d) => self.monde.donjons[d.donjon].forme.milieu().to_string(),
                     None => self.monde.lieux[self.lieu].milieu.clone(),
                 };
-                let t = self.theme();
-                let a = crate::combat::composer(&t, &self.groupe, &milieu, false, &mut self.alea);
+                let a = self.rencontrer(&milieu, false);
                 self.menacer(a, None, "Attiré par le bruit");
             }
             _ => {

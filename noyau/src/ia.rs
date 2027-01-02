@@ -384,7 +384,8 @@ pub fn demande_action(p: &Partie, journal: &[Entree], intention: &str, taille: u
     let lignes = |v: Vec<String>| v.join("\n");
     let effets = lignes(effets.iter().map(|(g, d)| format!("- {} : {d}", id(g))).collect());
     let competences = lignes(Competence::TOUTES.iter().map(|c| format!("- {} : {}", id(c), t.competence(*c))).collect());
-    let actions = lignes(p.choix().iter().enumerate().map(|(i, c)| format!("{}. {}{}", i + 1, if c.categorie == Categorie::Acheter { "Acheter : " } else { "" }, c.libelle)).collect());
+    // Les lieux lointains passent par l'effet « aller » : leur liste serait longue, et n'apprendrait rien.
+    let actions = lignes(p.choix().iter().enumerate().filter(|(_, c)| !matches!(c.action, Action::Itineraire { .. })).map(|(i, c)| format!("{}. {}{}", i + 1, if c.categorie == Categorie::Acheter { "Acheter : " } else { "" }, c.libelle)).collect());
     let moment = if en_combat {
         "Un combat est en cours : attaquer, se protéger, parlementer et fuir sont toujours possibles."
     } else {

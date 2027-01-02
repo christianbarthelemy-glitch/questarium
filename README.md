@@ -33,6 +33,8 @@ Version 0.10 (à l'essai) : des paysages en trois dimensions où l'on marche lib
 - Des **fiches** pour les personnages, lieux, quêtes et objets : créées par vous ou par l'IA, avec vos propres images si vous voulez. L'IA peut décrire une image. Ce que vous changez dans l'onglet « Jeu » d'un personnage du groupe change la partie.
 - Votre **musique**, qui suit la situation : voyage, ville, donjon, combat, repos, moment dramatique.
 - La **dictée** : touchez le micro et parlez.
+- **Plus loin, plus dur** : les adversaires dépendent de la distance au pays de départ, jamais de l'expérience des héros. Près de chez vous, des héros aguerris gagnent facilement ; au loin, les adversaires sont féroces, redoutables, puis terribles, et les quêtes rapportent davantage.
+- **Exploits et désastres** : chaque réussite ou échec exceptionnel change vraiment la suite (blessure, réputation, trouvaille, garde brisée, renforts attirés par le bruit).
 - Difficulté et mort définitive réglables par partie et modifiables en cours de route, une sauvegarde continue et des retours en arrière.
 
 Pas encore faits : d'autres thèmes, les versions Android et Windows. Le groupe reste ensemble : un personnage peut agir seul, mais pas partir jouer ailleurs.

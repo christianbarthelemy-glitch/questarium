@@ -44,9 +44,70 @@ class PanneauChoix extends StatelessWidget {
       for (final e in groupes.entries)
         if (e.value.isNotEmpty) ...[
           Padding(padding: const EdgeInsets.only(top: 8, bottom: 6), child: Text(_categories[e.key]!, style: t.textTheme.labelLarge)),
-          Wrap(spacing: 8, runSpacing: 8, children: [for (final c in e.value) _Bouton(choix: c, agir: occupe ? null : agir)]),
+          if (e.key == 'voyager')
+            Align(alignment: Alignment.centerLeft, child: MenuAller(choix: e.value, agir: occupe ? null : agir))
+          else
+            Wrap(spacing: 8, runSpacing: 8, children: [for (final c in e.value) _Bouton(choix: c, agir: occupe ? null : agir)]),
         ],
     ]);
+  }
+}
+
+/// « Aller à… » : un seul bouton, et dans son menu tous les lieux où l'on peut se rendre.
+class MenuAller extends StatelessWidget {
+  const MenuAller({super.key, required this.choix, required this.agir});
+  final List<Json> choix;
+  final void Function(Json action)? agir;
+
+  static const _lieux = {'voyager', 'itineraire', 'rallier'};
+  static const _prefixe = 'Aller à : ';
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    String nom(Json c) => c['libelle'] as String;
+    bool lieu(Json c) => _lieux.contains((c['action'] as Json)['type']);
+    bool piste(Json c) => lieu(c) && (c['action'] as Json)['type'] == 'voyager' && !nom(c).startsWith(_prefixe);
+    final groupes = {
+      'Lieux connus': choix.where((c) => lieu(c) && !piste(c)),
+      'Pistes à suivre': choix.where(piste),
+      'Quitter la contrée': choix.where((c) => !lieu(c)),
+    };
+    return PopupMenuButton<Json>(
+      key: const Key('aller'),
+      tooltip: 'Choisir où aller',
+      enabled: agir != null,
+      position: PopupMenuPosition.under,
+      constraints: const BoxConstraints(minWidth: 280, maxWidth: 440),
+      onSelected: (c) => agir!(c['action'] as Json),
+      itemBuilder: (_) => [
+        for (final g in groupes.entries)
+          if (g.value.isNotEmpty) ...[
+            PopupMenuItem(enabled: false, height: 32, child: Text(g.key, style: t.textTheme.labelLarge?.copyWith(color: t.colorScheme.primary))),
+            for (final c in g.value)
+              PopupMenuItem(
+                value: c,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(nom(c).startsWith(_prefixe) ? nom(c).substring(_prefixe.length) : nom(c)),
+                    if ((c['detail'] as String).isNotEmpty) Text(c['detail'] as String, style: t.textTheme.bodySmall),
+                  ]),
+                ),
+              ),
+          ],
+      ],
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        decoration: BoxDecoration(border: Border.all(color: t.colorScheme.outline), borderRadius: BorderRadius.circular(10)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.signpost_outlined, size: 18, color: agir == null ? t.disabledColor : t.colorScheme.primary),
+          const SizedBox(width: 8),
+          Text('Aller à…', style: t.textTheme.labelLarge?.copyWith(color: agir == null ? t.disabledColor : t.colorScheme.primary)),
+          Icon(Icons.arrow_drop_down, color: agir == null ? t.disabledColor : t.colorScheme.primary),
+        ]),
+      ),
+    );
   }
 }
 

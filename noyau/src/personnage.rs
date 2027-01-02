@@ -125,6 +125,20 @@ pub struct Personnage {
     /// Nuits passées avec le groupe.
     #[serde(default)]
     pub nuits: u32,
+    /// Ce qu'il valait en entrant dans le groupe : les adversaires sont choisis d'après cela.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debut: Option<Debut>,
+}
+
+/// Un personnage avant que l'aventure ne l'endurcisse.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Debut {
+    pub caracs: BTreeMap<Carac, i32>,
+    pub competences: BTreeMap<Competence, u8>,
+    pub arme: String,
+    pub armure: String,
+    #[serde(default)]
+    pub vie_bonus: i32,
 }
 
 /// Un bras cassé, une peur : tout ce qui dépend de cette caractéristique devient plus dur.
@@ -220,6 +234,7 @@ impl Personnage {
             besoins: Besoins::default(),
             quete: None,
             nuits: 0,
+            debut: None,
         };
         if let Some(r) = trouver_race(races, &f.race) {
             r.marquer(&mut p.caracs, &mut p.competences);
@@ -228,6 +243,7 @@ impl Personnage {
         }
         p.pv = p.pv_max();
         p.energie = p.energie_max();
+        p.debut = Some(p.valeur_actuelle());
         Ok(p)
     }
 
@@ -272,7 +288,28 @@ impl Personnage {
             besoins: Besoins::default(),
             quete: None,
             nuits: 0,
+            debut: None,
         };
+        p.pv = p.pv_max();
+        p.energie = p.energie_max();
+        p.debut = Some(p.valeur_actuelle());
+        p
+    }
+
+    fn valeur_actuelle(&self) -> Debut {
+        Debut { caracs: self.caracs.clone(), competences: self.competences.clone(), arme: self.arme.clone(), armure: self.armure.clone(), vie_bonus: self.vie_bonus }
+    }
+    /// Le même, en pleine forme, sans ce que l'aventure lui a appris ou donné. Son expérience et
+    /// son équipement ne changent donc jamais les adversaires qu'on lui oppose.
+    pub fn debutant(&self, theme: &Theme) -> Personnage {
+        let d = self.debut.clone().unwrap_or_else(|| {
+            // Une partie d'avant la 0.11 ne l'a pas noté : on s'en tient à ce qu'un débutant peut avoir.
+            let arme = theme.arme(&self.arme).filter(|a| a.de > 8).and_then(|a| theme.armes.iter().filter(|x| x.distance == a.distance && x.de <= 8).max_by_key(|x| x.de));
+            let armure = theme.armure(&self.armure).filter(|a| a.protection > 2).and_then(|_| theme.armures.iter().filter(|x| x.protection <= 2).max_by_key(|x| x.protection));
+            Debut { arme: arme.map_or(self.arme.clone(), |a| a.id.clone()), armure: armure.map_or(self.armure.clone(), |a| a.id.clone()), vie_bonus: 0, ..self.valeur_actuelle() }
+        });
+        let mut p = Personnage { caracs: d.caracs, competences: d.competences, arme: d.arme, armure: d.armure, vie_bonus: d.vie_bonus, blessures: vec![], besoins: Besoins::default(), ..self.clone() };
+        p.competences.values_mut().for_each(|n| *n = (*n).min(3));
         p.pv = p.pv_max();
         p.energie = p.energie_max();
         p

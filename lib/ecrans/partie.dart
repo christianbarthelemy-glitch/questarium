@@ -448,6 +448,8 @@ class _PanneauLieu extends StatelessWidget {
         Text(lieu['nom'] as String, style: t.textTheme.titleLarge),
         Text('${lieu['sorte']}, ${lieu['contree']}', style: t.textTheme.bodySmall),
       ],
+      // Plus on est loin du pays de départ, plus les adversaires sont forts.
+      if (vue['eloignement'] case final Json e) Text(e['texte'] as String, key: const Key('eloignement'), style: t.textTheme.bodySmall),
       const SizedBox(height: 12),
       BoutonPaysage(vue: vue),
       if (d != null) ...[

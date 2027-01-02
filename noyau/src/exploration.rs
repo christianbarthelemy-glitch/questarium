@@ -1,7 +1,8 @@
 //! Parcourir la planète : ce que l'on voit, ce que l'on mange, les sommets, et les noms que l'on donne.
 use crate::destin::minuscule;
+use crate::combat::{Combattant, composer};
 use crate::partie::{Partie, Repere};
-use crate::planete::{Nature, Planete, Saison};
+use crate::planete::{Cle, Nature, PAS, Planete, Saison};
 use crate::recit;
 use crate::reglementation::{CATALOGUE, R, regle, sort};
 use crate::regles::*;
@@ -95,6 +96,51 @@ impl Partie {
         arrivee
     }
 
+    // ------------------------------------------------------------- loin de chez soi
+
+    /// Ce qui sépare un point de la planète du lieu où tout a commencé, en régions. Zéro tout autour de lui.
+    fn eloignement_de(&self, (x, y): (i32, i32)) -> f64 {
+        let Some(p) = self.planete() else { return 0.0 };
+        let (ax, ay) = self.monde.sur_la_planete(0);
+        let dx = (x - ax).rem_euclid(p.largeur());
+        let dx = f64::from(dx.min(p.largeur() - dx));
+        (dx.hypot(f64::from(y - ay)) / f64::from(PAS) - 0.5).max(0.0)
+    }
+    /// De combien de régions le groupe s'est éloigné du pays de départ.
+    pub fn eloignement(&self) -> f64 {
+        if self.planete.is_some() { self.eloignement_de(self.sur_la_planete()) } else { self.monde.lieux[self.lieu].contree as f64 }
+    }
+    fn force_a(&self, regions: f64) -> i32 {
+        ((regions * f64::from(regle(R::Eloignement))).round() as i32).min(regle(R::EloignementMax))
+    }
+    /// Ce que l'éloignement ajoute aux adversaires, en pourcentage.
+    pub fn force_des_adversaires(&self) -> i32 {
+        self.force_a(self.eloignement())
+    }
+    /// La même chose, pour une région où l'on n'est pas encore.
+    pub(crate) fn force_dans(&self, c: Cle) -> i32 {
+        self.force_a(self.eloignement_de((c.i * PAS + PAS / 2, c.j * PAS + PAS / 2)))
+    }
+    /// Dit au joueur à quoi s'attendre.
+    pub fn mot_du_danger(force: i32) -> &'static str {
+        match force {
+            ..5 => "Pas plus dangereux que votre pays de départ.",
+            5..15 => "Un peu plus dangereux que votre pays de départ.",
+            15..35 => "Plus dangereux que votre pays de départ : adversaires féroces.",
+            35..60 => "Bien plus dangereux que votre pays de départ : adversaires redoutables.",
+            _ => "Très loin de votre pays de départ : adversaires terribles.",
+        }
+    }
+    /// Loin de chez soi, serrures et pièges sont aussi mieux faits.
+    pub(crate) fn malus_du_lointain(&self) -> i32 {
+        -self.force_des_adversaires() / 10
+    }
+    /// Les adversaires que l'on croise ici.
+    pub(crate) fn rencontrer(&mut self, milieu: &str, chef: bool) -> Vec<Combattant> {
+        let (t, force) = (self.theme(), self.force_des_adversaires());
+        composer(&t, &self.groupe, milieu, chef, force, &mut self.alea)
+    }
+
     // ------------------------------------------------------------- paisible ou non
 
     /// Ce lieu sauvage attire-t-il de mauvaises gens ? Toujours la même réponse pour un même lieu,
@@ -111,7 +157,9 @@ impl Partie {
         } else if l.contree == 0 {
             60
         } else {
-            50 + sort(&format!("{}/{:?}", self.graine, c.origine))
+            // Plus on est loin du pays de départ, plus il y a de mauvais lieux.
+            let loin = (self.monde.ecart(self.planete().as_deref(), l.contree) as i32).min(8);
+            50 + 15 * loin + sort(&format!("{}/{:?}", self.graine, c.origine)) / 2
         };
         sort(&format!("{}/{}/{}", self.graine, c.origine.0 + l.x, c.origine.1 + l.y)) < regle(R::MalFrequentes) * caractere / 100
     }

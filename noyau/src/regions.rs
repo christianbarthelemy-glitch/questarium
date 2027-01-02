@@ -358,7 +358,8 @@ impl Monde {
         }
         self.relier(premier, &mut alea);
         self.peupler(theme, races, premier, &mut alea);
-        self.proposer_quetes(theme, premier, &mut alea);
+        let loin = self.ecart(Some(p), contree);
+        self.proposer_quetes(theme, premier, loin, &mut alea);
         self.lieux[premier].connu = true;
         if let Some(v) = self.lieux[premier..].iter().position(|l| l.genre == GenreLieu::Ville) {
             self.lieux[premier + v].connu = true;
@@ -441,9 +442,13 @@ impl Monde {
 
     /// Plus on s'éloigne du point de départ, plus les donjons sont grands.
     fn lointain(&self, p: &Planete, contree: usize) -> usize {
-        let (Some(a), Some(b)) = (self.contrees[0].region, self.contrees[contree].region) else { return contree.min(4) };
+        self.ecart(Some(p), contree).min(4)
+    }
+    /// Nombre de régions entre celle du départ et celle-ci.
+    pub(crate) fn ecart(&self, p: Option<&Planete>, contree: usize) -> usize {
+        let (Some(p), Some(a), Some(b)) = (p, self.contrees[0].region, self.contrees[contree].region) else { return contree };
         let dx = (a.i - b.i).rem_euclid(p.colonnes());
-        (dx.min(p.colonnes() - dx).max((a.j - b.j).abs()) as usize).min(4)
+        dx.min(p.colonnes() - dx).max((a.j - b.j).abs()) as usize
     }
 
     /// Où se trouve ce lieu sur la planète.

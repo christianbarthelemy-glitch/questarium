@@ -29,6 +29,7 @@ pub mod reglementation;
 pub mod regles;
 pub mod roman;
 pub mod sauvegarde;
+pub mod suites;
 pub mod terrain;
 pub mod theme;
 pub mod vue;

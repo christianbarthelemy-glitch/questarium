@@ -295,6 +295,7 @@ pub fn geste(p: &crate::partie::Partie, action: &crate::partie::Action) -> Optio
         Somme => "Vous vous accordez deux heures de sommeil.".into(),
         GagnerContree { lieu } => format!("Vous faites route vers une autre contrée : {}.", p.monde.contrees[p.monde.lieux[*lieu].contree].nom),
         Rallier { lieu } => format!("Vous reprenez la route vers {}.", p.monde.lieux[*lieu].nom),
+        Itineraire { lieu } => format!("Vous partez pour ce lieu, étape par étape : {}.", p.monde.lieux[*lieu].nom),
         Explorer { personnage } => format!("{} part explorer les environs.", heros(personnage)),
         Auberge => "Vous dormez à l'auberge.".into(),
         Camper { personnage } => format!("Vous campez pour la nuit ; {} choisit l'endroit.", heros(personnage)),

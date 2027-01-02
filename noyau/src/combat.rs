@@ -322,10 +322,10 @@ impl Combat {
         let nom = self.combattants[moi].nom.clone();
         let mut ev = vec![];
         match g {
-            Geste::Attaquer { cible } => ev.push(self.frapper(moi, cible, false, alea)),
+            Geste::Attaquer { cible } => self.frapper(moi, cible, false, &mut ev, alea),
             Geste::Pouvoir { cible } => {
                 self.combattants[moi].energie -= 1;
-                ev.push(self.frapper(moi, cible, true, alea));
+                self.frapper(moi, cible, true, &mut ev, alea);
             }
             Geste::Soigner { cible } => {
                 let t = tirer(alea, &nom, "Soins", self.combattants[moi].soins);
@@ -337,7 +337,21 @@ impl Combat {
                 };
                 self.combattants[moi].perd_tour = t.issue == Issue::EchecCritique;
                 let points = self.rendre(cible, points);
+                let issue = t.issue;
                 ev.push(Evenement::Soin { par: moi, cible, tirage: t, points });
+                let x = &mut self.combattants[cible];
+                match issue {
+                    Issue::Exceptionnelle if regle(R::Suites) == 1 => {
+                        x.aide = true;
+                        ev.push(Evenement::Effet(format!("{} repart avec une énergie neuve : sa prochaine attaque sera plus sûre.", x.nom)));
+                    }
+                    Issue::EchecCritique if regle(R::Suites) == 1 && x.pv > 1 => {
+                        let d = alea.d(4).min(x.pv - 1);
+                        x.pv -= d;
+                        ev.push(Evenement::Effet(format!("Le geste est maladroit : {} perd {d} PV.", x.nom)));
+                    }
+                    _ => {}
+                }
             }
             Geste::Remede { cible } => {
                 self.remedes -= 1;
@@ -359,15 +373,24 @@ impl Combat {
                     self.fin = Some(Fin::Accord);
                 }
                 self.combattants[moi].perd_tour = t.issue == Issue::EchecCritique;
+                let furieux = t.issue == Issue::EchecCritique && regle(R::Suites) == 1;
                 ev.push(Evenement::Parole { par: moi, tirage: t });
+                if furieux {
+                    self.combattants.iter_mut().filter(|x| x.heros.is_none() && x.pv > 0).for_each(|x| x.aide = true);
+                    ev.push(Evenement::Effet("Les mots de trop : la colère rend leur prochaine attaque plus sûre.".into()));
+                }
             }
             Geste::Fuir => {
                 let t = tirer(alea, &nom, "Fuite", self.combattants[moi].fuite);
                 if t.issue.reussie() {
                     self.fin = Some(Fin::Fuite);
                 }
-                self.combattants[moi].perd_tour = t.issue == Issue::EchecCritique;
+                let critique = t.issue == Issue::EchecCritique;
+                self.combattants[moi].perd_tour = critique;
                 ev.push(Evenement::Fuite { par: moi, tirage: t });
+                if critique {
+                    ev.extend(self.suite(moi, None, Issue::EchecCritique, alea).map(Evenement::Effet));
+                }
             }
         }
         self.verifier_fin();
@@ -376,7 +399,7 @@ impl Combat {
     }
 
     /// Applique une action libre du combattant actif, puis passe au suivant.
-    pub fn agir_librement(&mut self, effets: &[EffetCombat], critique: bool, alea: &mut Alea) -> Vec<Evenement> {
+    pub fn agir_librement(&mut self, effets: &[EffetCombat], issue: Issue, alea: &mut Alea) -> Vec<Evenement> {
         let moi = self.actif();
         self.combattants[moi].protege = false;
         let noms: Vec<String> = self.combattants.iter().map(|c| c.nom.clone()).collect();
@@ -431,8 +454,15 @@ impl Combat {
             };
             ev.push(Evenement::Effet(texte));
         }
-        if critique {
+        if issue == Issue::EchecCritique {
             self.combattants[moi].perd_tour = true;
+        }
+        let vise = effets.iter().find_map(|e| match *e {
+            EffetCombat::Blesser { cible, .. } | EffetCombat::Etourdir { cible } | EffetCombat::Affaiblir { cible } => Some(cible),
+            _ => None,
+        });
+        if self.fin.is_none() {
+            ev.extend(self.suite(moi, vise, issue, alea).map(Evenement::Effet));
         }
         self.verifier_fin();
         self.suivant(&mut ev);
@@ -446,7 +476,7 @@ impl Combat {
         c.pv - avant
     }
 
-    fn frapper(&mut self, par: usize, cible: usize, pouvoir: bool, alea: &mut Alea) -> Evenement {
+    fn frapper(&mut self, par: usize, cible: usize, pouvoir: bool, ev: &mut Vec<Evenement>, alea: &mut Alea) {
         let chance = self.chance_attaque(par, cible, pouvoir);
         let a = self.combattants[par].clone();
         let tirage = tirer(alea, &a.nom, "Attaque", chance);
@@ -464,7 +494,9 @@ impl Combat {
         }
         let abattu = c.pv == 0;
         self.combattants[par].perd_tour = tirage.issue == Issue::EchecCritique;
-        Evenement::Attaque { par, cible, pouvoir, tirage, degats, abattu }
+        let issue = tirage.issue;
+        ev.push(Evenement::Attaque { par, cible, pouvoir, tirage, degats, abattu });
+        ev.extend(self.suite(par, Some(cible), issue, alea).map(Evenement::Effet));
     }
 
     fn desarroi(&self, par: usize) -> Evenement {
@@ -630,20 +662,40 @@ fn nommer(t: &TypeAdversaire, n: usize) -> Vec<Combattant> {
     (1..=n).map(|i| Combattant::adversaire(t, if n == 1 { t.nom.clone() } else { format!("{} {i}", t.nom) }, 1.0)).collect()
 }
 
-/// Compose une rencontre à la mesure du groupe en pleine forme : on simule plusieurs
-/// formations et on garde celle dont le résultat est le plus proche du but.
-pub fn composer(theme: &Theme, groupe: &[Personnage], milieu: &str, chef: bool, alea: &mut Alea) -> Vec<Combattant> {
+/// Loin du pays de départ, les mêmes adversaires sont plus forts. `force` : ce qu'ils gagnent, en
+/// pourcentage de ce qu'ils valent près de chez vous.
+pub fn endurcir(adversaires: &mut [Combattant], force: i32) {
+    let f = force.max(0);
+    let rang = match f {
+        ..15 => "",
+        15..35 => " féroce",
+        35..60 => " redoutable",
+        _ => " terrible",
+    };
+    for a in adversaires {
+        a.pv_max = (a.pv_max * (100 + f) + 50) / 100;
+        a.pv = a.pv_max;
+        a.attaque += f / 5;
+        a.defense += f / 12;
+        a.bonus += f / 30;
+        a.armure += f / 75;
+        if !a.chef && !rang.is_empty() {
+            // « Gobelin féroce 2 », « Loup féroce (blessure ancienne) » : le reste vient après.
+            let coupe = a.nom.find(" (").or_else(|| a.nom.rfind(' ').filter(|i| a.nom[i + 1..].parse::<u32>().is_ok())).unwrap_or(a.nom.len());
+            a.nom.insert_str(coupe, rang);
+        }
+    }
+}
+
+/// Compose une rencontre pour des héros débutants, aussi nombreux que ceux du groupe : on simule
+/// plusieurs formations et on garde celle dont le résultat est le plus proche du but. L'expérience
+/// du groupe n'y change rien ; l'éloignement (`force`), si.
+pub fn composer(theme: &Theme, groupe: &[Personnage], milieu: &str, chef: bool, force: i32, alea: &mut Alea) -> Vec<Combattant> {
     let heros: Vec<Combattant> = groupe
         .iter()
         .enumerate()
         .filter(|(_, p)| p.vivant())
-        .map(|(i, p)| {
-            // Une blessure reste un désavantage : les adversaires ne sont pas choisis plus faibles.
-            let mut c = Combattant::heros(theme, i, &Personnage { blessures: vec![], besoins: Default::default(), ..p.clone() });
-            c.pv = c.pv_max;
-            c.energie = p.energie_max();
-            c
-        })
+        .map(|(i, p)| Combattant::heros(theme, i, &p.debutant(theme)))
         .collect();
     let mut types: Vec<&TypeAdversaire> =
         theme.adversaires.iter().filter(|a| a.chef == chef && a.milieux.iter().any(|m| m == milieu)).collect();
@@ -672,7 +724,7 @@ pub fn composer(theme: &Theme, groupe: &[Personnage], milieu: &str, chef: bool, 
             candidats.push(vec![Combattant::adversaire(t, format!("{} (blessure ancienne)", t.nom), 0.6)]);
         }
     }
-    candidats
+    let mut choisis = candidats
         .into_iter()
         .map(|c| {
             let ecart = (estimer(&heros, &c, 120, alea) - vise).abs();
@@ -681,5 +733,7 @@ pub fn composer(theme: &Theme, groupe: &[Personnage], milieu: &str, chef: bool, 
         })
         .min_by_key(|x| (x.0, x.1))
         .unwrap()
-        .2
+        .2;
+    endurcir(&mut choisis, force);
+    choisis
 }

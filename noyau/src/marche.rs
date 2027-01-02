@@ -1,6 +1,5 @@
 //! Marcher librement dans le paysage en trois dimensions. Le programme 3D dit où est le groupe et
 //! combien de temps a passé ; ici, le temps s'écoule, le pays se découvre, et il arrive des choses.
-use crate::combat::composer;
 use crate::monde::Passage;
 use crate::partie::{Action, Categorie, Choix, Partie, direction_carte};
 use crate::paysage::ECHELLE;
@@ -123,22 +122,22 @@ impl Partie {
             let danger = regle(R::DangerRoute) + regle(R::DangerAdversaire) * self.destin.adversaire.as_ref().map_or(0, |a| a.avance.min(5));
             if avant > 20 && self.alea.entre(1, 30_000) <= danger * minutes as i32 {
                 self.tourner_la_page();
-                let (t, milieu) = (self.theme(), self.milieu_ici());
-                let a = composer(&t, &self.groupe, &milieu, false, &mut self.alea);
+                let milieu = self.milieu_ici();
+                let a = self.rencontrer(&milieu, false);
                 self.menacer(a, None, "En chemin");
             }
         }
+        self.appliquer_suites();
         self.suivre_le_destin();
         self.montrer_la_suite();
         Ok(())
     }
 
-    /// En pleine nature, on peut encore rejoindre les lieux connus sans marcher soi-même.
+    /// En pleine nature, on peut encore rejoindre tous les lieux connus sans marcher soi-même.
     pub(crate) fn choix_marche(&self) -> Vec<Choix> {
         let contree = self.monde.lieux[self.lieu].contree;
         let mut l: Vec<usize> = (0..self.monde.lieux.len()).filter(|i| self.monde.lieux[*i].contree == contree && self.monde.lieux[*i].connu).collect();
         l.sort_by(|a, b| self.distance(*a).total_cmp(&self.distance(*b)));
-        l.truncate(4);
         if !l.contains(&self.lieu) {
             l.push(self.lieu);
         }

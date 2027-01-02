@@ -12,7 +12,6 @@ use crate::regles::*;
 use crate::theme::GenreLieu;
 use crate::{Erreur, Resultat};
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -256,8 +255,7 @@ impl Partie {
         let issue = match epreuve {
             None => Issue::Reussite,
             Some(e) => {
-                let bonus = if std::mem::take(&mut self.avantage) { 20 } else { 0 };
-                let mut m = e.modificateur() + bonus;
+                let mut m = e.modificateur();
                 if plan.competence == Competence::Pouvoir {
                     let p = &mut self.groupe[qui];
                     if p.energie > 0 { p.energie -= 1 } else { m -= 20 }
@@ -268,7 +266,7 @@ impl Partie {
         let reussie = issue.reussie();
         self.retenir(if reussie { &plan.souvenir_reussite } else { &plan.souvenir_echec });
         for e in if reussie { &plan.reussite } else { &plan.echec } {
-            let force = if issue == Issue::Exceptionnelle { e.force.plus() } else { e.force };
+            let force = if matches!(issue, Issue::Exceptionnelle | Issue::EchecCritique) { e.force.plus() } else { e.force };
             self.effet_monde(qui, e, force, reussie);
             if self.combat.is_some() || self.perdue {
                 return;
@@ -285,9 +283,6 @@ impl Partie {
                 self.engager(m.adversaires, false);
             } else if let Some(h) = plan.reussite.iter().find(|e| e.genre == Tuer).and_then(|e| self.habitant_ici(&e.cible)) {
                 self.combattre_habitant(h, false);
-            } else if issue == Issue::EchecCritique && plan.echec.is_empty() {
-                let d = self.alea.d(4);
-                self.blesser_hors_combat(qui, d);
             } else if issue == Issue::Echec && plan.echec.is_empty() {
                 self.complication(qui);
             }
@@ -330,8 +325,7 @@ impl Partie {
                 } else if self.donjon.is_none() {
                     let l = &self.monde.lieux[self.lieu];
                     let milieu = if l.milieu.is_empty() { "route".to_string() } else { l.milieu.clone() };
-                    let t = self.theme();
-                    let a = crate::combat::composer(&t, &self.groupe, &milieu, false, &mut self.alea);
+                    let a = self.rencontrer(&milieu, false);
                     self.engager(a, false);
                 }
             }
@@ -538,26 +532,52 @@ impl Partie {
             self.informer("Personne ne sait encore où c'est. Demander son chemin ou suivre une piste peut aider.");
             return;
         };
-        // Le plus court chemin par les routes dont on connaît les deux bouts.
-        let mut avant: Vec<Option<(usize, i64)>> = vec![None; self.monde.lieux.len()];
-        let mut file = VecDeque::from([but]);
-        avant[but] = Some((but, 0));
-        while let Some(l) = file.pop_front() {
-            for (_, v, r) in self.monde.routes_de(l) {
-                let (a, b) = (&self.monde.lieux[l], &self.monde.lieux[v]);
-                if avant[v].is_none() && a.connu && b.connu && (a.visite || b.visite) {
-                    avant[v] = Some((l, r.heures));
-                    file.push_back(v);
-                }
-            }
-        }
-        if avant[self.lieu].is_none() {
+        if self.etapes_vers(but)[self.lieu].is_none() {
             self.informer(format!("Aucun chemin connu ne mène encore à ce lieu : {}. Il faut suivre une piste.", self.monde.lieux[but].nom));
             return;
         }
+        self.aller_par_etapes(but);
+    }
+
+    /// Le plus court chemin vers `but` par les routes dont on connaît les deux bouts : pour chaque
+    /// lieu d'où l'on peut y aller, l'étape suivante, ses heures, et les heures en tout.
+    pub(crate) fn etapes_vers(&self, but: usize) -> Vec<Option<(usize, i64, i64)>> {
+        let mut v: Vec<Option<(usize, i64, i64)>> = vec![None; self.monde.lieux.len()];
+        v[but] = Some((but, 0, 0));
+        let mut a_voir = vec![but];
+        while let Some(k) = (0..a_voir.len()).min_by_key(|k| v[a_voir[*k]].map(|e| e.2)) {
+            let l = a_voir.swap_remove(k);
+            let total = v[l].unwrap().2;
+            for (_, w, r) in self.monde.routes_de(l) {
+                let (a, b) = (&self.monde.lieux[l], &self.monde.lieux[w]);
+                if a.connu && b.connu && (a.visite || b.visite) && v[w].is_none_or(|e| total + r.heures < e.2) {
+                    v[w] = Some((l, r.heures, total + r.heures));
+                    if !a_voir.contains(&w) {
+                        a_voir.push(w);
+                    }
+                }
+            }
+        }
+        v
+    }
+    pub(crate) fn premiere_etape(&self, but: usize) -> usize {
+        self.etapes_vers(but)[self.lieu].map_or(but, |e| e.0)
+    }
+    /// Ce que durera vraiment le voyage : chaque étape compte avec la saison et l'allure.
+    pub(crate) fn duree_des_etapes(&self, but: usize) -> i64 {
+        let v = self.etapes_vers(but);
+        let (mut l, mut heures) = (self.lieu, 0);
+        while let Some((suivant, h, _)) = v[l].filter(|_| l != but) {
+            heures += self.duree(h);
+            l = suivant;
+        }
+        heures
+    }
+
+    /// D'étape en étape, jusqu'au but ou jusqu'à ce que quelque chose arrête le groupe.
+    pub(crate) fn aller_par_etapes(&mut self, but: usize) {
         while self.lieu != but && self.menace.is_none() && self.combat.is_none() && !self.perdue {
-            let ici = self.lieu;
-            let (vers, heures) = avant[ici].unwrap();
+            let Some((vers, heures, _)) = self.etapes_vers(but)[self.lieu] else { return };
             self.voyager(vers, heures);
             if self.lieu != vers {
                 break; // ramenés ailleurs après une défaite
@@ -696,11 +716,11 @@ impl Partie {
         self.noter(GenreEntree::Combat, recit::action_libre(&nom, issue), Some(tirage));
         self.retenir(if issue.reussie() { &plan.souvenir_reussite } else { &plan.souvenir_echec });
         let liste = if issue.reussie() { &plan.reussite } else { &plan.echec };
-        let effets: Vec<EffetCombat> = liste.iter().filter_map(|e| traduire(&c, e, if issue == Issue::Exceptionnelle { e.force.plus() } else { e.force }, issue.reussie())).collect();
+        let effets: Vec<EffetCombat> = liste.iter().filter_map(|e| traduire(&c, e, if matches!(issue, Issue::Exceptionnelle | Issue::EchecCritique) { e.force.plus() } else { e.force }, issue.reussie())).collect();
         for e in liste.iter().filter(|e| matches!(e.genre, GagnerObjet | PerdreObjet)) {
             self.objet(e);
         }
-        let mut ev = c.agir_librement(&effets, issue == Issue::EchecCritique, &mut self.alea);
+        let mut ev = c.agir_librement(&effets, issue, &mut self.alea);
         ev.extend(c.derouler(&mut self.alea));
         self.suite_combat(c, ev, true);
     }

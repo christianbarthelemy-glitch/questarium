@@ -73,6 +73,7 @@ Le programme a déjà décidé de ce qui arrive ; tu mets ces faits en scène, d
 - L'heure, la météo et les blessures se sentent : un bras cassé gêne, la nuit cache, la pluie trempe.\n\
 - Si le joueur observe, demande ou bavarde, réponds par ce que ses personnages voient et entendent. Tu peux inventer les détails du décor, en accord avec ce qui est déjà connu.\n\
 - Le joueur a déjà lu ce qui précède : n'en répète aucune phrase, ne redécris pas ce qui n'a pas changé, raconte seulement la suite.\n\
+- Un fait qui commence par « Exploit » ou « Désastre » est la conséquence d'un coup exceptionnel : donne-lui une vraie place dans la scène, sans employer ce mot.\n\
 - Pas de chiffres, de points, de dés ni de vocabulaire de règles. Pas de titre, de liste ni de commentaire.\n\
 - Respecte le genre de chacun dans tous les accords : elle, blessée, prête, la guerrière pour une femme ; il, blessé, prêt pour un homme.[[ {accord_du_groupe}]]\n\
 - Seuls sont là le groupe et les habitants dits présents. N'en fais apparaître, parler ou suivre aucun autre, même s'il était dans la scène d'avant ; quand le groupe voyage, les autres restent chez eux.\n\
