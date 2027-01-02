@@ -288,8 +288,14 @@ impl Paysage {
             self.niveaux(g, connus, tour + 1);
             base = meler(connus[&g][n - 1], connus[&g][n], t);
         }
-        let sol: Vec<f32> = pts.iter().map(|q| self.brut((q.0 - self.o.0) * ECHELLE, (q.1 - self.o.1) * ECHELLE, 1.0)).map(|(_, s, lac)| lac.filter(|l| l.0 > RIVE).map_or(s, |l| l.1)).collect();
-        let mut bas = sol.clone();
+        let hauteur = |x: f32, y: f32| {
+            let (_, s, lac) = self.brut((x - self.o.0) * ECHELLE, (y - self.o.1) * ECHELLE, 1.0);
+            lac.filter(|l| l.0 > RIVE).map_or(s, |l| l.1)
+        };
+        let sol: Vec<f32> = pts.iter().map(|q| hauteur(q.0, q.1)).collect();
+        // Entre deux points, le fleuve passe aussi par les creux : il coule au plus bas de ce qu'il traverse.
+        let creux: Vec<f32> = pts.windows(2).map(|w| (1..5).map(|k| { let t = k as f32 / 5.0; hauteur(meler(w[0].0, w[1].0, t), meler(w[0].1, w[1].1, t)) }).fold(f32::MAX, f32::min)).collect();
+        let mut bas: Vec<f32> = (0..sol.len()).map(|k| sol[k].min(if k > 0 { creux[k - 1] } else { f32::MAX }).min(creux.get(k).copied().unwrap_or(f32::MAX))).collect();
         for k in 1..bas.len() {
             bas[k] = bas[k].min(bas[k - 1]);
         }
@@ -299,7 +305,7 @@ impl Paysage {
         for k in (0..n - 1).rev() {
             haut[k] = haut[k].max(haut[k + 1]);
         }
-        let l: Vec<f32> = (0..n).map(|k| if bas[k] <= 0.0 { base } else { (0.8 * bas[k] + 0.2 * haut[k] - 0.8).max(base) }).collect();
+        let l: Vec<f32> = (0..n).map(|k| if bas[k] <= 0.0 { base } else { (0.96 * bas[k] + 0.04 * haut[k] - 0.8).max(base) }).collect();
         // La moyenne peut remonter d'un rien au bord d'une baie : on repasse.
         let mut l = l;
         for k in 1..n {
@@ -367,10 +373,12 @@ impl Paysage {
         }
         if let Some((bord, n, demi)) = proche {
             let noye = lac.is_some_and(|l| l.0 > RIVE);
+            // Près d'un lac, le fleuve descend avec ses rives jusqu'à lui.
+            let n = lac.map_or(n, |(f, l)| meler(n, n.min(l), lisse((f - 0.16) / (RIVE - 0.16))));
             let vallee = (42.0 + 2.3 * (s - n).abs()).min(325.0);
             if bord < vallee && !noye {
                 // Un fleuve ne dresse pas de digue au milieu d'une baie.
-                let voulu = if s < n - 4.0 { s } else { n + 1.1 };
+                let voulu = if s < -0.5 { s } else { n + 1.1 };
                 s = meler(voulu, s, lisse(bord / vallee));
                 if bord < 0.0 {
                     let fond = (1.0 + 0.07 * demi) * (1.0 - (1.0 + bord / demi).clamp(0.0, 1.0).powi(2));
@@ -788,6 +796,12 @@ pub(crate) mod tests {
                 println!("  fleuve {fleuve:?} côte {cote:?} lac {lac:?} sommet {mont:?}");
             }
             assert!(haut > 20.0, "un pays tout plat");
+            // L'eau repose sur un lit : jamais une nappe suspendue au-dessus du sol.
+            for k in 0..40_000 {
+                let (x, z) = ((k % 200) as f32 / 199.0 * s.etendue, (k / 200) as f32 / 199.0 * s.etendue);
+                let q = s.sol(x, z);
+                assert!(q.eau < 0.1 || q.eau - q.z < 18.0, "une nappe d'eau suspendue en {x:.0},{z:.0} : {q:?}");
+            }
             for c in &s.cours {
                 assert!(c.niveaux.0 >= c.niveaux.1 - 0.01, "un fleuve remonte : {:?}", c.niveaux);
             }
