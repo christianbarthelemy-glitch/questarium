@@ -30,7 +30,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev g++-12
           CC=gcc-12 CXX=g++-12 outils/moteur3d/moteur.sh linux
-      - run: build/moteur3d/linux/paysage-moteur --version || true
+      - run: |
+          outils/moteur3d/emballer.sh build/moteur3d/linux/pays.zip
+          ls -la build/moteur3d/linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programme-paysage
+          path: build/moteur3d/linux
 
   ipad:
     strategy:

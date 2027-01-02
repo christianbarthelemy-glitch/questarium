@@ -13,6 +13,12 @@ mkdir -p "$PAQ/DEBIAN" "$PAQ/opt/questarium" "$PAQ/usr/bin" \
 cp -r "$RACINE/build/linux/x64/release/bundle"/. "$PAQ/opt/questarium/"
 # Programme de dessin fabriqué par outils/dessinateur-linux.sh, s'il est là.
 if [ -x "$RACINE/build/dessin/sd-cli" ]; then cp -r "$RACINE/build/dessin" "$PAQ/opt/questarium/dessin"; fi
+# Programme du paysage en trois dimensions (outils/moteur3d), s'il est là.
+if [ -x "$RACINE/build/moteur3d/linux/paysage-moteur" ]; then
+  mkdir -p "$PAQ/opt/questarium/paysage"
+  cp "$RACINE/build/moteur3d/linux"/* "$PAQ/opt/questarium/paysage/"
+  "$RACINE/outils/moteur3d/emballer.sh" "$PAQ/opt/questarium/paysage/pays.zip"
+fi
 ln -s /opt/questarium/questarium "$PAQ/usr/bin/questarium"
 cp "$RACINE/assets/icone.png" "$PAQ/usr/share/icons/hicolor/512x512/apps/questarium.png"
 

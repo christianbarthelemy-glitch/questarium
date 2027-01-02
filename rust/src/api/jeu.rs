@@ -346,9 +346,10 @@ pub fn ouvrir_paysage(options: String, evenements: StreamSink<String>) -> Result
 pub fn fermer_paysage() {
     crate::serveur3d::fermer();
 }
-/// La partie a changé ailleurs : le programme 3D doit le savoir.
-pub fn rafraichir_paysage() {
-    crate::serveur3d::rafraichir();
+/// La partie a changé ailleurs : le programme 3D doit le savoir. `retour` : on y revient, à l'endroit
+/// où la partie a laissé le groupe.
+pub fn rafraichir_paysage(retour: bool) {
+    crate::serveur3d::rafraichir(retour);
 }
 
 // ---------------------------------------------------------------- les portraits

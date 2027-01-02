@@ -292,6 +292,10 @@ class Reglages extends ChangeNotifier {
   /// Les dés qui roulent à l'écran, et leur bruit.
   bool desAnimes = true, sonDes = true;
 
+  /// Marcher dans le paysage en trois dimensions (essai), et ses réglages : qualite, mesures, sensibilite.
+  bool paysageActif = false;
+  Map<String, dynamic> paysage = {'qualite': 1, 'mesures': true, 'sensibilite': 1.0};
+
   /// Écran de jeu : part de hauteur de chaque bloc du panneau de gauche, blocs repliés, et
   /// largeur des panneaux (null = selon l'écran).
   Map<String, double> blocs = {};
@@ -389,6 +393,8 @@ class Reglages extends ChangeNotifier {
       couleursDuLieu = (j['couleursDuLieu'] as bool?) ?? couleursDuLieu;
       desAnimes = (j['desAnimes'] as bool?) ?? desAnimes;
       sonDes = (j['sonDes'] as bool?) ?? sonDes;
+      paysageActif = (j['paysageActif'] as bool?) ?? paysageActif;
+      paysage = {...paysage, ...?(j['paysage'] as Map?)?.cast<String, dynamic>()};
       if (j['blocsFermes'] case final List l) blocsFermes = {for (final e in l) '$e'};
       largeurGroupe = (j['largeurGroupe'] as num?)?.toDouble();
       largeurLieu = (j['largeurLieu'] as num?)?.toDouble();
@@ -455,6 +461,8 @@ class Reglages extends ChangeNotifier {
             'couleursDuLieu': couleursDuLieu,
             'desAnimes': desAnimes,
             'sonDes': sonDes,
+            'paysageActif': paysageActif,
+            'paysage': paysage,
             'blocs': blocs,
             'blocsFermes': [...blocsFermes],
             'largeurGroupe': ?largeurGroupe,

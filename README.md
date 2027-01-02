@@ -4,7 +4,7 @@ Jeu de rôle pour une seule personne, qui dirige un groupe d'un à quatre person
 
 ## Où en est le projet
 
-Version 0.6 : des récits qui ne se répètent plus, une aventure qui continue une fois tout exploré, un groupe dont chacun peut partir, les consignes de l'IA à lire et à réécrire, et des musiques sauvées avec la partie. Chaque partie est un roman que [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman) sait ouvrir. Pour Linux et iPad (iPadOS 17 ou plus récent).
+Version 0.10 (à l'essai) : des paysages en trois dimensions où l'on marche librement, et la faim, la soif et la fatigue, toutes deux en option. Chaque partie est un roman que [Graphiarium](https://github.com/christianbarthelemy-glitch/atelier-roman) sait ouvrir. Pour Linux et iPad (iPadOS 17 ou plus récent).
 
 - **Écrivez ce que vous voulez**, à tout moment, combat compris. Aucune action n'est refusée : les plus folles sont seulement plus difficiles. Les choix proposés restent là pour aller plus vite.
 - Un thème : médiéval fantastique. Sept tonalités et cinq difficultés (Tranquille, Facile, Normal, Difficile, Surhumain).
@@ -24,6 +24,8 @@ Version 0.6 : des récits qui ne se répètent plus, une aventure qui continue u
 - **Un zoom continu du globe au village.** La carte se dessine en marchant, un sommet révèle l'horizon, et vous donnez vos propres noms aux lieux. Une expédition vers des terres inconnues demande des vivres et tient compte de la saison.
 - **Un numéro de monde** : le même numéro avec les mêmes réglages redonne le même monde.
 - **Une météo juste** : elle suit la saison, l'heure et la région.
+- **Marcher dans le paysage** (option, à l'essai) : montagnes, vallées, fleuves, lacs, forêts et côtes en trois dimensions, peints, par les yeux du héros. Le soleil tourne, le temps change et le lointain se perd dans la brume. À activer dans les réglages, **Apparence**, **Ambiance du jeu** ; le bouton **Marcher dans le paysage** apparaît alors près de la carte. Les villes, les habitants et les combats restent dans les écrans habituels.
+- **Faim, soif et fatigue** (option), à activer dans les règles du jeu.
 - **Une nature surtout paisible** : le danger se règle pour tout le monde ou pour une seule contrée.
 - **Des portraits qui suivent la description** : peau, cheveux, barbe, âge, cicatrice et tenue sont réglables. L'IA les remplit en écrivant la description, et vos réglages à la main passent toujours avant.
 - **Toutes les règles du jeu modifiables**, dans l'onglet « Règles du jeu » des réglages : une vue « Essentiel », une vue « Tout » avec recherche, vos propres difficultés, et des tableaux pour les armes, les armures, les prix et les adversaires. Un aperçu montre tout de suite l'effet sur une carte ou un donjon.
@@ -109,6 +111,7 @@ sudo apt install ./questarium_*_amd64.deb
 - `graphiarium/` : le noyau de Graphiarium, copié tel quel : romans, fiches, synchronisation.
 - `ios/Runner/Dessinateur.swift` : le dessin sur l'iPad ; `lib/ia/images.dart` et `lib/ia/dessin_local.dart` : toutes les images.
 - `lib/` : les écrans (Flutter).
+- `noyau/src/paysage.rs` et `marche.rs` : le relief en trois dimensions et la marche ; `rust/src/serveur3d.rs` : la prise locale qui les sert ; `monde3d/` : le programme qui dessine, pour [Godot](https://godotengine.org) 4.7.2 ; `outils/moteur3d/` : fabrique Godot, non modifié, pour Linux et l'iPad.
 - `outils/fabriquer-sons.py` : calcule les sons des dés ; `outils/paquet-deb.sh` : fabrique le paquet Ubuntu ; `outils/dessinateur-linux.sh` : fabrique le programme de dessin local ([stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)).
 
 ## Construire
@@ -119,6 +122,7 @@ Il faut Flutter 3.50.3, Rust, et sous Ubuntu : `clang cmake ninja-build pkg-conf
 cargo test --release --manifest-path noyau/Cargo.toml   # les règles et l'équilibrage
 QUESTARIUM_DOSSIER=/tmp/essai flutter test integration_test/jeu_test.dart -d linux   # une partie entière
 QUESTARIUM_DOSSIER=/tmp/essai2 flutter test integration_test/ia_test.dart -d linux   # l'IA, avec un faux service
+outils/moteur3d/moteur.sh linux   # facultatif, long : les paysages en trois dimensions
 outils/dessinateur-linux.sh   # facultatif, long : le dessin sur cet ordinateur
 flutter build linux --release
 outils/paquet-deb.sh 0.3.0
@@ -128,4 +132,4 @@ Les parties sont enregistrées dans `~/Documents/Questarium`. La variable `QUEST
 
 ## Licence
 
-GPL v3, voir [LICENSE](LICENSE). Le dessin local utilise stable-diffusion.cpp (MIT) et ml-stable-diffusion d'Apple (MIT). Les modèles d'images ont chacun leur licence, à lire sur leur page Hugging Face.
+GPL v3, voir [LICENSE](LICENSE). Les paysages en trois dimensions utilisent Godot (MIT). Le dessin local utilise stable-diffusion.cpp (MIT) et ml-stable-diffusion d'Apple (MIT). Les modèles d'images ont chacun leur licence, à lire sur leur page Hugging Face.

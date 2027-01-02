@@ -375,7 +375,7 @@ abstract class RustLibApi extends BaseApi {
     required bool nouveau,
   });
 
-  Future<void> crateApiJeuRafraichirPaysage();
+  Future<void> crateApiJeuRafraichirPaysage({required bool retour});
 
   Future<bool> crateApiJeuRecitRepete({required String reponse});
 
@@ -2698,11 +2698,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<void> crateApiJeuRafraichirPaysage() {
+  Future<void> crateApiJeuRafraichirPaysage({required bool retour}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_bool(retour, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2715,14 +2716,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: null,
         ),
         constMeta: kCrateApiJeuRafraichirPaysageConstMeta,
-        argValues: [],
+        argValues: [retour],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiJeuRafraichirPaysageConstMeta =>
-      const TaskConstMeta(debugName: "rafraichir_paysage", argNames: []);
+      const TaskConstMeta(
+        debugName: "rafraichir_paysage",
+        argNames: ["retour"],
+      );
 
   @override
   Future<bool> crateApiJeuRecitRepete({required String reponse}) {

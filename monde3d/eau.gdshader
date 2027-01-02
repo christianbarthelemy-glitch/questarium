@@ -47,10 +47,14 @@ void fragment() {
 	// Le bord, les rapides, et le soleil qui danse.
 	float ecume = smoothstep(0.50, 0.0, f + (v1 - 0.5) * 0.7) * 0.5 + smoothstep(0.10, 0.45, pente) * smoothstep(0.45, 0.6, v1 * 0.5 + v2 * 0.5);
 	c = mix(c, vec3(0.85, 0.9, 0.92) * clarte, clamp(ecume, 0.0, 0.75) * (1.0 - loin));
-	float eclat = pow(max(dot(r, soleil), 0.0), 90.0);
-	c += soleil_couleur * smoothstep(0.25, 0.6, eclat) * 0.9;
+	float eclat = pow(max(dot(r, soleil), 0.0), 140.0);
+	c += soleil_couleur * smoothstep(0.25, 0.7, eclat * (0.35 + 1.1 * texture(touches, p * vec2(0.9, 0.35) + vec2(t * 3.0, 0.0)).g)) * 0.6;
 	c = mix(c, vec3(0.70, 0.78, 0.84) * clarte * (0.85 + 0.3 * v1), gel);
 	ALBEDO = vec3(0.0);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	EMISSION = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+#else
 	EMISSION = c;
+#endif
 	ROUGHNESS = 1.0;
 }

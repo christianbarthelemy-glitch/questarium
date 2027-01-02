@@ -253,7 +253,7 @@ func suivre(delta: float) -> void:
 	if chiffres.visible and temps_chiffres <= 0.0:
 		temps_chiffres = 0.5
 		var c: Dictionary = jeu.mesures()
-		chiffres.text = "Version d'essai : %d images par seconde (les pires : %d), finesse %d %%\nMémoire du paysage : %d Mo, dont image %d Mo. Encore libre : %d Mo\n%d mille triangles, %d appels, %s" % [c.images, c.pires, c.echelle * 100, c.memoire + c.video, c.video, c.libre, c.triangles / 1000, c.appels, c.moteur]
+		chiffres.text = "Version d'essai : %d images par seconde\nLes pires : %d. Finesse %d %%\nMémoire : %d Mo, dont image %d Mo\n%s\n%d mille triangles, %d appels, %s" % [c.images, c.pires, c.echelle * 100, c.memoire + c.video, c.video, ("Encore libre : %d Mo" % c.libre) if c.libre > 0 else "", c.triangles / 1000, c.appels, c.moteur]
 	chiffres.position = Vector2(20, t.y - chiffres.size.y - 14)
 	queue_redraw()
 

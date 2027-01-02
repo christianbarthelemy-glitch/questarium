@@ -52,5 +52,10 @@ void sky() {
 		float bord = smoothstep(0.0, 0.16, d.y);
 		c = mix(c, mix(horizon, nuage, bord), corps * (0.55 + 0.45 * couverture) * mix(0.35, 1.0, bord));
 	}
-	COLOR = c + vec3(0.7, 0.75, 1.0) * eclair;
+	c += vec3(0.7, 0.75, 1.0) * eclair;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	COLOR = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+#else
+	COLOR = c;
+#endif
 }

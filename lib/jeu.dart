@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'ia/assistant.dart';
 import 'ia/consignes.dart';
 import 'ia/images.dart';
+import 'paysage.dart';
 import 'reglages.dart';
 import 'src/rust/api/jeu.dart' as noyau;
 import 'stockage.dart';
@@ -92,6 +93,12 @@ class Jeu extends ChangeNotifier {
         }
         if (raconter) await _raconter(null);
       });
+
+  /// Ce que le groupe vient de faire dans le paysage en trois dimensions.
+  void recevoir(Json v) {
+    vue = v;
+    notifyListeners();
+  }
 
   /// Une seule chose à la fois ; renvoie le message d'erreur, ou null.
   Future<String?> _seul(Future<void> Function() travail) async {
@@ -181,6 +188,11 @@ class Jeu extends ChangeNotifier {
   Future<String?> raconter({int? reprise}) => _seul(() => _raconter(reprise));
 
   Future<void> _raconter(int? reprise) async {
+    await _raconterAvecIa(reprise);
+    if (Paysage.instance.ouvert) unawaited(noyau.rafraichirPaysage(retour: false));
+  }
+
+  Future<void> _raconterAvecIa(int? reprise) async {
     final ia = AssistantIa.instance;
     if (_passer || !Reglages.instance.iaRecits || !await ia.pret()) return;
     try {
@@ -236,6 +248,7 @@ class Jeu extends ChangeNotifier {
 
   /// Quitte la partie : ses fichiers peuvent alors être synchronisés ou modifiés.
   Future<void> fermer() async {
+    await Paysage.instance.fermer();
     await _liberer();
     noyau.fermerPartie();
     Reglages.instance.fermerAventure();

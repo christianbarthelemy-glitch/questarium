@@ -69,8 +69,32 @@ jobs:
           path: build/dessin
           include-hidden-files: true
 
+  paysage:
+    # Godot, pour les paysages en trois dimensions (option). Fabriqué une fois, puis gardé.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: build/moteur3d/linux
+          key: moteur3d-linux-${{ hashFiles('outils/moteur3d/moteur.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev g++-12
+          CC=gcc-12 CXX=g++-12 outils/moteur3d/moteur.sh linux
+      - run: |
+          outils/moteur3d/emballer.sh build/moteur3d/linux/pays.zip
+          ls -la build/moteur3d/linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programme-paysage
+          path: build/moteur3d/linux
+
   linux:
-    needs: dessin
+    needs: [dessin, paysage]
     runs-on: ubuntu-22.04 # compatible avec Ubuntu 22.04 et plus récent
     steps:
       - uses: actions/checkout@v5
@@ -87,6 +111,15 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test test
+      - uses: actions/download-artifact@v4
+        with:
+          name: programme-paysage
+          path: build/moteur3d/linux
+      - run: chmod +x build/moteur3d/linux/paysage-moteur
+      - name: Marcher dans le paysage
+        run: |
+          QUESTARIUM_PAYSAGE="$PWD/build/moteur3d/linux" QUESTARIUM_PAYSAGE_ARGUMENTS="--rendering-method gl_compatibility" \
+            XDG_DATA_HOME="$RUNNER_TEMP/donnees" QUESTARIUM_DOSSIER="$RUNNER_TEMP/parties-paysage" xvfb-run -a -s "-screen 0 1500x950x24" flutter test integration_test/paysage_test.dart -d linux
       - name: Partie jouée de bout en bout
         run: |
           for t in jeu ia musique monde; do

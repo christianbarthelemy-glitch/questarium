@@ -212,6 +212,17 @@ impl Paysage {
         mieux.1.map(|n| (f, n))
     }
 
+    /// Les vraies montagnes : des crêtes et des vallées là où la carte monte.
+    fn cretes(&self, x: f32, z: f32, h: f32) -> f32 {
+        let mont = lisse((h - MER - 0.15) / 0.24);
+        if mont <= 0.0 {
+            return 0.0;
+        }
+        let arete = |pas: f32, g: u32| { let v = 1.0 - (2.0 * grain(x + 0.31 * z, z - 0.31 * x, pas, self.g ^ g)).abs(); v * v };
+        let (a, b) = (arete(1650.0, 61), arete(610.0, 62));
+        mont * (a * (430.0 + 190.0 * b) + 90.0 * b + 46.0 * arete(210.0, 63) * a)
+    }
+
     /// Le sol avant que les fleuves ne le creusent : hauteur du noyau, mètres, niveau d'un lac.
     fn brut(&self, x: f32, z: f32, fin: f32) -> (f32, f32, Option<(f32, f32)>) {
         let u = self.sur_planete(x, z);
@@ -224,6 +235,7 @@ impl Paysage {
         let vallonne = lisse(grain(x, z, 2300.0, self.g ^ 51) * 1.9 + 0.55 + 2.0 * (h - MER - 0.10));
         s += doux * vallonne * ((grain(x, z, 640.0, self.g ^ 52) + 0.32) * 92.0 + grain(x, z, 230.0, self.g ^ 53) * 30.0);
         s += doux * (grain(x, z, 71.0, self.g ^ 1) * (3.5 + 26.0 * raide) + grain(x, z, 23.0, self.g ^ 2) * (1.1 + 9.0 * raide) + grain(x, z, 7.3, self.g ^ 3) * (0.25 + 1.6 * raide));
+        s += self.cretes(x, z, h);
         let lac = self.lac(u);
         if let Some((f, n)) = lac {
             let bord = lisse((f - 0.16) / (RIVE - 0.16));
@@ -276,8 +288,14 @@ impl Paysage {
             self.niveaux(g, connus, tour + 1);
             base = meler(connus[&g][n - 1], connus[&g][n], t);
         }
-        let sol: Vec<f32> = pts.iter().map(|q| self.brut((q.0 - self.o.0) * ECHELLE, (q.1 - self.o.1) * ECHELLE, 1.0)).map(|(_, s, lac)| lac.filter(|l| l.0 > RIVE).map_or(s, |l| l.1)).collect();
-        let mut bas = sol.clone();
+        let hauteur = |x: f32, y: f32| {
+            let (_, s, lac) = self.brut((x - self.o.0) * ECHELLE, (y - self.o.1) * ECHELLE, 1.0);
+            lac.filter(|l| l.0 > RIVE).map_or(s, |l| l.1)
+        };
+        let sol: Vec<f32> = pts.iter().map(|q| hauteur(q.0, q.1)).collect();
+        // Entre deux points, le fleuve passe aussi par les creux : il coule au plus bas de ce qu'il traverse.
+        let creux: Vec<f32> = pts.windows(2).map(|w| (1..5).map(|k| { let t = k as f32 / 5.0; hauteur(meler(w[0].0, w[1].0, t), meler(w[0].1, w[1].1, t)) }).fold(f32::MAX, f32::min)).collect();
+        let mut bas: Vec<f32> = (0..sol.len()).map(|k| sol[k].min(if k > 0 { creux[k - 1] } else { f32::MAX }).min(creux.get(k).copied().unwrap_or(f32::MAX))).collect();
         for k in 1..bas.len() {
             bas[k] = bas[k].min(bas[k - 1]);
         }
@@ -287,7 +305,7 @@ impl Paysage {
         for k in (0..n - 1).rev() {
             haut[k] = haut[k].max(haut[k + 1]);
         }
-        let l: Vec<f32> = (0..n).map(|k| if bas[k] <= 0.0 { base } else { (0.8 * bas[k] + 0.2 * haut[k] - 0.8).max(base) }).collect();
+        let l: Vec<f32> = (0..n).map(|k| if bas[k] <= 0.0 { base } else { (0.96 * bas[k] + 0.04 * haut[k] - 0.8).max(base) }).collect();
         // La moyenne peut remonter d'un rien au bord d'une baie : on repasse.
         let mut l = l;
         for k in 1..n {
@@ -311,7 +329,7 @@ impl Paysage {
         };
         let pts: Vec<P2> = (0..=n).map(ecart).collect();
         for w in pts.windows(2) {
-            ranger(&mut self.index_routes, self.routes.len(), w[0], w[1], 14.0);
+            ranger(&mut self.index_routes, self.routes.len(), w[0], w[1], 262.0);
             self.routes.push((w[0], w[1]));
         }
     }
@@ -339,6 +357,10 @@ impl Paysage {
             }
         }
         let chemin = self.index_routes.get(&cle(x, z)).map_or(999.0, |v| v.iter().map(|k| { let (a, b) = self.routes[*k as usize]; segment((x, z), a, b) }).fold(999.0, f32::min));
+        // Un chemin passe par les cols, pas par les sommets.
+        if chemin < 260.0 && lac.is_none() {
+            s -= 0.72 * self.cretes(x, z, h) * (1.0 - lisse(chemin / 260.0)) * (1.0 - place);
+        }
         // Le fleuve creuse sa vallée.
         let mut proche: Option<(f32, f32, f32)> = None;
         for k in self.index.get(&cle(x, z)).into_iter().flatten() {
@@ -351,10 +373,12 @@ impl Paysage {
         }
         if let Some((bord, n, demi)) = proche {
             let noye = lac.is_some_and(|l| l.0 > RIVE);
-            let vallee = 42.0 + 2.3 * (s - n).abs();
+            // Près d'un lac, le fleuve descend avec ses rives jusqu'à lui.
+            let n = lac.map_or(n, |(f, l)| meler(n, n.min(l), lisse((f - 0.16) / (RIVE - 0.16))));
+            let vallee = (42.0 + 2.3 * (s - n).abs()).min(325.0);
             if bord < vallee && !noye {
                 // Un fleuve ne dresse pas de digue au milieu d'une baie.
-                let voulu = if s < n - 4.0 { s } else { n + 1.1 };
+                let voulu = if s < -0.5 { s } else { n + 1.1 };
                 s = meler(voulu, s, lisse(bord / vallee));
                 if bord < 0.0 {
                     let fond = (1.0 + 0.07 * demi) * (1.0 - (1.0 + bord / demi).clamp(0.0, 1.0).powi(2));
@@ -376,7 +400,7 @@ impl Paysage {
 
     fn climat(&self, x: f32, z: f32, s: &Sol) -> (f32, f32, Nature) {
         let u = self.sur_planete(x, z);
-        let t = self.p.temperature(u.0, u.1) + 3.0 * grain(x, z, 900.0, self.g ^ 11) - (s.h - 0.5).max(0.0) * 26.0;
+        let t = self.p.temperature(u.0, u.1) + 3.0 * grain(x, z, 900.0, self.g ^ 11) - (s.h - 0.5).max(0.0) * 26.0 - (s.z - metres(s.h)).max(0.0) * 0.024;
         let p = self.p.pluies(u.0, u.1) + 0.14 * grain(x, z, 640.0, self.g ^ 12) + 0.08 * grain(x, z, 210.0, self.g ^ 13);
         (t, p, climat(t, p, s.h))
     }
@@ -386,7 +410,7 @@ impl Paysage {
         let (t, p, nature) = self.climat(x, z, s);
         type T = [f32; 3];
         let m = |a: T, b: T, k: f32| -> T { let k = lisse(k); std::array::from_fn(|i| meler(a[i], b[i], k)) };
-        const SABLE: T = [0.87, 0.74, 0.50];
+        const SABLE: T = [0.72, 0.61, 0.43];
         const PAILLE: T = [0.76, 0.68, 0.36];
         const HERBE: T = [0.45, 0.58, 0.24];
         const SOUS_BOIS: T = [0.28, 0.42, 0.18];
@@ -590,7 +614,7 @@ impl Paysage {
             Sorte::Feuillu if tempere && self.saison == Saison::Printemps => if a < 0.06 { [0.93, 0.74, 0.79] } else { [0.45 + 0.1 * a, 0.64, 0.24] },
             Sorte::Feuillu => [0.24 + 0.14 * a, 0.44 + 0.08 * b, 0.17],
             Sorte::Bouleau => [0.47 + 0.1 * a, 0.60, 0.25],
-            Sorte::Sapin => [0.13 + 0.06 * a, 0.33 + 0.06 * b, 0.23],
+            Sorte::Sapin => [0.21 + 0.07 * a, 0.43 + 0.07 * b, 0.30],
             Sorte::Palmier => [0.30, 0.52, 0.20],
             Sorte::Acacia => [0.45, 0.52, 0.20],
             Sorte::Buisson => [0.36 + 0.12 * a, 0.46, 0.20],
@@ -772,6 +796,12 @@ pub(crate) mod tests {
                 println!("  fleuve {fleuve:?} côte {cote:?} lac {lac:?} sommet {mont:?}");
             }
             assert!(haut > 20.0, "un pays tout plat");
+            // L'eau repose sur un lit : jamais une nappe suspendue au-dessus du sol.
+            for k in 0..40_000 {
+                let (x, z) = ((k % 200) as f32 / 199.0 * s.etendue, (k / 200) as f32 / 199.0 * s.etendue);
+                let q = s.sol(x, z);
+                assert!(q.eau < 0.1 || q.eau - q.z < 18.0, "une nappe d'eau suspendue en {x:.0},{z:.0} : {q:?}");
+            }
             for c in &s.cours {
                 assert!(c.niveaux.0 >= c.niveaux.1 - 0.01, "un fleuve remonte : {:?}", c.niveaux);
             }
