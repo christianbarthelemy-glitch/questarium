@@ -51,6 +51,10 @@ void fragment() {
 	c += soleil_couleur * smoothstep(0.25, 0.7, eclat * (0.35 + 1.1 * texture(touches, p * vec2(0.9, 0.35) + vec2(t * 3.0, 0.0)).g)) * 0.6;
 	c = mix(c, vec3(0.70, 0.78, 0.84) * clarte * (0.85 + 0.3 * v1), gel);
 	ALBEDO = vec3(0.0);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	EMISSION = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+#else
 	EMISSION = c;
+#endif
 	ROUGHNESS = 1.0;
 }

@@ -27,6 +27,8 @@ var bas := Color.WHITE
 var clarte := Color.WHITE
 var direction := Vector3.UP
 var couleur_soleil := Color.WHITE
+# Le rendu de secours (OpenGL) additionne les lumières autrement : le soleil y serait trop fort.
+var secours := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 
 func preparer(touches: Texture2D) -> void:
 	matiere.shader = load("res://ciel.gdshader")
@@ -44,8 +46,9 @@ func preparer(touches: Texture2D) -> void:
 	env.fog_sky_affect = 0.0
 	env.fog_sun_scatter = 0.12
 	env.adjustment_enabled = true
-	env.tonemap_exposure = 1.15
-	env.adjustment_saturation = 0.86
+	env.tonemap_exposure = 0.95
+	env.adjustment_saturation = 1.05
+	env.adjustment_contrast = 1.06
 	monde.environment = env
 	add_child(monde)
 	soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -129,7 +132,7 @@ func avancer(minutes: float, latitude: float, saison: String, lever: float, couc
 	soleil.look_at_from_position(Vector3.ZERO, -d, Vector3.RIGHT if absf(d.y) > 0.99 else Vector3.UP)
 	if de_jour:
 		soleil.light_color = couleur_soleil
-		soleil.light_energy = 1.9 * clampf((s + 0.05) / 0.16, 0.0, 1.0) * (1.0 - 0.80 * gris) + 2.0 * eclair
+		soleil.light_energy = (1.15 if secours else 1.9) * clampf((s + 0.05) / 0.16, 0.0, 1.0) * (1.0 - 0.80 * gris) + 2.0 * eclair
 	else:
 		soleil.light_color = Color(0.50, 0.62, 0.95)
 		soleil.light_energy = 1.1 * clampf((-s - 0.05) / 0.10, 0.0, 1.0) * (1.0 - 0.75 * gris) + 2.0 * eclair

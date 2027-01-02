@@ -1,7 +1,7 @@
 name: questarium
 description: "Questarium : jeu de rôle assisté par IA."
 publish_to: 'none'
-version: 0.9.0+9
+version: 0.9.90+10
 
 environment:
   sdk: ^3.14.3
