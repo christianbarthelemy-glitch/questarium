@@ -2,14 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
 import '../reglages.dart';
+import 'des.dart' show issues;
 import 'image_partie.dart';
-
-const _issues = <String, String>{
-  'exceptionnelle': 'réussite exceptionnelle',
-  'reussite': 'réussite',
-  'echec': 'échec',
-  'echec_critique': 'échec critique',
-};
 
 /// Ce que l'IA a raconté remplace les phrases du programme ; les dés et le détail des
 /// combats restent visibles, en petit.
@@ -120,7 +114,7 @@ class PanneauRecit extends StatelessWidget {
               if (texte.isNotEmpty) Text(texte, style: style),
               if (tirage != null)
                 Text(
-                  '${tirage['quoi']}, ${tirage['qui']} : dé ${tirage['de']} pour ${tirage['chance']} %, ${_issues[tirage['issue']]}',
+                  '${tirage['quoi']}, ${tirage['qui']} : dé ${tirage['de']} pour ${tirage['chance']} %, ${issues[tirage['issue']]}',
                   style: t.textTheme.bodySmall?.copyWith(
                     color: switch (tirage['issue']) { 'exceptionnelle' => s.tertiary, 'echec_critique' => s.error, _ => s.onSurfaceVariant },
                   ),

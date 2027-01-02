@@ -106,9 +106,17 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
         };
         let doues: Vec<&str> = Competence::TOUTES.into_iter().filter(|c| h.niveau(*c) >= 2).map(|c| t.competence(c)).collect();
         let arme = t.arme(&h.arme).map_or("", |a| a.nom.as_str()).to_lowercase();
+        // Ce qui le gêne, et ce qui le lie aux autres : le conteur doit s'en souvenir.
+        let mal = if h.blessures.is_empty() { String::new() } else { format!(" Souffre de : {}.", h.blessures.iter().map(|b| b.nom.to_lowercase()).collect::<Vec<_>>().join(", ")) };
         let desc = if h.description.is_empty() { String::new() } else { format!(" {}", couper(&h.description, 200)) };
-        v.push(format!("- {}, {}, {}{}, {etat}. Arme : {arme}. Points forts : {}.{desc}", h.nom, h.genre.mot(), race(p, &h.race, h.genre), h.archetype.to_lowercase(), doues.join(", ").to_lowercase()));
+        v.push(format!("- {}, {}, {}{}, {etat}. Arme : {arme}. Points forts : {}.{mal}{desc}", h.nom, h.genre.mot(), race(p, &h.race, h.genre), h.archetype.to_lowercase(), doues.join(", ").to_lowercase()));
     }
+    for (a, h) in p.groupe.iter().enumerate().filter(|(_, h)| h.debout()) {
+        for b in (a + 1..p.groupe.len()).filter(|b| p.groupe[*b].debout() && p.lien(a, *b).abs() >= 2) {
+            v.push(format!("{} et {} : {}.", h.nom, p.groupe[b].nom, recit::lien(p.lien(a, b))));
+        }
+    }
+    v.extend(monde_qui_bouge(p));
     v.push(format!("Possessions : {} {}, {} × {}{}.", p.or, t.monnaie, p.remedes, t.remede.to_lowercase(), p.objets.iter().map(|o| format!(", {o}")).collect::<String>()));
     if let Some(c) = &p.combat {
         v.push(format!("COMBAT en cours, tour {}. C'est à {} d'agir.", c.tour, c.combattants[c.actif()].nom));
@@ -143,6 +151,12 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
                 s += &format!(" {nom} : {}.", x.trim_end_matches('.'));
             }
         }
+        if h.but_fait {
+            s += " A obtenu ce qu'il voulait, grâce au groupe.";
+        }
+        if let Some(m) = h.faction.and_then(|f| t.trame.factions.get(p.destin.factions.get(f)?.modele)) {
+            s += &format!(" Du côté de : {}.", m.nom);
+        }
         if !h.memoire.is_empty() {
             s += &format!(" Se souvient : {}", h.memoire[h.memoire.len().saturating_sub(5)..].join(" "));
         }
@@ -156,10 +170,11 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
         .monde
         .habitants
         .iter()
-        .filter(|h| h.rencontre && !h.mort && h.recrute.is_none() && (h.lieu != p.lieu || h.absent == Some(p.jour()) || (p.donjon.is_some() && !h.suit)))
+        .enumerate()
+        .filter(|(i, h)| h.rencontre && !h.mort && h.recrute.is_none() && (h.lieu != p.lieu || h.absent == Some(p.jour()) || (p.donjon.is_some() && !h.suit) || p.occupation(*i).is_some()))
         .rev()
         .take(12)
-        .map(|h| if h.lieu == p.lieu && p.donjon.is_none() { format!("{} (parti pour la journée)", h.nom) } else { format!("{} ({})", h.nom, p.monde.lieux[h.lieu].nom) })
+        .map(|(i, h)| if let Some(o) = p.occupation(i).filter(|_| h.lieu == p.lieu && p.donjon.is_none()) { format!("{} ({} jusqu'à {} h)", h.nom, o.texte, o.jusque) } else if h.lieu == p.lieu && p.donjon.is_none() { format!("{} (parti pour la journée)", h.nom) } else { format!("{} ({})", h.nom, p.monde.lieux[h.lieu].nom) })
         .collect();
     if !ailleurs.is_empty() {
         v.push(format!("ABSENTS, restés ailleurs, qui ne peuvent ni apparaître ni parler ici : {}.", ailleurs.join(", ")));
@@ -210,6 +225,27 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
         s += &format!("\n\nCe que le monde retient :\n{souvenirs}");
     }
     (s, passe)
+}
+
+/// Réputation, factions, grand adversaire : seulement ce que le groupe sait déjà.
+fn monde_qui_bouge(p: &Partie) -> Vec<String> {
+    let t = p.theme().trame;
+    let c = p.monde.lieux[p.lieu].contree;
+    let mut v = vec![];
+    if p.renom(c).abs() >= 3 {
+        v.push(format!("Dans cette contrée, le groupe est {}.", recit::renom(p.renom(c))));
+    }
+    if let Some(f) = p.destin.factions.iter().filter(|f| f.contree == c).max_by_key(|f| f.force) {
+        let m = &t.factions[f.modele];
+        v.push(if f.tient { format!("Ici, {} {}.", m.nom, m.victoire) } else { format!("Ici, {} gagne du terrain et veut {}.", m.nom, m.but) });
+    }
+    if let Some(a) = p.destin.adversaire.as_ref().filter(|a| !a.revelees.is_empty()) {
+        v.push(match p.adversaire_connu() {
+            Some(m) => format!("Le grand ennemi du groupe : {}, {}, qui veut {}. Son signe : {}.", m.nom, m.titre, m.but, m.signe),
+            None => format!("Quelqu'un d'inconnu agit dans l'ombre. Son signe : {}. Le groupe ne sait pas son nom : ne le nomme pas.", t.adversaires[a.modele].signe),
+        });
+    }
+    v
 }
 
 /// « naine, », ou rien.
@@ -430,6 +466,8 @@ pub fn demande_recit(p: &Partie, journal: &[Entree], reprise: Option<u64>, taill
         "Un combat est en cours et n'est pas fini : ne raconte ni victoire, ni fuite, ni reddition, et arrête-toi avant le prochain coup."
     } else if p.menace.is_some() {
         "Le danger repéré n'a pas encore vu le groupe : ne raconte ni assaut ni coups, laisse le joueur décider."
+    } else if p.chapitre_fini && reprise.is_none() {
+        "C'est la fin d'un chapitre : raconte d'abord la victoire, puis arrête-toi net sur la dernière image des faits, inquiétante, sans rien expliquer ni résoudre."
     } else {
         "Le combat raconté dans les faits, s'il y en a un, est terminé. N'ajoute ni assaut, ni coups échangés, ni adversaire qui surgit."
     };

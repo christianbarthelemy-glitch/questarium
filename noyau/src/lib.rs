@@ -1,6 +1,7 @@
 //! Cœur de Questarium. Le programme décide, l'IA raconte et fait vivre les habitants.
 pub mod combat;
 pub mod consignes;
+pub mod destin;
 pub mod donjon;
 pub mod hasard;
 pub mod ia;

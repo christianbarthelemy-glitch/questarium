@@ -62,9 +62,10 @@ pub static ACTIONS: &[ActionConsigne] = &[
 Tonalité {tonalite} : {consigne_tonalite}\n\
 \n\
 Le programme a déjà décidé de ce qui arrive ; tu mets ces faits en scène, dans l'ordre, sans en changer l'issue.\n\
-- Ce qui a réussi a réussi, ce qui a échoué a échoué. N'ajoute ni gain, ni perte, ni blessure, ni mort, ni nouvel adversaire, ni quête.\n\
+- Ce qui a réussi a réussi, ce qui a échoué a échoué. Un échec n'est jamais un vide : montre ce qu'il complique, d'après les faits. N'ajoute ni gain, ni perte, ni blessure, ni mort, ni nouvel adversaire, ni quête.\n\
 - Le joueur est seul maître de ses personnages : ne leur prête aucune décision, parole ou pensée qu'il n'a pas écrite. Ses propres mots peuvent être repris en dialogue.\n\
-- Les habitants, les adversaires et les créatures sont à toi : ils parlent, réagissent et prennent des initiatives selon leur caractère, leur attitude, ce qu'ils veulent et ce qu'ils ont vécu avec le groupe.\n\
+- Les habitants, les adversaires et les créatures sont à toi : ils parlent, réagissent et prennent des initiatives selon leur caractère, leur attitude, ce qu'ils veulent et ce qu'ils ont vécu avec le groupe. Un secret se devine à un geste ; il ne se dit que dans les faits.\n\
+- L'heure, la météo et les blessures se sentent : un bras cassé gêne, la nuit cache, la pluie trempe.\n\
 - Si le joueur observe, demande ou bavarde, réponds par ce que ses personnages voient et entendent. Tu peux inventer les détails du décor, en accord avec ce qui est déjà connu.\n\
 - Le joueur a déjà lu ce qui précède : n'en répète aucune phrase, ne redécris pas ce qui n'a pas changé, raconte seulement la suite.\n\
 - Pas de chiffres, de points, de dés ni de vocabulaire de règles. Pas de titre, de liste ni de commentaire.\n\
@@ -114,7 +115,7 @@ decision : une seule, celle que montre ton récit, parmi :\n\
 - attaquer : hostile, il se jette sur le groupe ; le programme lance alors le combat, ne raconte pas les coups\n\
 information : ce qu'il vient d'apprendre de précis au groupe, en une phrase complète avec les noms et les lieux ; vide s'il n'a rien appris de neuf. Tout ce qu'il révèle dans ton récit doit y être.\n\
 souvenir : ce qu'il retiendra de ce moment, en une phrase courte. Au plus trois habitants. Sans invitation du joueur, personne ne se joint au groupe. Le récit ne doit pas montrer un don, un départ ou une attaque que tu n'écris pas là.\
-[[\nTu joues {nouveau} pour la première fois : ajoute aussi à sa ligne \"apparence\", \"voix\", \"but\" (ce qu'il veut) et \"secret\", une phrase courte chacun.]]",
+[[\nTu joues {nouveau} pour la première fois : ajoute aussi à sa ligne \"apparence\" et \"voix\", une phrase courte chacun.]]",
         variables: &[
             v("exemple", "La forme exacte de la réponse, avec le nom d'un habitant présent", "===PNJ===\n[{\"nom\":\"Bor\",\"decision\":\"rien\",\"cible\":\"\",\"information\":\"\",\"souvenir\":\"Le groupe m'a parlé avec respect.\"}]"),
             v("invitation", "Présente si vous venez d'inviter quelqu'un", "invité par le groupe, il accepte de partir avec lui"),

@@ -10,6 +10,10 @@ Version 0.6 : des récits qui ne se répètent plus, une aventure qui continue u
 - Un thème : médiéval fantastique. Sept tonalités et cinq difficultés (Tranquille, Facile, Normal, Difficile, Surhumain).
 - Six caractéristiques et des compétences à cinq niveaux. Chaque action risquée se joue au dé de pourcentage, avec quatre issues : réussite exceptionnelle, réussite, échec, échec critique.
 - Des contrées, des habitants, des quêtes, des donjons dont le plan se dévoile, des combats au tour par tour.
+- **Un décor par lieu** : le paysage en tête de scène et les couleurs de l'écran suivent le lieu, l'heure et le temps qu'il fait. Chaque héros, habitant et monstre a son portrait, dessiné par le programme, sans attendre l'IA.
+- **Un monde qui bouge** : les habitants ont des horaires, un but et des souvenirs ; une quête oubliée tourne mal ; des factions se disputent la contrée, votre réputation vous précède, et un grand adversaire poursuit son plan.
+- **Des compagnons** : ils se lient, se disputent et ont chacun une quête personnelle. Les blessures durent plusieurs jours. Tomber au combat est dangereux, d'autant plus que la difficulté est haute.
+- **Des dés qui roulent à l'écran**, avec leur bruit. Un échec complique l'histoire au lieu de la bloquer. À la reprise, « Précédemment… » rappelle où vous en étiez.
 - **Des personnages qui décident** : ceux que vous rencontrez ont un caractère, un but, un secret et une mémoire. Ils peuvent vous aider, se fâcher, partir, vous accompagner ou vous attaquer.
 - Des **races** (humain, elfe, nain, halfelin, gnome, demi-orc, sang-dragon, félide) avec leurs forces, leurs faiblesses et leurs dons. Chacune a sa fiche, que vous pouvez corriger, et vous pouvez en inventer d'autres.
 - **Un groupe qui change** : dans une ville ou un village, recrutez un habitant ou créez un personnage pour remplacer un mort. Hors des donjons, vous pouvez vous séparer de n'importe qui, sauf du dernier : il devient un habitant comme un autre, que vous pourrez retrouver. Si tout le groupe tombe, quelqu'un d'autre peut reprendre l'histoire.
@@ -21,7 +25,7 @@ Version 0.6 : des récits qui ne se répètent plus, une aventure qui continue u
 - Des **fiches** pour les personnages, lieux, quêtes et objets : créées par vous ou par l'IA, avec vos propres images si vous voulez. L'IA peut décrire une image. Ce que vous changez dans l'onglet « Jeu » d'un personnage du groupe change la partie.
 - Votre **musique**, qui suit la situation : voyage, ville, donjon, combat, repos, moment dramatique.
 - La **dictée** : touchez le micro et parlez.
-- Une mort définitive réglable par partie, une sauvegarde continue et des retours en arrière.
+- Difficulté et mort définitive réglables par partie et modifiables en cours de route, une sauvegarde continue et des retours en arrière.
 
 Pas encore faits : d'autres thèmes, les versions Android et Windows. Le groupe reste ensemble : un personnage peut agir seul, mais pas partir jouer ailleurs.
 
@@ -99,7 +103,7 @@ sudo apt install ./questarium_*_amd64.deb
 - `graphiarium/` : le noyau de Graphiarium, copié tel quel : romans, fiches, synchronisation.
 - `ios/Runner/Dessinateur.swift` : le dessin sur l'iPad ; `lib/ia/images.dart` et `lib/ia/dessin_local.dart` : toutes les images.
 - `lib/` : les écrans (Flutter).
-- `outils/paquet-deb.sh` : fabrique le paquet Ubuntu ; `outils/dessinateur-linux.sh` : fabrique le programme de dessin local ([stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)).
+- `outils/fabriquer-sons.py` : calcule les sons des dés ; `outils/paquet-deb.sh` : fabrique le paquet Ubuntu ; `outils/dessinateur-linux.sh` : fabrique le programme de dessin local ([stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp)).
 
 ## Construire
 

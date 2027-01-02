@@ -141,6 +141,18 @@ impl Difficulte {
             Difficulte::Surhumain => 0.70,
         }
     }
+    /// Pour se relever après être tombé à 0 : bonus à la chance de survivre, et si un simple échec
+    /// est fatal même après une victoire. Constitution moyenne : 80 % en Normal, 60 % en
+    /// Difficile, 40 % en Surhumain.
+    pub fn survie(self) -> (i32, bool) {
+        match self {
+            Difficulte::Tranquille => (15, false),
+            Difficulte::Facile => (8, false),
+            Difficulte::Normal => (0, true),
+            Difficulte::Difficile => (-20, true),
+            Difficulte::Surhumain => (-40, true),
+        }
+    }
     /// Part des points de vie rendue par une nuit à la belle étoile.
     pub fn repos_dehors(self) -> i32 {
         match self {

@@ -457,7 +457,7 @@ fn fiches_voulues(p: &Partie, objets: bool, races: bool) -> Vec<Voulue> {
                 ("caractere", &h.temperament),
                 ("apparence", &h.apparence),
                 ("voix", &h.voix),
-                ("but", &h.but),
+                ("but", if h.but_su { &h.but } else { "" }),
                 ("souvenirs", &h.memoire.join("\n")),
                 ("renseignements", &p.informations.iter().filter(|x| x.habitant == Some(i)).map(|x| x.texte.as_str()).collect::<Vec<_>>().join("\n")),
                 ("etat", &etat),

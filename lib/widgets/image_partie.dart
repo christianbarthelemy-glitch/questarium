@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
+import 'visages.dart';
 
 /// Chemin de l'image `chemin` de la partie ouverte.
 File fichierImage(String chemin) => File('${Jeu.instance.vue?['dossier']}/$chemin');
@@ -15,18 +16,37 @@ void montrerImage(BuildContext context, String chemin, String legende) => Naviga
       ),
     ));
 
-/// Le portrait d'un personnage dans un rond, ou son initiale.
+/// Le portrait d'un personnage dans un rond : l'image de la partie, ou le visage de la bibliothèque.
 class Portrait extends StatelessWidget {
-  const Portrait({super.key, required this.nom, required this.chemin, this.rayon = 22});
-  final String nom, chemin;
+  const Portrait({super.key, required this.visage, this.chemin = '', this.rayon = 24, this.bord});
+  Portrait.de(Json h, {super.key, this.rayon = 24, this.bord})
+      : visage = Visage.de(h),
+        chemin = h['portrait'] as String? ?? '';
+  final Visage visage;
+  final String chemin;
   final double rayon;
+
+  /// Un cercle de couleur : c'est à lui de jouer.
+  final Color? bord;
   @override
-  Widget build(BuildContext context) => CircleAvatar(
-        radius: rayon,
-        foregroundImage: chemin.isEmpty ? null : ResizeImage(FileImage(fichierImage(chemin)), width: (rayon * 5).round()),
-        // Une image effacée du dossier laisse voir l'initiale.
-        onForegroundImageError: chemin.isEmpty ? null : (_, _) {},
-        child: Text(nom.isEmpty ? '?' : nom.characters.first),
+  Widget build(BuildContext context) => Semantics(
+        label: 'Portrait de ${visage.nom}',
+        image: true,
+        child: Container(
+          width: rayon * 2,
+          height: rayon * 2,
+          foregroundDecoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: bord ?? Theme.of(context).colorScheme.outline, width: bord == null ? 1 : 3),
+          ),
+          child: ClipOval(
+            child: Stack(fit: StackFit.expand, children: [
+              RepaintBoundary(child: CustomPaint(painter: PeintreVisage(visage))),
+              // Une image effacée du dossier laisse voir le visage dessiné.
+              if (chemin.isNotEmpty) Image.file(fichierImage(chemin), fit: BoxFit.cover, cacheWidth: (rayon * 5).round(), errorBuilder: (_, _, _) => const SizedBox.shrink()),
+            ]),
+          ),
+        ),
       );
 }
 

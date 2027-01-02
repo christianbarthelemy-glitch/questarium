@@ -43,6 +43,9 @@ pub struct Combattant {
     /// Ce que l'IA lui fait faire (adversaires) ; sans ordre, le programme choisit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ordre: Option<Ordre>,
+    /// Espèce d'adversaire, pour son portrait.
+    #[serde(default)]
+    pub sorte: String,
 }
 
 /// Décision d'un adversaire joué par l'IA. Les dés restent au programme.
@@ -97,6 +100,7 @@ impl Combattant {
             aide: false,
             parti: false,
             ordre: None,
+            sorte: String::new(),
         }
     }
 
@@ -104,6 +108,7 @@ impl Combattant {
     pub fn habitant(h: &crate::monde::Habitant) -> Combattant {
         let mut c = Combattant::garde(&h.nom, h.pv_max(), h.attaque());
         c.defense = h.defense();
+        c.sorte = "habitant".into();
         c.armure = h.dons.protection;
         c.initiative += h.dons.initiative;
         c
@@ -111,7 +116,7 @@ impl Combattant {
 
     pub fn garde(nom: &str, pv: i32, attaque: i32) -> Combattant {
         let t = TypeAdversaire {
-            id: String::new(),
+            id: "garde".into(),
             nom: nom.into(),
             pv,
             attaque,
@@ -155,6 +160,7 @@ impl Combattant {
             aide: false,
             parti: false,
             ordre: None,
+            sorte: t.id.clone(),
         }
     }
 }
@@ -634,7 +640,8 @@ pub fn composer(theme: &Theme, groupe: &[Personnage], d: Difficulte, milieu: &st
         .enumerate()
         .filter(|(_, p)| p.vivant())
         .map(|(i, p)| {
-            let mut c = Combattant::heros(theme, i, p, d);
+            // Une blessure reste un désavantage : les adversaires ne sont pas choisis plus faibles.
+            let mut c = Combattant::heros(theme, i, &Personnage { blessures: vec![], ..p.clone() }, d);
             c.pv = c.pv_max;
             c.energie = p.energie_max();
             c

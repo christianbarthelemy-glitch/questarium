@@ -1,5 +1,7 @@
 // Nouvelle partie : thème, tonalité, difficulté, puis le groupe.
 import 'dart:math';
+import '../widgets/image_partie.dart' show Portrait;
+import '../widgets/visages.dart';
 import '../widgets/choix_monde.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -365,6 +367,12 @@ class _CarteHeros extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
+            // Son visage, qui change avec ce qu'on choisit.
+            ListenableBuilder(
+              listenable: h.nom,
+              builder: (_, _) => Portrait(rayon: 34, visage: Visage(nom: h.nom.text, espece: h.race, genre: h.genre, role: Visage.simplifier(accorder(h.archetype['nom'] as String)))),
+            ),
+            const SizedBox(width: 16),
             Expanded(child: TextField(controller: h.nom, maxLength: 40, decoration: const InputDecoration(labelText: 'Nom', counterText: ''))),
             const SizedBox(width: 16),
             DropdownButton<String>(

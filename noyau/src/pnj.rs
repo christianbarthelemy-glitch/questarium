@@ -14,7 +14,6 @@ use serde_json::Value;
 
 /// Sépare le récit des décisions.
 pub const MARQUE: &str = "===PNJ===";
-const MEMOIRE_MAX: usize = 12;
 const COMPAGNONS_MAX: usize = 2;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -167,11 +166,8 @@ impl Partie {
             h.secret = court(&d.secret, 300);
         }
         let souvenir = court(&d.souvenir, 200);
-        if !souvenir.is_empty() && h.memoire.last() != Some(&souvenir) {
-            h.memoire.push(souvenir);
-            if h.memoire.len() > MEMOIRE_MAX {
-                h.memoire.remove(0);
-            }
+        if !souvenir.is_empty() {
+            h.retenir(&souvenir);
         }
         let nom = h.nom.clone();
         // Ce qui a été dit dans le récit est noté, pour que rien ne se perde.

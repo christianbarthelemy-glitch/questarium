@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../jeu.dart';
 import 'blocs.dart';
 import 'image_partie.dart';
+import 'visages.dart';
 
 /// Une barre lisible aussi sans la couleur : les nombres sont toujours écrits.
 class Barre extends StatelessWidget {
@@ -57,8 +58,8 @@ class PanneauGroupe extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Portrait(nom: h['nom'] as String, chemin: h['portrait'] as String),
-                  const SizedBox(width: 10),
+                  Portrait.de(h, rayon: 29),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(h['nom'] as String, style: t.textTheme.titleMedium),
@@ -72,6 +73,15 @@ class PanneauGroupe extends StatelessWidget {
                 if (h['etat'] != 'mort') ...[
                   Barre(nom: 'Vie', valeur: h['pv'] as int, max: h['pv_max'] as int),
                   if ((h['energie_max'] as int) > 0) Barre(nom: 'Énergie', valeur: h['energie'] as int, max: h['energie_max'] as int, couleur: t.colorScheme.tertiary),
+                  for (final b in listeDe(h['blessures']))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Icon(Icons.healing, size: 16, color: t.colorScheme.error),
+                        const SizedBox(width: 6),
+                        Expanded(child: Text(blessure(b), style: t.textTheme.bodySmall)),
+                      ]),
+                    ),
                 ],
               ]),
             ),
@@ -80,7 +90,7 @@ class PanneauGroupe extends StatelessWidget {
       for (final h in listeDe(vue['habitants']).where((h) => h['suit'] == true))
         ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-          leading: Portrait(nom: h['nom'] as String, chemin: h['portrait'] as String),
+          leading: Portrait.de(h),
           title: Text(h['nom'] as String),
           subtitle: const Text('Vous accompagne'),
           trailing: BoutonSeparer(nom: h['nom'] as String, action: {'type': 'congedier', 'habitant': h['numero']}),
@@ -105,9 +115,10 @@ class PanneauGroupe extends StatelessWidget {
             'accomplie' => 'Accomplie : prévenir ${q['donneur']} (${q['lieu']})',
             'perdue' => 'Perdue',
             _ => 'Terminée',
-          }),
+          } + ((q['aggravee'] as int? ?? 0) > 0 && !faite(q) ? '. La situation empire.' : '')),
         ),
       ]),
+      Bloc('destin', 'Menaces et réputation', part: 1.6, _destin(context, vue['destin'] as Json?)),
       Bloc('appris', 'Ce que vous avez appris', part: 1.6, [
         if (informations.isEmpty) rien,
         for (final i in informations.take(40))
@@ -127,6 +138,51 @@ class PanneauGroupe extends StatelessWidget {
   }
 }
 
+/// « Côtes cassées : 8 % de chances en moins pour ce qui dépend de Force, encore 5 jours ».
+String blessure(Json b) => '${b['nom']} : -${(b['malus'] as int).abs()} % aux jets de ${b['carac']}, encore ${b['jours']} jour${b['jours'] == 1 ? '' : 's'}';
+
+/// Ce que le groupe sait de son adversaire, des factions et de ce qu'on pense de lui.
+List<Widget> _destin(BuildContext context, Json? d) {
+  if (d == null) return const [];
+  final t = Theme.of(context), a = d['adversaire'] as Json?;
+  Widget ligne(String titre, List<String> textes, {Widget? devant}) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (devant != null) Padding(padding: const EdgeInsets.only(right: 10), child: devant),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(titre, style: t.textTheme.titleSmall),
+              for (final x in textes) Text(x, style: t.textTheme.bodySmall),
+            ]),
+          ),
+        ]),
+      );
+  String majuscule(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+  return [
+    ligne('Réputation dans la contrée', [majuscule('${d['renom_texte']}')]),
+    if (a != null)
+      ligne(
+        a['nom'] == null ? 'Quelqu\'un dans l\'ombre' : '${a['nom']}, ${a['titre']}',
+        [
+          'Son signe : ${a['signe']}',
+          if (a['but'] != null) 'Son but : ${a['but']}',
+          for (final p in a['parts'] as List) majuscule('$p'),
+          '${(a['parts'] as List).length} indice${(a['parts'] as List).length > 1 ? 's' : ''} sur ${a['total']}',
+          if (a['repaire'] != null) 'Son repaire : ${a['repaire']}',
+        ],
+        devant: a['nom'] == null ? null : Portrait(visage: Visage.adversaire('${a['nom']}', 'grand-adversaire')),
+      ),
+    for (final f in listeDe(d['factions']))
+      ligne(majuscule('${f['nom']}'), [
+        'Veut ${f['but']}',
+        majuscule([
+          switch (f['faveur'] as int) { <= -3 => 'vous est hostile', < 0 => 'se méfie de vous', 0 => 'ne vous connaît pas', < 3 => 'vous apprécie', _ => 'vous considère comme des alliés' },
+          if (f['tient'] == true) 'tient la contrée',
+        ].join(', ')),
+      ]),
+  ];
+}
+
 class FicheHeros extends StatelessWidget {
   const FicheHeros(this.numero, {super.key});
   final int numero;
@@ -141,7 +197,9 @@ class FicheHeros extends StatelessWidget {
         width: 520,
         child: SingleChildScrollView(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (portrait.isNotEmpty)
+            if (portrait.isEmpty)
+              Padding(padding: const EdgeInsets.only(bottom: 12), child: Center(child: Portrait.de(h, rayon: 76)))
+            else
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Center(
@@ -158,6 +216,16 @@ class FicheHeros extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text('Race : ${h['race']}${(h['particularites'] as String? ?? '').isEmpty ? '' : '. ${h['particularites']}'}'),
               ),
+            for (final (titre, lignes) in [
+              ('Blessures', [for (final b in listeDe(h['blessures'])) blessure(b)]),
+              ('Compagnons', [for (final l in listeDe(h['liens'])) '${l['nom']} : ${l['texte']}']),
+              if (h['quete'] case final Json q) ('Quête personnelle : ${q['titre']}', ['${q['texte']}', if (q['faite'] == true) 'Accomplie.']),
+            ])
+              if (lignes.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(titre, style: t.textTheme.titleMedium), for (final l in lignes) Text(l)]),
+                ),
             Text('Arme : ${h['arme']}\nArmure : ${h['armure']}'),
             const SizedBox(height: 12),
             Wrap(spacing: 20, runSpacing: 4, children: [for (final c in listeDe(h['caracs'])) Text('${c['nom']} ${c['valeur']}')]),

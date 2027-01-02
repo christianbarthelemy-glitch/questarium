@@ -198,14 +198,45 @@ pub struct Habitant {
     /// Jour où il a refusé de rejoindre le groupe.
     #[serde(default)]
     pub refus: Option<i64>,
+    /// Son but et son secret ont été choisis.
+    #[serde(default)]
+    pub anime: bool,
+    /// Le groupe sait ce qu'il veut, et l'a aidé à l'obtenir.
+    #[serde(default)]
+    pub but_su: bool,
+    #[serde(default)]
+    pub but_fait: bool,
+    /// Jour où le groupe a essayé de l'aider.
+    #[serde(default)]
+    pub aide: Option<i64>,
+    /// Jour où il a proposé de parler contre de l'argent.
+    #[serde(default)]
+    pub offre: Option<i64>,
+    /// Jour où il a salué le retour du groupe.
+    #[serde(default)]
+    pub salue: i64,
+    /// Son camp, parmi les factions de l'histoire.
+    #[serde(default)]
+    pub faction: Option<usize>,
 }
 
 /// Toujours le même nombre pour un même texte.
-fn graine(s: &str) -> u64 {
+pub(crate) fn graine(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, o| (h ^ u64::from(o)).wrapping_mul(0x0100_0000_01b3))
 }
 
+const MEMOIRE_MAX: usize = 12;
+
 impl Habitant {
+    /// Une phrase, à la première personne, qu'il n'oubliera pas.
+    pub fn retenir(&mut self, souvenir: &str) {
+        if self.memoire.last().is_none_or(|d| d != souvenir) {
+            self.memoire.push(souvenir.into());
+            if self.memoire.len() > MEMOIRE_MAX {
+                self.memoire.remove(0);
+            }
+        }
+    }
     pub fn carac(&self, c: Carac) -> i32 {
         self.caracs.get(&c).copied().unwrap_or(5)
     }
@@ -288,6 +319,12 @@ pub struct Quete {
     pub donjon: usize,
     pub recompense: i32,
     pub etat: EtatQuete,
+    /// Jour où le groupe en a entendu parler.
+    #[serde(default)]
+    pub depuis: Option<i64>,
+    /// De 0 à 3 : ce qui arrive quand personne ne s'en occupe.
+    #[serde(default)]
+    pub aggravee: u8,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -595,7 +632,7 @@ impl Monde {
                 ),
             };
             let recompense = 60 + 40 * self.contrees.len() as i32 + 10 * alea.entre(0, 4);
-            self.quetes.push(Quete { titre, texte, but, objet, donneur, donjon, recompense, etat: EtatQuete::Cachee });
+            self.quetes.push(Quete { titre, texte, but, objet, donneur, donjon, recompense, etat: EtatQuete::Cachee, depuis: None, aggravee: 0 });
         }
     }
 

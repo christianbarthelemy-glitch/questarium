@@ -1,4 +1,5 @@
 //! Les personnages du groupe : création, points de vie, progression.
+use crate::destin::QuetePersonnelle;
 use crate::monde::Habitant;
 use crate::race::{Dons, Race, trouver_race};
 use crate::regles::*;
@@ -105,6 +106,24 @@ pub struct Personnage {
     /// Mort, et le joueur ne veut plus le voir dans la liste.
     #[serde(default)]
     pub retire: bool,
+    /// Ce qui le gêne pendant quelques jours.
+    #[serde(default)]
+    pub blessures: Vec<Blessure>,
+    #[serde(default)]
+    pub quete: Option<QuetePersonnelle>,
+    /// Nuits passées avec le groupe.
+    #[serde(default)]
+    pub nuits: u32,
+}
+
+/// Un bras cassé, une peur : tout ce qui dépend de cette caractéristique devient plus dur.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Blessure {
+    pub nom: String,
+    pub carac: Carac,
+    pub malus: i32,
+    /// Jour de la guérison.
+    pub fin: i64,
 }
 
 /// Ce que le joueur choisit à la création.
@@ -178,6 +197,9 @@ impl Personnage {
             habitant: None,
             remplace: false,
             retire: false,
+            blessures: vec![],
+            quete: None,
+            nuits: 0,
         };
         if let Some(r) = trouver_race(races, &f.race) {
             r.marquer(&mut p.caracs, &mut p.competences);
@@ -224,6 +246,9 @@ impl Personnage {
             habitant: Some(numero),
             remplace: false,
             retire: false,
+            blessures: vec![],
+            quete: None,
+            nuits: 0,
         };
         p.pv = p.pv_max();
         p.energie = p.energie_max();
@@ -257,14 +282,18 @@ impl Personnage {
         matches!(self.etat, Etat::Debout | Etat::HorsDeCombat)
     }
     pub fn chance(&self, c: Competence, modificateur: i32) -> i32 {
-        chance(self.carac(c.carac()), self.niveau(c), modificateur)
+        chance(self.carac(c.carac()), self.niveau(c), modificateur - self.gene(c.carac()))
     }
     /// Chance sans borne, à laquelle s'ajoutent encore d'autres modificateurs.
     pub fn chance_brute(&self, c: Competence) -> i32 {
-        20 + 4 * self.carac(c.carac()) + 8 * i32::from(self.niveau(c))
+        20 + 4 * self.carac(c.carac()) + 8 * i32::from(self.niveau(c)) - self.gene(c.carac())
+    }
+    /// Ce que ses blessures retirent à une caractéristique, en pourcentage.
+    pub fn gene(&self, c: Carac) -> i32 {
+        self.blessures.iter().filter(|b| b.carac == c).map(|b| b.malus).sum()
     }
     pub fn defense(&self) -> i32 {
-        self.carac(Carac::Agilite) + 2 * i32::from(self.niveau(Competence::Esquive))
+        (self.carac(Carac::Agilite) + 2 * i32::from(self.niveau(Competence::Esquive)) - self.gene(Carac::Agilite) / 3).max(0)
     }
     pub fn soigner(&mut self, points: i32) -> i32 {
         if !self.vivant() {

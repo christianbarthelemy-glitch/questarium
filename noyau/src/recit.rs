@@ -276,7 +276,62 @@ pub fn geste(p: &crate::partie::Partie, action: &crate::partie::Action) -> Optio
         Recruter { habitant: h, personnage } => format!("{} propose à {} de rejoindre le groupe.", heros(personnage), habitant(h)),
         Congedier { habitant: h } => format!("Vous vous séparez de {}.", habitant(h)),
         Separer { heros: h } => format!("Vous vous séparez de {}.", heros(h)),
+        Aider { habitant: h, personnage } => format!("{} propose son aide à {}.", heros(personnage), habitant(h)),
+        Payer { habitant: h } => format!("Vous posez quelques pièces devant {}.", habitant(h)),
+        Trancher { pour: Some(i) } => format!("Vous donnez raison à {}.", heros(i)),
+        Trancher { pour: None } => "Vous les laissez s'expliquer.".into(),
+        Calmer { personnage } => format!("{} essaie de calmer tout le monde.", heros(personnage)),
+        QuetePersonnelle { heros: i } => format!("{} s'avance. Les autres attendent.", heros(i)),
         // Déjà dit par une ligne du journal, ou par le joueur lui-même.
-        AcheterRemede | AcheterArme { .. } | AcheterArmure { .. } | BoireRemede { .. } | Combat { .. } | CombatAutomatique | Retirer { .. } | Rejoindre { .. } | Libre { .. } => return None,
+        AcheterRemede | AcheterArme { .. } | AcheterArmure { .. } | BoireRemede { .. } | Combat { .. } | CombatAutomatique | Retirer { .. } | Attendre { .. } | Rejoindre { .. } | Libre { .. } => return None,
     })
+}
+
+pub fn aide(q: &str, h: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} s'y met sans compter, et {h} n'en croit pas ses yeux."),
+        Reussite => format!("{q} y passe des heures, et {h} respire enfin."),
+        Echec => format!("{q} fait de son mieux pour {h}. Cela ne suffit pas."),
+        EchecCritique => format!("{q} voulait aider {h}, et n'a fait qu'empirer les choses."),
+    }
+}
+
+pub fn apaisement(q: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} trouve les mots, et tout le monde finit par rire."),
+        Reussite => format!("{q} écoute l'un, puis l'autre. La colère retombe."),
+        Echec => format!("{q} s'en mêle, et chacun se sent jugé."),
+        EchecCritique => format!("{q} veut calmer tout le monde et dit exactement ce qu'il ne fallait pas dire."),
+    }
+}
+
+pub fn quete_personnelle(q: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} avance sans hésiter, comme si tout l'avait mené ici."),
+        Reussite => format!("{q} cherche, s'arrête, puis comprend."),
+        Echec => format!("{q} touche au but, puis tout se dérobe. Pas aujourd'hui."),
+        EchecCritique => format!("{q} reste debout, sans bouger. C'est trop lourd pour aujourd'hui."),
+    }
+}
+
+/// Entre deux compagnons.
+pub fn lien(force: i32) -> &'static str {
+    match force {
+        ..=-3 => "ne se supportent plus",
+        -2..=-1 => "en froid",
+        0 => "compagnons de route",
+        1..=2 => "s'apprécient",
+        _ => "inséparables",
+    }
+}
+
+/// Ce que la contrée pense du groupe.
+pub fn renom(r: i32) -> &'static str {
+    match r {
+        ..=-6 => "craint et détesté",
+        -5..=-3 => "mal vu",
+        -2..=2 => "peu connu",
+        3..=5 => "apprécié",
+        _ => "célèbre et aimé",
+    }
 }

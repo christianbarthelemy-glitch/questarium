@@ -345,137 +345,253 @@ class PlanDonjon extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           child: Semantics(
             label: 'Plan du donjon ${donjon['nom']}, salle ${donjon['salle']}',
-            child: RepaintBoundary(child: CustomPaint(painter: _PeintreDonjon(donjon))),
+            child: RepaintBoundary(child: CustomPaint(painter: PeintreDonjon(donjon))),
           ),
         ),
       );
 }
 
-class _PeintreDonjon extends CustomPainter {
-  _PeintreDonjon(this.d);
+/// Le donjon à la plume, sur parchemin : sol clair là où l'on est, pénombre ailleurs, hachures
+/// pour la roche, et chaque chose trouvée dessinée à sa place.
+class PeintreDonjon extends CustomPainter {
+  PeintreDonjon(this.d);
   final Json d;
 
-  /// Un nombre stable entre 0 et 1 pour chaque case : dalles et roche ne bougent pas d'une image à l'autre.
+  /// Un nombre stable entre 0 et 1 pour chaque case : rien ne bouge d'une image à l'autre.
   static double _grain(int x, int y, [int k = 0]) {
     final v = sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453;
     return v - v.floorToDouble();
   }
 
+  static Paint _plein(Color c) => Paint()..color = c;
+  static Paint _plume(double l, [Color c = encre]) => Paint()
+    ..color = c
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..strokeWidth = l;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final u = size.width / (d['largeur'] as num);
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF2A2521));
-    // La roche.
-    for (var y = 0; y < d['hauteur']; y++) {
-      for (var x = 0; x < d['largeur']; x++) {
-        final g = _grain(x, y);
-        if (g > 0.6) {
-          canvas.drawLine(Offset((x + g) * u, (y + 0.2) * u), Offset((x + g - 0.5) * u, (y + 0.8) * u),
-              Paint()
-                ..color = const Color(0xFF3A332D)
-                ..strokeWidth = max(1, u * 0.12));
-        }
-      }
+    final largeur = (d['largeur'] as num).toInt(), hauteur = (d['hauteur'] as num).toInt(), u = size.width / largeur;
+    final feuille = Offset.zero & size;
+    canvas.save();
+    canvas.clipRect(feuille);
+    canvas.drawRect(feuille, _plein(const Color(0xFFE4D3AA)));
+    // Les bords brunis par le temps.
+    final bord = size.shortestSide * 0.4;
+    for (final (r, sens) in [
+      (Rect.fromLTWH(0, 0, bord, size.height), (Alignment.centerLeft, Alignment.centerRight)),
+      (Rect.fromLTWH(size.width - bord, 0, bord, size.height), (Alignment.centerRight, Alignment.centerLeft)),
+      (Rect.fromLTWH(0, 0, size.width, bord), (Alignment.topCenter, Alignment.bottomCenter)),
+      (Rect.fromLTWH(0, size.height - bord, size.width, bord), (Alignment.bottomCenter, Alignment.topCenter)),
+    ]) {
+      canvas.drawRect(r, Paint()..shader = LinearGradient(begin: sens.$1, end: sens.$2, colors: const [Color(0x667A5426), Color(0x007A5426)]).createShader(r));
+    }
+    for (var i = 0; i < 26; i++) {
+      canvas.drawCircle(Offset(_grain(i, 3) * size.width, _grain(i, 9) * size.height), (1 + _grain(i, 5) * 3) * u, _plein(Color(_grain(i, 1) > 0.5 ? 0x0E7A5A30 : 0x12FFF4D6)));
     }
     Rect carre(int x, int y) => Rect.fromLTWH(x * u, y * u, u + 0.4, u + 0.4);
     Offset milieu(List<dynamic> c) => Offset(((c[0] as num) + 0.5) * u, ((c[1] as num) + 0.5) * u);
     (int, int) cle(Object? c) => (((c as List)[0] as num).toInt(), (c[1] as num).toInt());
 
-    // Ce qui est ouvert : 0 couloir, 1 salle, 2 salle où l'on se trouve.
+    // Ce qui est ouvert : 0 couloir, 1 salle, 2 salle où l'on se trouve, 3 couloir qui se perd dans le noir.
     final sol = <(int, int), int>{};
-    final portes = <((int, int), bool)>[];
+    final portes = <((int, int), (int, int), bool)>[];
     final suites = <(Offset, int)>[];
     for (final p in listeDe(d['passages'])) {
       final cases = p['cases'] as List, vers = p['vers'] as Json?;
       if (cases.isEmpty) continue;
       // Un couloir non emprunté ne montre que ses premières cases.
       final debut = vers != null && '${cases.first}' == '${vers['case']}' ? cases.reversed.toList() : cases;
-      for (final c in vers == null ? debut : debut.take(4)) {
-        sol[cle(c)] = 0;
+      for (final (i, c) in (vers == null ? debut : debut.take(4)).indexed) {
+        sol[cle(c)] = vers != null && i > 1 ? 3 : 0;
       }
-      portes.add((cle(debut.first), p['verrouille'] == true));
+      portes.add((cle(debut.first), cle(debut[min(1, debut.length - 1)]), p['verrouille'] == true));
       if (vers != null) suites.add((milieu(debut[min(3, debut.length - 1)] as List), vers['numero'] as int));
     }
-    for (final salle in listeDe(d['salles'])) {
+    final salles = listeDe(d['salles']);
+    for (final salle in salles) {
       for (final c in salle['cases'] as List) {
         sol[cle(c)] = salle['ici'] == true ? 2 : 1;
       }
     }
-    // Les dalles.
-    for (final MapEntry(key: (x, y), value: v) in sol.entries) {
-      final base = switch (v) { 0 => const Color(0xFF9B8D78), 1 => const Color(0xFFC4B596), _ => const Color(0xFFE7D3A0) };
-      canvas.drawRect(carre(x, y), Paint()..color = Color.lerp(base, const Color(0xFF6B5D4A), _grain(x, y) * 0.22)!);
-      final joint = Paint()
-        ..color = const Color(0x40301E10)
-        ..strokeWidth = max(0.5, u * 0.06);
-      canvas.drawLine(Offset(x * u, y * u), Offset((x + 1) * u, y * u), joint);
-      final dx = (y.isEven ? 0.0 : 0.5) + x;
-      canvas.drawLine(Offset(dx * u, y * u), Offset(dx * u, (y + 1) * u), joint);
-      if (_grain(x, y, 1) > 0.93) {
-        canvas.drawLine(Offset((x + 0.2) * u, (y + 0.3) * u), Offset((x + 0.7) * u, (y + 0.7) * u), joint);
+
+    // La roche : des hachures serrées tout autour des salles.
+    final trait = _plume(max(0.6, u * 0.09), const Color(0xB0503A26));
+    for (var y = -1; y <= hauteur; y++) {
+      for (var x = -1; x <= largeur; x++) {
+        if (sol.containsKey((x, y))) continue;
+        var pres = 9;
+        for (var dy = -2; dy <= 2; dy++) {
+          for (var dx = -2; dx <= 2; dx++) {
+            if ((sol[(x + dx, y + dy)] ?? 3) != 3) pres = min(pres, max(dx.abs(), dy.abs()));
+          }
+        }
+        if (pres > 2 || (pres == 2 && _grain(x, y, 4) > 0.45)) continue;
+        final o = Offset((x + 0.5 + (_grain(x, y, 2) - 0.5) * 0.3) * u, (y + 0.5 + (_grain(x, y, 3) - 0.5) * 0.3) * u), a = _grain(x, y) * pi;
+        final v = Offset(cos(a), sin(a)) * u * 0.52, n = Offset(-sin(a), cos(a)) * u * 0.3;
+        for (var k = -1; k <= 1; k++) {
+          canvas.drawLine(o + n * k.toDouble() - v, o + n * k.toDouble() + v, trait);
+        }
       }
     }
-    // Les murs, avec leur ombre portée au nord et à l'ouest.
-    final mur = Paint()
-      ..color = const Color(0xFF15110E)
-      ..strokeWidth = max(1.6, u * 0.28)
-      ..strokeCap = StrokeCap.round;
-    final ombre = Paint()..color = const Color(0x38000000);
+
+    // Le sol, puis ses dalles.
+    for (final MapEntry(key: (x, y), value: v) in sol.entries) {
+      final base = switch (v) { 0 => const Color(0xFFDCCBA2), 1 => const Color(0xFFE6D7B2), 2 => const Color(0xFFFFF3D2), _ => const Color(0xFF8D7753) };
+      canvas.drawRect(carre(x, y), _plein(Color.lerp(base, const Color(0xFFA78B5E), _grain(x, y) * 0.16)!));
+    }
+    final joint = _plume(max(0.4, u * 0.045), const Color(0x38503A26));
     for (final (x, y) in sol.keys) {
+      canvas.drawLine(Offset(x * u, y * u), Offset((x + 1) * u, y * u), joint);
+      final dx = x + (y.isEven ? 0.0 : 0.5);
+      canvas.drawLine(Offset(dx * u, y * u), Offset(dx * u, (y + 1) * u), joint);
+      if (_grain(x, y, 1) > 0.93) canvas.drawPath(Path()..addPolygon([Offset((x + 0.2) * u, (y + 0.3) * u), Offset((x + 0.5) * u, (y + 0.45) * u), Offset((x + 0.6) * u, (y + 0.8) * u)], false), joint);
+    }
+    // La pénombre des salles que l'on a quittées, la torche de celle où l'on est.
+    for (final salle in salles) {
+      final cases = [for (final c in salle['cases'] as List) cle(c)];
+      if (cases.isEmpty) continue;
+      var boite = carre(cases.first.$1, cases.first.$2);
+      for (final (x, y) in cases) {
+        boite = boite.expandToInclude(carre(x, y));
+      }
+      final ici = salle['ici'] == true, o = boite.center, r = boite.longestSide * 0.72;
+      final ombre = Paint()
+        ..shader = RadialGradient(
+          colors: ici ? const [Color(0x55FFC35A), Color(0x22A8642A)] : const [Color(0x18402C18), Color(0x8A2A1D14)],
+        ).createShader(Rect.fromCircle(center: o, radius: r));
+      for (final (x, y) in cases) {
+        canvas.drawRect(carre(x, y), ombre);
+      }
+    }
+
+    // Les murs, avec leur ombre portée au nord et à l'ouest.
+    final mur = _plume(max(1.4, u * 0.24));
+    for (final MapEntry(key: (x, y), value: v) in sol.entries) {
+      if (v == 3) continue;
       if (!sol.containsKey((x, y - 1))) {
-        canvas.drawRect(Rect.fromLTWH(x * u, y * u, u, u * 0.4), ombre);
+        canvas.drawRect(Rect.fromLTWH(x * u, y * u, u + 0.4, u * 0.45), _plein(const Color(0x30301E10)));
         canvas.drawLine(Offset(x * u, y * u), Offset((x + 1) * u, y * u), mur);
       }
       if (!sol.containsKey((x - 1, y))) {
-        canvas.drawRect(Rect.fromLTWH(x * u, y * u, u * 0.4, u), ombre);
+        canvas.drawRect(Rect.fromLTWH(x * u, y * u, u * 0.45, u + 0.4), _plein(const Color(0x30301E10)));
         canvas.drawLine(Offset(x * u, y * u), Offset(x * u, (y + 1) * u), mur);
       }
       if (!sol.containsKey((x, y + 1))) canvas.drawLine(Offset(x * u, (y + 1) * u), Offset((x + 1) * u, (y + 1) * u), mur);
       if (!sol.containsKey((x + 1, y))) canvas.drawLine(Offset((x + 1) * u, y * u), Offset((x + 1) * u, (y + 1) * u), mur);
     }
-    for (final ((x, y), fermee) in portes) {
-      final r = carre(x, y).deflate(u * 0.12);
-      canvas.drawRect(r, Paint()..color = fermee ? const Color(0xFF8E2B20) : const Color(0xFF7A5230));
-      canvas.drawRect(
-          r,
-          Paint()
-            ..color = const Color(0xFF15110E)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = max(1, u * 0.12));
-      if (fermee) {
-        canvas.drawCircle(r.center, u * 0.16, Paint()..color = const Color(0xFFF2C14E));
-      }
+    for (final ((x, y), (x2, y2), fermee) in portes) {
+      _porte(canvas, carre(x, y).center, u, couche: y2 != y || (x2 == x && sol[(x - 1, y)] == null), fermee: fermee);
     }
-    final chiffre = max(10.0, u * 1.6);
-    for (final salle in listeDe(d['salles'])) {
-      final ici = salle['ici'] == true, signe = salle['signe'];
-      final o = milieu(salle['centre'] as List);
-      if (signe == 'entree') _escalier(canvas, o + Offset(0, chiffre * 1.15), u);
-      if (signe == 'danger' || signe == 'gardien_vaincu') _crane(canvas, o + Offset(0, chiffre * 1.05), max(5, u * 0.75), vaincu: signe != 'danger');
-      if (ici) canvas.drawCircle(o, chiffre * 0.85, Paint()..color = const Color(0xFFB3261E));
-      _ecrire(canvas, '${salle['numero']}', o, TextStyle(color: ici ? Colors.white : encre, fontSize: chiffre, fontFamily: 'serif', fontWeight: FontWeight.bold));
+
+    final chiffre = max(10.0, u * 1.5), r = max(5.5, u * 0.95);
+    for (final salle in salles) {
+      final ici = salle['ici'] == true, o = milieu(salle['centre'] as List), bas = o + Offset(0, chiffre * 0.95 + r * 0.9);
+      switch (salle['signe']) {
+        case 'entree':
+          _escalier(canvas, bas, u);
+        case 'danger':
+          _crane(canvas, bas, r, vaincu: false);
+        case 'gardien_vaincu':
+          _crane(canvas, bas, r, vaincu: true);
+        case 'coffre' || 'coffre_vide':
+          _coffre(canvas, bas, r, ouvert: salle['signe'] != 'coffre');
+        case 'piege':
+          _piege(canvas, bas, r);
+        case 'cle':
+          _cle(canvas, bas, r);
+      }
+      if (ici) {
+        canvas.drawCircle(o + Offset(u * 0.1, u * 0.14), chiffre * 0.82, _plein(const Color(0x55201008)));
+        canvas.drawCircle(o, chiffre * 0.82, _plein(const Color(0xFFA62B1F)));
+        canvas.drawCircle(o, chiffre * 0.68, _plume(max(0.8, u * 0.08), const Color(0xCCFFE9B8)));
+      }
+      _ecrire(canvas, '${salle['numero']}', o, TextStyle(color: ici ? Colors.white : encre, fontSize: chiffre * (ici ? 0.86 : 1), fontFamily: 'serif', fontWeight: FontWeight.bold));
     }
     for (final (o, n) in suites) {
-      _ecrire(canvas, '$n ?', o, const TextStyle(color: encre, fontSize: 10, fontWeight: FontWeight.bold), fond: const Color(0xFFF2C14E));
+      _ecrire(canvas, '$n ?', o, const TextStyle(color: Color(0xFFFFF3D2), fontSize: 11, fontFamily: 'serif', fontWeight: FontWeight.bold), fond: const Color(0xDD3B2A1C));
+    }
+    canvas.drawRect(feuille.deflate(u * 0.4), _plume(max(0.8, u * 0.1), const Color(0x993B2A1C)));
+    canvas.restore();
+  }
+
+  void _porte(Canvas c, Offset o, double u, {required bool couche, required bool fermee}) {
+    final r = couche ? Rect.fromCenter(center: o, width: u * 1.05, height: u * 0.5) : Rect.fromCenter(center: o, width: u * 0.5, height: u * 1.05);
+    c.drawRect(r, _plein(fermee ? const Color(0xFF9B3A26) : const Color(0xFF9A6B3D)));
+    for (final f in const [-0.25, 0.25]) {
+      couche ? c.drawLine(Offset(o.dx + u * f, r.top), Offset(o.dx + u * f, r.bottom), _plume(max(0.5, u * 0.06))) : c.drawLine(Offset(r.left, o.dy + u * f), Offset(r.right, o.dy + u * f), _plume(max(0.5, u * 0.06)));
+    }
+    c.drawRect(r, _plume(max(0.9, u * 0.12)));
+    if (fermee) {
+      c.drawArc(Rect.fromCircle(center: o - Offset(0, u * 0.18), radius: u * 0.2), pi, pi, false, _plume(max(0.8, u * 0.1), const Color(0xFF3B2A1C)));
+      c.drawRect(Rect.fromCenter(center: o + Offset(0, u * 0.08), width: u * 0.56, height: u * 0.44), _plein(const Color(0xFFF2C14E)));
+      c.drawRect(Rect.fromCenter(center: o + Offset(0, u * 0.08), width: u * 0.56, height: u * 0.44), _plume(max(0.5, u * 0.06)));
     }
   }
 
   void _escalier(Canvas c, Offset o, double u) {
     for (var i = 0; i < 4; i++) {
-      final l = (2 - i * 0.35) * u;
-      c.drawRect(Rect.fromCenter(center: o + Offset(0, i * u * 0.32), width: l, height: u * 0.3), Paint()..color = Color.lerp(const Color(0xFFEDE3CC), const Color(0xFF5B4E3E), i / 4)!);
+      final r = Rect.fromCenter(center: o + Offset(0, (i - 1) * u * 0.36), width: (2.1 - i * 0.32) * u, height: u * 0.34);
+      c.drawRect(r, _plein(Color.lerp(const Color(0xFFF6ECD0), const Color(0xFF6B5738), i / 4)!));
+      c.drawRect(r, _plume(max(0.6, u * 0.07)));
+    }
+  }
+
+  void _coffre(Canvas c, Offset o, double r, {required bool ouvert}) {
+    final t = max(0.8, r * 0.11), corps = Rect.fromCenter(center: o + Offset(0, r * 0.2), width: r * 2, height: r * 0.95);
+    if (!ouvert) c.drawCircle(o, r * 1.7, Paint()..shader = const RadialGradient(colors: [Color(0x88FFD45E), Color(0x00FFD45E)]).createShader(Rect.fromCircle(center: o, radius: r * 1.7)));
+    c.drawRect(corps, _plein(ouvert ? const Color(0xFF8C7250) : const Color(0xFF9A5B2B)));
+    final haut = ouvert ? corps.top - r * 0.55 : corps.top;
+    final couvercle = Path()
+      ..moveTo(corps.left, haut)
+      ..quadraticBezierTo(corps.left, haut - r * 0.72, corps.left + r * 0.45, haut - r * 0.72)
+      ..lineTo(corps.right - r * 0.45, haut - r * 0.72)
+      ..quadraticBezierTo(corps.right, haut - r * 0.72, corps.right, haut)
+      ..close();
+    if (ouvert) c.drawRect(Rect.fromLTRB(corps.left, haut, corps.right, corps.top), _plein(const Color(0xFF3B2A1C)));
+    c.drawPath(couvercle, _plein(ouvert ? const Color(0xFF7D6443) : const Color(0xFF8A4D22)));
+    c.drawPath(couvercle, _plume(t));
+    c.drawRect(corps, _plume(t));
+    for (final x in const [-0.6, 0.6]) {
+      c.drawLine(Offset(o.dx + r * x, corps.top), Offset(o.dx + r * x, corps.bottom), _plume(t * 1.3, const Color(0xFF5A4A3A)));
+    }
+    if (!ouvert) c.drawRect(Rect.fromCenter(center: Offset(o.dx, corps.top + r * 0.12), width: r * 0.42, height: r * 0.48), _plein(const Color(0xFFF2C14E)));
+  }
+
+  void _piege(Canvas c, Offset o, double r) {
+    final trou = Rect.fromCenter(center: o, width: r * 2.1, height: r * 1.25);
+    c.drawOval(trou, _plein(const Color(0xFF33241A)));
+    c.drawOval(trou, _plume(max(0.8, r * 0.1)));
+    for (final x in const [-0.55, 0.0, 0.55]) {
+      c.drawPath(Path()..addPolygon([o + Offset(x - 0.17, 0.38) * r, o + Offset(x + 0.17, 0.38) * r, o + Offset(x, -0.72) * r], true), _plein(const Color(0xFFD9D0BC)));
+    }
+  }
+
+  void _cle(Canvas c, Offset o, double r) {
+    for (final (q, l) in [(encre, r * 0.48), (const Color(0xFFE5AE3A), r * 0.26)]) {
+      c.drawCircle(o - Offset(r * 0.6, 0), r * 0.36, _plume(l, q));
+      c.drawLine(o - Offset(r * 0.22, 0), o + Offset(r, 0), _plume(l, q));
+      c.drawLine(o + Offset(r * 0.6, 0), o + Offset(r * 0.6, r * 0.4), _plume(l, q));
+      c.drawLine(o + Offset(r, 0), o + Offset(r, r * 0.46), _plume(l, q));
     }
   }
 
   void _crane(Canvas c, Offset o, double r, {required bool vaincu}) {
-    final os = Paint()..color = vaincu ? const Color(0x99D8CCB4) : const Color(0xFFB3261E);
-    final trou = Paint()..color = vaincu ? const Color(0x99301E10) : Colors.white;
-    c.drawCircle(o, r * 0.8, os);
-    c.drawRect(Rect.fromCenter(center: o + Offset(0, r * 0.75), width: r * 0.85, height: r * 0.5), os);
-    c.drawCircle(o + Offset(-r * 0.3, 0), r * 0.2, trou);
-    c.drawCircle(o + Offset(r * 0.3, 0), r * 0.2, trou);
+    final os = _plein(vaincu ? const Color(0xFFCDBB94) : const Color(0xFFB3261E)), trou = _plein(vaincu ? const Color(0xFF6B5738) : Colors.white);
+    final tete = Path.combine(PathOperation.union, Path()..addOval(Rect.fromCircle(center: o, radius: r * 0.85)), Path()..addRect(Rect.fromCenter(center: o + Offset(0, r * 0.8), width: r * 0.9, height: r * 0.55)));
+    if (vaincu) {
+      for (final s in const [-1, 1]) {
+        c.drawLine(o + Offset(-1.2 * s, 1.2) * r, o + Offset(1.2 * s, -0.4) * r, _plume(r * 0.24, const Color(0xFF8C7650)));
+      }
+    }
+    c.drawPath(tete, os);
+    c.drawPath(tete, _plume(max(0.7, r * 0.1)));
+    c.drawCircle(o + Offset(-r * 0.32, 0), r * 0.22, trou);
+    c.drawCircle(o + Offset(r * 0.32, 0), r * 0.22, trou);
   }
 
   @override
-  bool shouldRepaint(_PeintreDonjon o) => o.d != d;
+  bool shouldRepaint(PeintreDonjon o) => o.d != d;
 }

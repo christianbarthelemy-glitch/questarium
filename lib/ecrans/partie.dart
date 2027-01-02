@@ -4,13 +4,17 @@ import '../jeu.dart';
 import '../musique.dart';
 import '../reglages.dart';
 import '../stockage.dart';
+import '../widgets/ambiance.dart';
 import '../widgets/blocs.dart';
 import '../widgets/cartes.dart';
 import '../widgets/choix.dart';
+import '../widgets/des.dart';
 import '../widgets/groupe.dart';
 import '../widgets/recit.dart';
 import '../widgets/image_partie.dart';
 import '../widgets/micro.dart';
+import '../widgets/rappel.dart';
+import '../widgets/visages.dart';
 import 'creation.dart' show accueillirRemplacant;
 import 'musique.dart';
 import 'reglages.dart';
@@ -45,6 +49,12 @@ class _EcranPartieState extends State<EcranPartie> {
   void initState() {
     super.initState();
     Musique.instance.entrer();
+    if (Jeu.instance.aRappeler) {
+      Jeu.instance.aRappeler = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) rappeler(context);
+      });
+    }
   }
 
   @override
@@ -101,7 +111,10 @@ class _EcranPartieState extends State<EcranPartie> {
 
   Widget _ecran() => ListenableBuilder(
         listenable: Listenable.merge([Jeu.instance, Reglages.instance]),
-        builder: (context, _) {
+        builder: (_, _) => CouleursDuLieu(vue: Jeu.instance.vue!, child: Builder(builder: _contenu)),
+      );
+
+  Widget _contenu(BuildContext context) {
           final vue = Jeu.instance.vue!, histoire = vue['histoire'] as Json;
           final recit = _Centre(
             vue: vue,
@@ -154,8 +167,7 @@ class _EcranPartieState extends State<EcranPartie> {
               ),
             );
           });
-        },
-      );
+  }
 }
 
 class _Centre extends StatefulWidget {
@@ -218,17 +230,24 @@ class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin, Wi
     // Quand le clavier de l'iPad est ouvert, la place va au récit et au texte.
     final clavier = _clavier(context);
     final choix = listeDe(vue['choix']);
-    return Column(children: [
-      if (combat != null && !clavier) _Combat(combat),
+    return LayoutBuilder(builder: (context, place) => Column(children: [
+      // Le décor laisse toujours au récit et aux choix de quoi tenir.
+      if (combat != null && !clavier)
+        _Combat(vue: vue, combat: combat, hauteur: Reglages.instance.decor ? (place.maxHeight * 0.24).clamp(172, 230) : null)
+      else if (Reglages.instance.decor && !clavier && place.maxHeight > 480)
+        DecorScene(vue: vue, hauteur: (place.maxHeight * 0.2).clamp(96, 230)),
       Expanded(
         flex: 5,
-        child: Theme(
+        child: Stack(fit: StackFit.expand, children: [
+         Theme(
           data: themePage(context),
           child: ColoredBox(
             color: Reglages.instance.couleurPage == null ? Colors.transparent : Color(Reglages.instance.couleurPage!),
             child: PanneauRecit(journal: listeDe(vue['journal']), chapitres: listeDe((vue['histoire'] as Json)['chapitres']), cache: jeu.reprise, pied: _Pied(vue: vue)),
           ),
-        ),
+         ),
+         Positioned(left: 8, right: 8, top: 8, child: Center(child: LancerDes(journal: listeDe(vue['journal']), heros: {for (final h in listeDe(vue['groupe'])) h['nom'] as String}))),
+        ]),
       ),
       const Divider(height: 1),
       if (perdue)
@@ -287,7 +306,7 @@ class _CentreState extends State<_Centre> with AutomaticKeepAliveClientMixin, Wi
           // En combat, attaquer et fuir restent toujours à portée de main.
           ChoixCombat(choix: choix, agir: widget.agir, occupe: jeu.occupe),
       ],
-    ]);
+    ]));
   }
 }
 
@@ -346,29 +365,66 @@ class _Pied extends StatelessWidget {
   }
 }
 
+/// Le combat, posé sur le décor : chacun a son visage et sa vie, les deux camps face à face.
 class _Combat extends StatelessWidget {
-  const _Combat(this.combat);
-  final Json combat;
+  const _Combat({required this.vue, required this.combat, this.hauteur});
+  final Json vue, combat;
+
+  /// null : sans décor.
+  final double? hauteur;
+
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context), s = t.colorScheme;
-    return Container(
-      width: double.infinity,
-      color: s.surfaceContainerHigh,
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Combat, tour ${combat['tour']}. À ${combat['actif']} de jouer.', style: t.textTheme.titleSmall),
-        const SizedBox(height: 6),
-        Wrap(spacing: 16, children: [
-          for (final c in listeDe(combat['combattants']))
-            if (c['heros'] != true && c['present'] == true)
-              SizedBox(width: 210, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(c['nom'] as String, overflow: TextOverflow.ellipsis),
-                Barre(nom: 'Vie', valeur: c['pv'] as int, max: c['pv_max'] as int, couleur: s.error),
-              ])),
+    final t = Theme.of(context), s = t.colorScheme, decor = hauteur != null;
+    final encre = decor ? const Color(0xFFFFF6E2) : s.onSurface;
+    final ombre = decor ? const [Shadow(color: Color(0xE6000000), blurRadius: 5)] : null;
+    final tous = listeDe(combat['combattants']).where((c) => c['present'] == true), groupe = listeDe(vue['groupe']);
+    Widget combattant(Json c) {
+      final heros = c['heros'] == true, pv = c['pv'] as int, max = c['pv_max'] as int;
+      final fiche = heros ? groupe.where((h) => h['nom'] == c['nom']).firstOrNull : null;
+      final bord = c['actif'] == true ? const Color(0xFFF2C14E) : heros ? const Color(0xFF7FB2D9) : const Color(0xFFD0543F);
+      final r = decor ? 29.0 : 24.0;
+      return SizedBox(
+        width: 88,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          fiche != null ? Portrait.de(fiche, rayon: r, bord: bord) : Portrait(visage: Visage.adversaire(c['nom'] as String, c['sorte'] as String? ?? ''), rayon: r, bord: bord),
+          const SizedBox(height: 2),
+          // Deux lignes : le numéro d'un adversaire doit se lire.
+          Text(c['nom'] as String, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: t.textTheme.labelMedium?.copyWith(color: encre, height: 1.1, shadows: ombre)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: LinearProgressIndicator(
+              value: max == 0 ? 0 : pv / max,
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(3),
+              color: pv * 3 <= max ? const Color(0xFFE0523E) : heros ? const Color(0xFF6FBF73) : const Color(0xFFE39A3B),
+              backgroundColor: const Color(0x66000000),
+            ),
+          ),
+          Text('$pv/$max', style: t.textTheme.labelSmall?.copyWith(color: encre, shadows: ombre)),
         ]),
-      ]),
-    );
+      );
+    }
+
+    final ligne = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Text('Combat, tour ${combat['tour']}. À ${combat['actif']} de jouer.', style: t.textTheme.titleSmall?.copyWith(color: encre, shadows: ombre)),
+      const SizedBox(height: 6),
+      LayoutBuilder(
+        builder: (context, c) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: c.maxWidth),
+            child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final c in tous.where((c) => c['heros'] == true)) combattant(c)]),
+              const SizedBox(width: 24),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final c in tous.where((c) => c['heros'] != true)) combattant(c)]),
+            ]),
+          ),
+        ),
+      ),
+    ]);
+    if (decor) return DecorScene(vue: vue, hauteur: hauteur!, sous: ligne);
+    return Container(width: double.infinity, color: s.surfaceContainerHigh, padding: const EdgeInsets.fromLTRB(16, 10, 16, 12), child: ligne);
   }
 }
 
@@ -408,12 +464,22 @@ class _PanneauLieu extends StatelessWidget {
         for (final h in habitants)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Portrait(nom: h['nom'] as String, chemin: h['portrait'] as String),
+            leading: Portrait.de(h),
             title: Text(h['nom'] as String),
-            subtitle: Text([h['metier'], if (h['race'] != '') h['race'], h['temperament'], h['attitude'], if (h['suit'] == true) 'vous accompagne'].join(', ')),
+            subtitle: Text([h['metier'], if (h['race'] != '') h['race'], h['temperament'], h['attitude'], if (h['suit'] == true) 'vous accompagne'].join(', ') +
+                [
+                  if (h['camp'] != null) '\nFaction : ${h['camp']}',
+                  if ('${h['but'] ?? ''}'.isNotEmpty) '\n${h['but_fait'] == true ? 'Grâce à vous, c\'est fait' : 'Voudrait'} : ${h['but']}',
+                ].join()),
             trailing: BoutonDessiner(sujet: {'type': 'habitant', 'numero': h['numero']}, texte: 'Dessiner son portrait', discret: true),
             onTap: () => ouvrirFiche(context, 'habitant:${h['numero']}'),
           ),
+      ],
+      if (d == null && listeDe(vue['occupes']).isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Text('Pas là pour le moment', style: t.textTheme.titleMedium),
+        for (final h in listeDe(vue['occupes']))
+          ListTile(contentPadding: EdgeInsets.zero, leading: Opacity(opacity: 0.6, child: Portrait.de(h)), title: Text(h['nom'] as String), subtitle: Text('${h['metier']}, ${h['texte']}')),
       ],
     ]);
   }

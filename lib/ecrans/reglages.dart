@@ -149,6 +149,36 @@ class _Aventure extends StatefulWidget {
 }
 
 class _AventureState extends State<_Aventure> {
+  /// Changer la difficulté ou la mort définitive en pleine partie : dès l'action suivante.
+  Widget _difficulte(Reglages r) {
+    final vue = Jeu.instance.vue;
+    if (vue == null) return const SizedBox.shrink();
+    final difficulte = r.aventure?.difficulte ?? vue['difficulte'] as String;
+    final cosy = vue['tonalite'] == 'cosy', mort = !cosy && (r.aventure?.mortDefinitive ?? vue['mort_definitive'] == true);
+    return _section(context, 'Difficulté', aide: "Vaut dès que vous revenez au jeu, même en plein combat.", [
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        for (final e in difficultes.entries)
+          ChoiceChip(key: Key('difficulte-${e.key}'), label: Text(e.value.$1), selected: difficulte == e.key, onSelected: (_) => setState(() {
+              r.modifier((r) => r.aventure?.difficulte = e.key);
+            })),
+      ]),
+      const SizedBox(height: 6),
+      Text(difficultes[difficulte]!.$2),
+      SwitchListTile(
+        key: const Key('mort-definitive'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Mort définitive'),
+        subtitle: Text(cosy
+            ? 'Jamais dans une aventure cosy : un héros tombé se relève toujours.'
+            : 'Un héros tombé à 0 point de vie peut mourir, même si le combat est gagné. Le risque monte avec la difficulté. Sans elle, il se relève toujours, avec une blessure.'),
+        value: mort,
+        onChanged: cosy ? null : (v) => setState(() {
+              r.modifier((r) => r.aventure?.mortDefinitive = v);
+            }),
+      ),
+    ]);
+  }
+
   late final _monde = TextEditingController(text: Reglages.instance.aventure?.monde ?? '');
 
   @override
@@ -189,10 +219,14 @@ class _AventureState extends State<_Aventure> {
         vers(Icons.public, 'Fiches de cette aventure', 'Personnages, lieux, quêtes, objets et races : à lire, corriger ou compléter.', () => ouvrirUnivers(context)),
       ]),
       if (Jeu.instance.vue != null)
+        ListenableBuilder(listenable: Jeu.instance, builder: (context, _) => _difficulte(r)),
+      if (Jeu.instance.vue != null)
         _section(context, 'Le monde', aide: 'Vaut pour les contrées que vous découvrirez ensuite ; celles que vous connaissez ne changent pas.', [
           ChoixMonde(
             valeur: r.aventure?.typeMonde ?? Jeu.instance.vue!['type_monde'] as String,
-            choisir: (v) => setState(() => r.modifier((r) => r.aventure?.typeMonde = v)),
+            choisir: (v) => setState(() {
+              r.modifier((r) => r.aventure?.typeMonde = v);
+            }),
           ),
         ]),
       _section(context, 'Images, musiques et présentation', [for (final g in groupesAventure.keys) PropreAventure(g, nommer: true)],
@@ -273,6 +307,22 @@ class _ApparenceState extends State<_Apparence> {
           const Text('A', style: TextStyle(fontSize: 22)),
         ]),
       ], aide: 'Menus, boutons et listes.'),
+      _section(context, 'Ambiance du jeu', [
+        for (final (cle, titre, aide, valeur, changer) in <(String, String, String, bool, void Function(Reglages, bool))>[
+          ('decor', 'Décor en tête de scène', "Un paysage peint selon le lieu, l'heure et le temps qu'il fait.", r.decor, (r, v) => r.decor = v),
+          ('couleurs', 'Couleurs selon le lieu', 'Parchemin au village, pénombre sous terre et la nuit. Avec le thème « Clair » ou « Sombre », seule la teinte change.', r.couleursDuLieu, (r, v) => r.couleursDuLieu = v),
+          ('des', 'Dés animés', 'Les dés roulent à l\'écran avant de montrer le résultat.', r.desAnimes, (r, v) => r.desAnimes = v),
+          ('son-des', 'Bruit des dés', "Se mêle à la musique sans l'interrompre.", r.sonDes, (r, v) => r.sonDes = v),
+        ])
+          SwitchListTile(
+            key: Key('ambiance-$cle'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(titre),
+            subtitle: Text(aide),
+            value: valeur,
+            onChanged: (v) => r.modifier((r) => changer(r, v)),
+          ),
+      ]),
     ]);
   }
 }

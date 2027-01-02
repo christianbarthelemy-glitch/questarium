@@ -128,6 +128,7 @@ class Jeu extends ChangeNotifier {
     final dossier = (await dossierRomans()).path;
     await dossierModelesAppli();
     await _liberer();
+    aRappeler = false;
     return _appeler(() => noyau.nouvellePartie(racine: dossier, options: jsonEncode(options), graine: graine));
   }
 
@@ -139,7 +140,16 @@ class Jeu extends ChangeNotifier {
     }
   }
 
-  Future<String?> ouvrir(String dossier) => _liberer().then((_) => _ouvrir(dossier));
+  Future<String?> ouvrir(String dossier) async {
+    await _liberer();
+    final erreur = await _ouvrir(dossier);
+    aRappeler = erreur == null && (vue!['precedemment'] as List? ?? const []).length > 1;
+    return erreur;
+  }
+
+  /// La partie vient d'être reprise : l'écran rappelle où l'on en était.
+  bool aRappeler = false;
+
   Future<String?> _ouvrir(String dossier) => _appeler(() => noyau.ouvrirPartie(dossier: dossier), relireReglages: true);
   Future<String?> agir(Json action) => _appeler(() async {
         final v = await noyau.agir(action: jsonEncode(action));

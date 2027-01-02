@@ -1,11 +1,13 @@
 //! Un thème est un fichier JSON : noms des compétences, équipement, adversaires et lieux.
 //! Les valeurs sont bornées à la lecture : un thème écrit par une IA ne peut pas casser les règles.
+use crate::destin::Trame;
 use crate::personnage::Genre;
 use crate::race::Race;
 use crate::regles::{Carac, Competence};
 use crate::{Erreur, Resultat};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Theme {
@@ -47,6 +49,9 @@ pub struct Theme {
     /// Les peuples de cet univers, le plus courant d'abord.
     #[serde(default)]
     pub races: Vec<Race>,
+    /// De quoi faire bouger le monde : factions, grand adversaire, secrets…
+    #[serde(default)]
+    pub trame: Trame,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -120,15 +125,19 @@ pub struct TypeLieu {
     pub descriptions: Vec<String>,
 }
 
-const MEDIEVAL: &str = include_str!("../themes/medieval-fantastique.json");
+static INTEGRES: LazyLock<Vec<Theme>> = LazyLock::new(|| {
+    let mut t = Theme::lire(include_str!("../themes/medieval-fantastique.json")).expect("thème intégré valide");
+    t.trame = serde_json::from_str(include_str!("../themes/medieval-fantastique-trame.json")).expect("trame intégrée valide");
+    vec![t]
+});
 
 impl Theme {
     pub fn integres() -> Vec<Theme> {
-        vec![Theme::lire(MEDIEVAL).expect("thème intégré valide")]
+        INTEGRES.clone()
     }
 
     pub fn trouver(id: &str) -> Resultat<Theme> {
-        Theme::integres().into_iter().find(|t| t.id == id).ok_or_else(|| Erreur::Regle(format!("Thème inconnu : {id}")))
+        INTEGRES.iter().find(|t| t.id == id).cloned().ok_or_else(|| Erreur::Regle(format!("Thème inconnu : {id}")))
     }
 
     pub fn lire(json: &str) -> Resultat<Theme> {

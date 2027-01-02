@@ -112,6 +112,12 @@ class ReglagesAventure {
   /// « continents » ou « iles », pour les contrées à venir ; null : comme au départ.
   String? get typeMonde => _json['type_monde'] as String?;
   set typeMonde(String? v) => _json['type_monde'] = v;
+
+  /// Difficulté et mort définitive changées en cours de route ; null : comme au départ.
+  String? get difficulte => _json['difficulte'] as String?;
+  set difficulte(String? v) => _json['difficulte'] = v;
+  bool? get mortDefinitive => _json['mort_definitive'] as bool?;
+  set mortDefinitive(bool? v) => _json['mort_definitive'] = v;
 }
 
 class Reglages extends ChangeNotifier {
@@ -277,6 +283,12 @@ class Reglages extends ChangeNotifier {
   int? couleurPage;
   double tailleInterface = 1;
 
+  /// Le décor peint en tête de scène, et les couleurs qui suivent le lieu, l'heure et le temps.
+  bool decor = true, couleursDuLieu = true;
+
+  /// Les dés qui roulent à l'écran, et leur bruit.
+  bool desAnimes = true, sonDes = true;
+
   /// Écran de jeu : part de hauteur de chaque bloc du panneau de gauche, blocs repliés, et
   /// largeur des panneaux (null = selon l'écran).
   Map<String, double> blocs = {};
@@ -363,6 +375,10 @@ class Reglages extends ChangeNotifier {
       couleurPage = (j['couleurPage'] as int?) ?? couleurPage;
       tailleInterface = (j['tailleInterface'] as num?)?.toDouble() ?? tailleInterface;
       blocs = {for (final e in ((j['blocs'] as Map?) ?? const {}).entries) if (e.value is num && (e.value as num) > 0) '${e.key}': (e.value as num).toDouble()};
+      decor = (j['decor'] as bool?) ?? decor;
+      couleursDuLieu = (j['couleursDuLieu'] as bool?) ?? couleursDuLieu;
+      desAnimes = (j['desAnimes'] as bool?) ?? desAnimes;
+      sonDes = (j['sonDes'] as bool?) ?? sonDes;
       if (j['blocsFermes'] case final List l) blocsFermes = {for (final e in l) '$e'};
       largeurGroupe = (j['largeurGroupe'] as num?)?.toDouble();
       largeurLieu = (j['largeurLieu'] as num?)?.toDouble();
@@ -423,6 +439,10 @@ class Reglages extends ChangeNotifier {
             'interligne': interligne,
             'couleurPage': couleurPage,
             'tailleInterface': tailleInterface,
+            'decor': decor,
+            'couleursDuLieu': couleursDuLieu,
+            'desAnimes': desAnimes,
+            'sonDes': sonDes,
             'blocs': blocs,
             'blocsFermes': [...blocsFermes],
             'largeurGroupe': ?largeurGroupe,

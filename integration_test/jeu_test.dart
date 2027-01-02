@@ -13,6 +13,7 @@ import 'package:questarium/ecrans/creation.dart';
 import 'package:questarium/ecrans/partie.dart';
 import 'package:questarium/main.dart' as app;
 import 'package:questarium/reglages.dart';
+import 'package:questarium/widgets/ambiance.dart';
 import 'package:questarium/widgets/choix.dart';
 import 'package:questarium/widgets/groupe.dart';
 
@@ -116,6 +117,14 @@ void main() {
     await t.pumpAndSettle();
     await jusqua(t, () => find.byKey(const Key('monde')).evaluate().isNotEmpty);
     await t.enterText(find.byKey(const Key('monde')), 'La magie est interdite.');
+    // La difficulté et la mort définitive changent en cours de route.
+    await t.ensureVisible(find.byKey(const Key('mort-definitive')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('difficulte-difficile')));
+    await t.tap(find.byKey(const Key('mort-definitive')));
+    await t.pumpAndSettle();
+    await capturer(t, 'reglages-difficulte');
+    final mortelle = r.aventure!.mortDefinitive;
     await t.ensureVisible(find.byKey(const Key('propre-images')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('propre-images')));
@@ -127,6 +136,8 @@ void main() {
     expect(r.styleDemande, 'ink wash');
     await t.tap(find.byType(BackButton).last);
     await jusqua(t, () => !jeu.occupe);
+    expect(jeu.vue!['difficulte'], 'difficile');
+    expect(jeu.vue!['mort_definitive'], mortelle);
     final fichier = File('${jeu.vue!['dossier']}/partie/aventure.json');
     expect(fichier.readAsStringSync(), allOf(contains('ink wash'), contains('La magie est interdite.')));
 
@@ -135,6 +146,7 @@ void main() {
     final hasard = Random(7);
     final donjon = (listeDe(jeu.vue!['quetes']).first['titre'] as String).split(' : ').last;
     var combats = 0, donjons = 0;
+    final captures = <String>{};
     for (var i = 0; i < 1500 && (i < 100 || combats == 0 || donjons == 0); i++) {
       // Tout le groupe est tombé : on reprend, comme le ferait le joueur.
       if (jeu.vue!['perdue'] == true) expect(await jeu.restaurer(0), isNull);
@@ -163,6 +175,14 @@ void main() {
         await capturer(t, 'combat');
       }
       if (jeu.vue!['donjon'] != null) donjons++;
+      if (i % 9 == 0 && find.byType(DecorScene).evaluate().isNotEmpty && captures.add(Ambiance.de(jeu.vue!).paysage)) await capturer(t, 'scene-${captures.last}');
+      if (jeu.vue!['donjon'] != null && jeu.vue!['combat'] == null && listeDe((jeu.vue!['donjon'] as Map)['salles']).length >= 2 && captures.add('plan')) {
+        await t.tap(find.text('Carte').last);
+        await t.pump();
+        await capturer(t, 'plan');
+        await t.tap(find.text('Récit').last);
+        await t.pump();
+      }
     }
     expect(combats > 0 && donjons > 0, isTrue, reason: '$combats combats, $donjons donjons,'  'perdue : ${jeu.vue!['perdue']}, jour ${jeu.vue!['jour']}, $donjon');
     await t.pumpAndSettle();
@@ -173,6 +193,16 @@ void main() {
     await t.tap(find.text(titre));
     await jusqua(t, () => jeu.vue != null && !jeu.occupe);
     expect(jeu.vue!['jour'], jour);
+    // « Précédemment… » rappelle où l'on en était.
+    expect(find.text('Précédemment…'), findsOneWidget);
+    await capturer(t, 'precedemment');
+    await t.tap(find.byKey(const Key('reprendre')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Groupe').last);
+    await t.pumpAndSettle();
+    await capturer(t, 'groupe');
+    await t.tap(find.text('Récit').last);
+    await t.pumpAndSettle();
     expect(r.styleDemande, 'ink wash'); // l'aventure retrouve son style
 
     // Un mort peut quitter la liste.

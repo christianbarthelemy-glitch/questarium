@@ -105,6 +105,7 @@ impl Session {
         s.relire_fiches()?;
         // Une partie d'avant la 0.6, où tout était fini, apprend ici ce qui l'attend.
         let a_jour = s.partie.racontee >= s.partie.derniere;
+        s.partie.preparer_le_destin();
         s.partie.montrer_la_suite();
         if s.partie.nouvelles.is_empty() {
             s.roman.mettre_a_jour(&s.dossier, &s.partie, &s.journal)?;
@@ -122,8 +123,13 @@ impl Session {
         // Le texte sur le monde et la sorte de monde, choisis dans les réglages de l'aventure.
         let reglages = fs::read(self.dossier.join("partie/aventure.json")).ok().and_then(|t| serde_json::from_slice::<serde_json::Value>(&t).ok());
         let genre = reglages.as_ref().and_then(|v| serde_json::from_value(v["type_monde"].clone()).ok()).unwrap_or(self.partie.type_monde);
+        // La difficulté se change en cours de route ; dans une histoire cosy, personne ne meurt.
+        let difficulte = reglages.as_ref().and_then(|v| serde_json::from_value(v["difficulte"].clone()).ok()).unwrap_or(self.partie.difficulte);
+        let mort = reglages.as_ref().and_then(|v| v["mort_definitive"].as_bool()).unwrap_or(self.partie.mort_definitive) && self.partie.tonalite != crate::partie::Tonalite::Cosy;
         let univers: String = reglages.map_or(String::new(), |v| v["monde"].as_str().unwrap_or_default().trim().chars().take(4000).collect());
-        let change = univers != self.partie.univers || genre != self.partie.type_monde;
+        let change = univers != self.partie.univers || genre != self.partie.type_monde || difficulte != self.partie.difficulte || mort != self.partie.mort_definitive;
+        self.partie.difficulte = difficulte;
+        self.partie.mort_definitive = mort;
         self.partie.type_monde = genre;
         self.partie.univers = univers;
         if self.roman.relire_fiches(&self.dossier, &mut self.partie)? || change {

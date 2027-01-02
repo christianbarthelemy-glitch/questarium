@@ -287,6 +287,8 @@ impl Partie {
             } else if issue == Issue::EchecCritique && plan.echec.is_empty() {
                 let d = self.alea.d(4);
                 self.blesser_hors_combat(qui, d);
+            } else if issue == Issue::Echec && plan.echec.is_empty() {
+                self.complication(qui);
             }
         }
     }
@@ -294,6 +296,7 @@ impl Partie {
     /// Les habitants avec qui le groupe peut parler ; dans un donjon, seulement ceux qui l'accompagnent.
     pub fn presents(&self) -> impl Iterator<Item = (usize, &Habitant)> {
         self.monde.habitants_de(self.lieu).filter(|(_, h)| (self.donjon.is_none() || h.suit) && h.absent != Some(self.jour()))
+            .filter(|(i, _)| self.occupation(*i).is_none())
     }
 
     pub(crate) fn habitant_ici(&self, cible: &str) -> Option<usize> {
@@ -568,6 +571,8 @@ impl Partie {
         self.informer(format!("Mort : {nom}."));
         self.retenir(&format!("Le groupe a tué {nom}, {}.", self.monde.habitants[h].metier.clone()));
         self.perdre_quetes(h);
+        self.faveur(h, -2);
+        self.changer_renom(-2);
         self.scandale();
     }
 
@@ -580,9 +585,11 @@ impl Partie {
 
     /// Tout le monde ici a vu, ou l'apprendra vite.
     fn scandale(&mut self) {
+        self.changer_renom(-2);
         let lieu = self.lieu;
         for x in self.monde.habitants.iter_mut().filter(|x| x.lieu == lieu && !x.mort && x.recrute.is_none()) {
             x.attitude = -2;
+            x.retenir("J'ai vu le groupe s'en prendre à l'un des nôtres.");
         }
     }
 

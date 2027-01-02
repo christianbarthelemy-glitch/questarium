@@ -1,0 +1,138 @@
+{
+  "buts": [
+    { "texte": "Retrouver une bague de famille tombée au fond du puits", "competence": "athletisme", "merci": "La bague brille de nouveau à son doigt." },
+    { "texte": "Écrire enfin à un frère parti depuis dix ans", "competence": "savoir", "merci": "La lettre part le soir même avec un marchand." },
+    { "texte": "Réparer le toit avant les grandes pluies", "competence": "artisanat", "merci": "Le toit tiendra bien dix hivers." },
+    { "texte": "Chasser les rats de la réserve", "competence": "discretion", "merci": "Plus un grain ne manque dans les sacs." },
+    { "texte": "Convaincre le conseil du village de creuser un canal", "competence": "persuasion", "merci": "Le conseil a voté, et les pelles sont déjà sorties." },
+    { "texte": "Guérir une vieille jument qui boite", "competence": "soins", "merci": "La jument trotte comme à ses cinq ans." },
+    { "texte": "Savoir qui vole dans sa réserve la nuit", "competence": "perception", "merci": "Le voleur avait quatre pattes et une queue rousse." },
+    { "texte": "Faire taire un voisin qui réclame une dette déjà payée", "competence": "intimidation", "merci": "Le voisin a soudain retrouvé la mémoire." },
+    { "texte": "Apprendre à se défendre avant de prendre la route", "competence": "combat_rapproche", "merci": "Sa garde est encore basse, mais plus personne n'en rira." },
+    { "texte": "Rassembler des plantes rares pour soigner un enfant", "competence": "survie", "merci": "La fièvre de l'enfant est tombée." },
+    { "texte": "Organiser une veillée où tout le monde viendrait, même les fâchés", "competence": "commandement", "merci": "On a chanté jusqu'à l'aube, même les fâchés." },
+    { "texte": "Comprendre la pierre gravée trouvée dans son champ", "competence": "pouvoir", "merci": "La pierre parlait d'une ancienne reine, et d'un pardon." },
+    { "texte": "Racheter la terre de ses parents sans montrer à quel point c'est important", "competence": "tromperie", "merci": "L'acte est signé, et à bon prix." },
+    { "texte": "Abattre le faucon malade qui attaque les poules", "competence": "combat_distance", "merci": "Les poules pondent de nouveau." }
+  ],
+  "secrets": [
+    "A dénoncé un innocent pour sauver sa propre famille",
+    "Sait lire une langue interdite et le cache à tout le monde",
+    "Dort chaque nuit avec un couteau, par peur de quelqu'un qui doit revenir",
+    "A fui une autre contrée et vit ici sous un faux nom",
+    "Cache un blessé dans sa cave",
+    "Doit une somme énorme à des gens qui ne plaisantent pas",
+    "A vu qui a mis le feu à l'ancien moulin, et n'a rien dit",
+    "Aime en silence une personne mariée",
+    "Met de côté chaque pièce pour partir et ne jamais revenir",
+    "A trouvé un petit coffre scellé et n'ose pas l'ouvrir",
+    "Entend depuis un mois une voix dans le vieux puits",
+    "A déserté avant une bataille où tous ses amis sont morts",
+    "Renseigne une faction contre quelques pièces",
+    "Connaît un passage oublié sous la place",
+    "A reçu une lettre marquée de ce signe : {signe}",
+    "A laissé entrer des inconnus une nuit : ils portaient ce signe, {signe}"
+  ],
+  "factions": [
+    { "nom": "la Guilde des marchands", "but": "contrôler chaque route et chaque pont", "actes": ["achète un pont et fait payer le passage", "rachète les dettes de trois familles", "installe ses propres gardes devant les greniers"], "victoire": "tient désormais les routes, les ponts et les greniers" },
+    { "nom": "les Gardiens de l'aube", "but": "rendre la justice, même sans qu'on la demande", "actes": ["ouvre un tribunal dans une grange", "chasse une bande de pillards", "interdit les armes sur la place"], "victoire": "rend maintenant la justice partout" },
+    { "nom": "la Compagnie grise", "but": "vendre sa protection au plus offrant", "actes": ["plante ses tentes à l'entrée d'un village", "lève un impôt que personne n'a voté", "recrute les fils cadets contre une solde"], "victoire": "occupe les places, et personne n'ose la renvoyer" },
+    { "nom": "le Cercle des sources", "but": "protéger les forêts et les eaux, contre tout le monde", "actes": ["bloque une coupe de bois", "bénit une source et en écarte les troupeaux", "fait reculer une route de deux lieues"], "victoire": "décide à présent de ce qui pousse et de ce qui se coupe" },
+    { "nom": "la Maison d'Orval", "but": "retrouver un trône perdu depuis trois générations", "actes": ["fait frapper une monnaie à son visage", "offre un banquet où l'on prête serment", "marie une cousine à un riche voisin"], "victoire": "lève sa bannière, et la contrée s'incline" },
+    { "nom": "la Ligue des sans-terre", "but": "partager les champs des riches", "actes": ["occupe un domaine abandonné", "brûle un registre d'impôts", "distribue le grain d'un entrepôt"], "victoire": "a partagé les champs, et garde les granges" }
+  ],
+  "adversaires": [
+    {
+      "nom": "Morvane", "titre": "la Dame des cendres", "genre": "feminin", "signe": "une main noire aux doigts écartés",
+      "but": "éteindre tous les foyers du monde pour que les morts retrouvent leur chemin",
+      "plan": [
+        "Une lettre à demi brûlée : « Payez les bandits, payez les monstres. Je veux que les routes aient peur. » En guise de signature, {signe}.",
+        "Un registre d'achats : des urnes, par centaines. Les cendres de vieilles familles ont été volées, puis envoyées toujours plus loin. Sur chaque page, {signe}.",
+        "Un plan de tunnel et un nom écrit de sa main : Morvane, la Dame des cendres. Elle rassemble les cendres de toutes les lignées pour rallumer un feu froid, dont les morts sortiront."
+      ],
+      "progres": ["Dans plusieurs maisons, les feux se sont éteints sans raison au milieu de la nuit", "On a trouvé un cimetière entier retourné, sans une seule empreinte", "Une fumée froide descend des collines, et les bêtes refusent d'y entrer", "Des morts ont été vus debout, tournés vers le même point de l'horizon"],
+      "fin": "Les cendres retombent, tièdes. Partout dans la contrée, les foyers se rallument d'eux-mêmes. Morvane, la Dame des cendres, n'est plus."
+    },
+    {
+      "nom": "Aldric Vesper", "titre": "le Roi sans visage", "genre": "masculin", "signe": "un masque blanc sans bouche",
+      "but": "remplacer un à un tous ceux qui commandent par des gens qui lui obéissent",
+      "plan": [
+        "Un masque blanc, sans bouche, et un billet : « Celui d'ici gêne. Remplacez-le avant la lune. »",
+        "Une liste de noms : des juges, des capitaines, des marchands. Certains sont barrés. À côté, chaque fois, {signe}.",
+        "Un portrait déchiré et recollé, et un nom : Aldric Vesper, le Roi sans visage. Il prend la place des gens de pouvoir, et le jour où les masques tomberont, tout lui appartiendra."
+      ],
+      "progres": ["Un juge respecté ne reconnaît plus ses propres enfants", "Trois capitaines ont changé d'avis le même jour, avec les mêmes mots", "Un sculpteur a disparu après une commande de cent masques", "Une ville entière a fermé ses portes sur l'ordre d'un maire que personne n'a élu"],
+      "fin": "Le masque se fend, et il n'y a rien dessous. Dans toute la contrée, des gens clignent des yeux comme après un long sommeil. Aldric Vesper, le Roi sans visage, n'est plus."
+    },
+    {
+      "nom": "Ysolde Karn", "titre": "la Tisseuse", "genre": "feminin", "signe": "une aiguille d'os nouée d'un fil rouge",
+      "but": "recoudre le passé, quitte à défaire tous ceux qui vivent aujourd'hui",
+      "plan": [
+        "Une aiguille d'os nouée d'un fil rouge, et ces mots cousus dans un mouchoir : « Un souvenir par personne. Ils ne remarqueront rien. »",
+        "Une tapisserie inachevée montre des scènes que vous avez vécues. Il y manque des visages, décousus avec soin. Dans un coin, {signe}.",
+        "Un métier à tisser taillé dans des os, et un nom brodé : Ysolde Karn, la Tisseuse. Elle vole les souvenirs pour recoudre un jour d'autrefois, celui où elle a tout perdu. Le présent y passera."
+      ],
+      "progres": ["Un village entier a oublié le nom de son fondateur", "Des époux mariés depuis vingt ans se sont présentés l'un à l'autre", "Une route connue de tous ne mène plus nulle part", "Des enfants parlent d'un jour qui n'a jamais eu lieu, et ils en parlent tous"],
+      "fin": "Le fil rouge se rompt d'un coup. Des milliers de souvenirs rentrent chez eux, et certains pleurent sans savoir pourquoi. Ysolde Karn, la Tisseuse, n'est plus."
+    },
+    {
+      "nom": "Thorgar", "titre": "le Forgeur de chaînes", "genre": "masculin", "signe": "un maillon de chaîne brisé",
+      "but": "réveiller un géant endormi sous la terre et le tenir en laisse",
+      "plan": [
+        "Un ordre gravé sur une plaque de fer : « Gardez ce lieu. Ne laissez personne creuser avant nous. » Dessous, {signe}.",
+        "Un carnet de mineur : sous chaque contrée passe la même veine de fer noir, et elle bat, comme un cœur. La couverture porte {signe}.",
+        "Une carte où les contrées dessinent un corps couché, et un nom : Thorgar, le Forgeur de chaînes. Il veut réveiller le géant endormi sous le monde, et le mener en laisse."
+      ],
+      "progres": ["Le sol a tremblé trois fois, à intervalles réguliers", "Tous les forgerons d'un bourg ont été enlevés la même nuit", "Une rivière s'est vidée en une heure, comme bue par-dessous", "On entend la nuit un souffle immense sous la terre"],
+      "fin": "La dernière chaîne se brise. Sous vos pieds, quelque chose d'immense soupire et se rendort. Thorgar, le Forgeur de chaînes, n'est plus."
+    }
+  ],
+  "aggravations": [
+    "{donneur} ({village}) n'attend plus : autour de “{donjon}”, on a doublé les rondes, et deux voyageurs ont disparu",
+    "Une ferme voisine de “{donjon}” a brûlé cette nuit. À {village}, {donneur} demande encore de l'aide"
+  ],
+  "drames": [
+    "Faute d'aide, {village} a payé cher : ce qui rôde autour de “{donjon}” est venu jusqu'aux maisons. On parle de blessés, et l'on sait qui avait été prévenu"
+  ],
+  "abandons": [
+    "Il est trop tard pour cette affaire : “{titre}”. {donneur} ({village}) ne demande plus rien à personne"
+  ],
+  "quetes_personnelles": [
+    { "titre": "La tombe sans nom", "texte": "Quelqu'un qui comptait pour {nom} a été enterré en hâte près de ce lieu : {lieu}. Il reste à y graver un nom.", "competence": "artisanat", "fin": "{nom} passe la main sur le nom gravé, longtemps, puis se relève, le cœur en paix." },
+    { "titre": "Le duel remis", "texte": "Il y a des années, {nom} a refusé un duel et en garde la honte. L'autre vit en ermite tout près : {lieu}.", "competence": "combat_rapproche", "fin": "Trois passes, puis un rire. La vieille honte de {nom} est restée sur l'herbe." },
+    { "titre": "La lettre jamais remise", "texte": "{nom} porte une lettre confiée par un mourant. Son destinataire se cache près d'ici : {lieu}.", "competence": "perception", "fin": "La lettre change de main. {nom} a tenu parole, et cela se voit." },
+    { "titre": "Le maître disparu", "texte": "Celui qui a tout appris à {nom} est parti un matin. Ses dernières traces mènent à ce lieu : {lieu}.", "competence": "survie", "fin": "Sous un abri de branches, un carnet attendait : « Si tu lis ceci, tu n'as plus besoin de moi. » {nom} le referme avec soin." },
+    { "titre": "La promesse d'enfant", "texte": "Enfant, {nom} a juré de revoir un arbre immense et d'y rapporter un ruban. On dit qu'il pousse là : {lieu}.", "competence": "athletisme", "fin": "Le ruban flotte à la plus haute branche. {nom} redescend avec un sourire de dix ans." },
+    { "titre": "Le nom volé", "texte": "Un imposteur vit sous le nom de {nom} et ruine sa réputation. Il se terre près de ce lieu : {lieu}.", "competence": "intimidation", "fin": "L'imposteur a tout avoué par écrit. {nom} a retrouvé son nom." },
+    { "titre": "La voix dans les rêves", "texte": "Chaque nuit, {nom} rêve du même endroit, qui existe vraiment : {lieu}. Quelque chose y attend.", "competence": "pouvoir", "fin": "La voix remercie, puis se tait. {nom} dormira enfin." },
+    { "titre": "Le remède perdu", "texte": "La recette qui aurait sauvé les siens est cachée, et {nom} vient de comprendre où : {lieu}.", "competence": "soins", "fin": "La recette est là, lisible encore. {nom} la recopie deux fois, pour que plus personne ne la perde." }
+  ],
+  "disputes": [
+    "{a} reproche à {b} d'avoir fait trop de bruit sur la route. Le ton monte",
+    "{b} a donné une part des vivres à un mendiant, et {a} l'apprend au moment du repas",
+    "{a} veut partir avant l'aube, {b} veut dormir. Aucun ne cède",
+    "{b} se moque d'une superstition de {a}, devant tout le monde",
+    "{a} accuse {b} de prendre des risques pour deux, et de laisser les autres payer",
+    "{a} et {b} ne sont pas d'accord sur ce qu'il fallait faire au dernier combat"
+  ],
+  "complicites": [
+    "{a} et {b} restent près du feu après les autres, et parlent à voix basse de chez eux",
+    "{a} recoud la manche de {b} sans rien dire. {b} fait semblant de ne pas l'avoir vu",
+    "{b} apprend à {a} une chanson de route. Elle est affreuse, et tout le monde la reprend",
+    "{a} prend le tour de garde de {b}, qui dort enfin",
+    "{a} et {b} partagent le dernier morceau de fromage en parts parfaitement égales"
+  ],
+  "blessures": [
+    { "nom": "Bras cassé", "carac": "force", "malus": 12 },
+    { "nom": "Épaule démise", "carac": "force", "malus": 10 },
+    { "nom": "Jambe blessée", "carac": "agilite", "malus": 12 },
+    { "nom": "Main entaillée", "carac": "agilite", "malus": 8 },
+    { "nom": "Côtes fêlées", "carac": "constitution", "malus": 12 },
+    { "nom": "Coup à la tête", "carac": "intelligence", "malus": 12 },
+    { "nom": "Visage tuméfié", "carac": "charisme", "malus": 12 }
+  ],
+  "peurs": [
+    { "nom": "Peur tenace", "carac": "volonte", "malus": 12 },
+    { "nom": "Cauchemars", "carac": "volonte", "malus": 8 }
+  ]
+}
