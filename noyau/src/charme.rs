@@ -542,7 +542,7 @@ impl ObjetMagique {
         if let Some(s) = t.sort(&self.sort) {
             v.push(format!("lance « {} » ({})", s.nom, s.en_mots(t)));
         }
-        let mut s = v.join(", ");
+        let mut s = crate::destin::majuscule(&v.join(", "));
         if self.genre == GenreObjet::Arme && !self.de_frappe().is_empty() {
             s += ", à chaque coup qui porte";
         }

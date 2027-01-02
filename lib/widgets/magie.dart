@@ -341,7 +341,7 @@ class _EcranSacState extends State<EcranSac> with _Gestes {
           Text([o['sorte'], if (o['base'] != null) o['base']].join(' : '), style: t.textTheme.bodySmall),
           if ('${o['description']}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${o['description']}', style: t.textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic))),
           Padding(padding: const EdgeInsets.only(top: 4), child: Text('${o['effet']}')),
-          Wrap(children: [
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
             if (listeDe(o['usages_possibles']).isNotEmpty)
               TextButton(
                 key: Key('utiliser-$n'),

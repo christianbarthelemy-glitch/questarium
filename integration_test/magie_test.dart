@@ -11,6 +11,7 @@ import 'package:questarium/ecrans/partie.dart';
 import 'package:questarium/jeu.dart';
 import 'package:questarium/main.dart' as app;
 import 'package:questarium/reglages.dart';
+import 'package:questarium/widgets/choix.dart';
 
 void main() {
   final liaison = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -43,6 +44,16 @@ void main() {
     expect(Platform.isIOS || Platform.environment['QUESTARIUM_DOSSIER'] != null, isTrue, reason: 'le test ne doit pas toucher aux vraies parties');
     if (!Platform.isIOS) await liaison.setSurfaceSize(const Size(744, 1133));
     Future<void> toucher(String cle, [int n = 12]) async {
+      // Une longue liste ne garde que ce qui est près de l'écran : on repart du haut.
+      if (find.byKey(Key(cle)).evaluate().isEmpty) {
+        final liste = find.byType(find.byType(Dialog).evaluate().isEmpty && find.byType(PanneauChoix).evaluate().isNotEmpty ? PanneauChoix : ListView).last;
+        await t.drag(liste, const Offset(0, 5000));
+        await calme(t, 4);
+        for (var i = 0; i < 25 && find.byKey(Key(cle)).evaluate().isEmpty; i++) {
+          await t.drag(liste, const Offset(0, -200));
+          await calme(t, 2);
+        }
+      }
       await t.ensureVisible(find.byKey(Key(cle)).first);
       await calme(t, 3);
       await t.tap(find.byKey(Key(cle)).first);
@@ -64,6 +75,10 @@ void main() {
     await t.enterText(find.byKey(const Key('magie-nom')), 'Peau d\'écorce');
     await calme(t, 3);
     await toucher('ajouter-effet');
+    await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Soigner')));
+    await calme(t, 8);
+    await t.tap(find.text('Améliorer').last);
+    await calme(t, 8);
     await toucher('force-0-plus');
     await capturer(t, 'magie-editeur-sort');
     await toucher('valider-magie');
@@ -95,7 +110,9 @@ void main() {
     // Des objets dans le sac, de l'or, une ville, et une place de libre parmi les sorts : par la sauvegarde.
     final dossier = jeu.vue!['dossier'] as String;
     await jeu.fermer();
-    final fichier = File('$dossier/partie/etat.json'), etat = jsonDecode(await fichier.readAsString()) as Json;
+    final fichier = File('$dossier/partie/etat.json');
+    // Dart ne sait pas lire les plus grands nombres du noyau : ils voyagent en texte.
+    final etat = jsonDecode((await fichier.readAsString()).replaceAllMapped(RegExp(r'(?<=[:\[,\s])\d{16,}(?=[,\s\]}])'), (m) => '"§${m[0]}"')) as Json;
     final modeles = {for (final o in listeDe(Jeu.themes().first['objets_magiques'])) o['id']: o};
     Json prendre(String id, int n, {bool connu = true}) => {...modeles[id]!, 'n': n, 'connu': connu, 'usages': modeles[id]!['usages_max'] ?? 0, 'reserve': 0};
     etat['sac'] = [prendre('lame-de-braise', 1), prendre('larme-de-chat', 2), prendre('baguette-de-sureau', 3), prendre('anneau-du-renard', 4, connu: false), prendre('parchemin-de-feu', 5)];
@@ -105,7 +122,7 @@ void main() {
     etat['lieu'] = lieux.indexWhere((l) => l['genre'] == 'ville');
     final sorcier = listeDe(etat['groupe']).firstWhere((h) => listeDe2(h['sorts']).isNotEmpty);
     final oublie = listeDe2(sorcier['sorts']).removeLast();
-    await fichier.writeAsString(jsonEncode(etat));
+    await fichier.writeAsString(jsonEncode(etat).replaceAllMapped(RegExp('"§(\\d+)"'), (m) => m[1]!));
     expect(await jeu.ouvrir(dossier), isNull);
     await calme(t, 20);
     expect(mage()['a_apprendre'], 1);
@@ -132,6 +149,7 @@ void main() {
     // Le sac : porter, nommer, essayer.
     await t.tap(find.text('Groupe').last);
     await calme(t);
+    await capturer(t, 'magie-groupe');
     await toucher('ouvrir-sac');
     await capturer(t, 'magie-sac');
     await toucher('porter-1');

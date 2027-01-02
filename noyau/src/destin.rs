@@ -192,7 +192,7 @@ pub(crate) fn minuscule(s: &str) -> String {
     c.next().map_or(String::new(), |x| x.to_lowercase().collect::<String>() + c.as_str()).trim_end_matches('.').into()
 }
 
-fn majuscule(s: &str) -> String {
+pub(crate) fn majuscule(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |x| x.to_uppercase().collect::<String>() + c.as_str())
 }

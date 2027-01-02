@@ -140,7 +140,13 @@ class PanneauGroupe extends StatelessWidget {
           trailing: BoutonSeparer(nom: h['nom'] as String, action: {'type': 'congedier', 'habitant': h['numero']}),
         ),
       ]),
-      Bloc('sac', 'Bourse et objets', part: 0.9, [
+      Bloc('sac', 'Bourse et objets', part: 1.4, [
+        // D'abord le bouton : ce bloc est petit, et le reste défile.
+        if (vue['magie'] != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(key: const Key('ouvrir-sac'), onPressed: () => showDialog<void>(context: context, builder: (_) => const EcranSac()), icon: const Icon(Icons.backpack_outlined, size: 18), label: Text('Objets magiques (${listeDe((vue['magie'] as Json)['sac']).length + listeDe((vue['magie'] as Json)['portes']).length})')),
+          ),
         Padding(
           padding: const EdgeInsets.all(4),
           child: Text('${vue['or']} ${vue['monnaie']}\n${vue['nom_remede']} : ${vue['remedes']}${vue['vivres'] is Map ? '\nVivres : ${vue['vivres']['nombre']} rations, pour ${vue['vivres']['jours']} jours hors des villages' : ''}${vue['eau'] is Map ? '\nEau : ${vue['eau']['nombre']} gourdes sur ${vue['eau']['max']}' : ''}${[for (final o in vue['objets'] as List) '\n$o'].join()}'),
@@ -149,11 +155,6 @@ class PanneauGroupe extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
             child: Row(children: [Icon(iconeObjet('${o['genre']}'), size: 16, color: t.colorScheme.primary), const SizedBox(width: 6), Expanded(child: Text('${o['nom']}'))]),
-          ),
-        if (vue['magie'] != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(key: const Key('ouvrir-sac'), onPressed: () => showDialog<void>(context: context, builder: (_) => const EcranSac()), icon: const Icon(Icons.backpack_outlined, size: 18), label: const Text('Objets magiques')),
           ),
       ]),
       Bloc('quetes', 'Quêtes', part: 1.6, [
