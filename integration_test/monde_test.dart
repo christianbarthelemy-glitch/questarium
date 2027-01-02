@@ -174,7 +174,9 @@ void main() {
     await calme(t, 60);
     await capturer(t, 'zoom-pays-sans-brume');
     await t.tap(find.byKey(const Key('globe')));
-    await calme(t, 60);
+    await calme(t, 20);
+    await capturer(t, 'globe-vite');
+    await calme(t, 100);
     await capturer(t, 'globe-sans-brume');
     expect(find.byType(EcranMonde), findsOneWidget);
     await t.tap(find.byType(BackButton).last);

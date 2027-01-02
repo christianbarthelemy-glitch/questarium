@@ -84,7 +84,11 @@ impl Regard {
     /// La planète vue de l'espace, tournée vers ce point. `rayon` en points de l'image.
     pub fn globe(&self, x: f32, y: f32, rayon: f32, taille: usize, brume: bool) -> Image {
         let p = Planete::de(self.recette);
-        let plan = self.plan(&p, 2560, brume);
+        // En tournant, ou en attendant la grande image, une planète plus floue répond tout de suite.
+        let plan = match self.plan_garde(2560, brume) {
+            Some(plan) => plan,
+            None => self.plan(&p, if taille <= 400 { 640 } else { 2560 }, brume),
+        };
         let (lon0, lat0) = (x / p.largeur() as f32 * std::f32::consts::TAU, (p.latitude(y)).to_radians());
         let (sin0, cos0) = lat0.sin_cos();
         let m = taille as f32 / 2.0;
@@ -131,22 +135,38 @@ impl Regard {
 
     /// Toute la planète à plat. Gardée en mémoire : le globe tourne sans la refaire.
     fn plan(&self, p: &Planete, large: usize, brume: bool) -> Arc<Image> {
-        static PLANS: Mutex<Vec<(Recette, Option<Saison>, usize, bool, Arc<Image>)>> = Mutex::new(vec![]);
-        let cle = |x: &(Recette, Option<Saison>, usize, bool, Arc<Image>)| x.0 == self.recette && x.1 == self.saison && x.2 == self.vu.len() && x.3 == brume && x.4.large == large;
-        if let Some(x) = PLANS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|x| cle(x)) {
-            return x.4.clone();
+        if let Some(im) = self.plan_garde(large, brume) {
+            return im;
         }
-        let mut im = p.plan(large, self.saison);
-        if brume {
+        let im = if brume {
+            // La brume change à chaque découverte, pas la planète dessous.
+            let mut im = (*self.plan(p, large, false)).clone();
             self.voiler(p, &mut im, 0.0, 0.0, p.largeur() as f32 / large as f32);
-        }
+            im
+        } else {
+            p.plan(large, self.saison)
+        };
         let im = Arc::new(im);
         let mut v = PLANS.lock().unwrap_or_else(|e| e.into_inner());
-        v.insert(0, (self.recette, self.saison, self.vu.len(), brume, im.clone()));
-        v.truncate(3);
+        v.insert(0, (self.recette, self.saison, if brume { self.vu.len() } else { 0 }, brume, im.clone()));
+        v.truncate(4);
         im
     }
+
+    fn plan_garde(&self, large: usize, brume: bool) -> Option<Arc<Image>> {
+        let vu = if brume { self.vu.len() } else { 0 };
+        let mut v = PLANS.lock().unwrap_or_else(|e| e.into_inner());
+        let i = v.iter().position(|x| x.0 == self.recette && x.1 == self.saison && x.2 == vu && x.3 == brume && x.4.large == large)?;
+        // Le dernier utilisé en tête : c'est le plus ancien qui laisse sa place.
+        let x = v.remove(i);
+        let im = x.4.clone();
+        v.insert(0, x);
+        Some(im)
+    }
 }
+
+type Plan = (Recette, Option<Saison>, usize, bool, Arc<Image>);
+static PLANS: Mutex<Vec<Plan>> = Mutex::new(vec![]);
 
 /// Ce que l'écran pose sur la planète : lieux connus, routes, repères, et le groupe.
 pub fn atlas(p: &Partie) -> Value {

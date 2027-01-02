@@ -83,7 +83,7 @@ class _Images extends ChangeNotifier {
 
   /// Ce que montre l'image du globe : où, et son rayon pour un côté de 1.
   (double, double, double) vueDuGlobe = (0, 0, 1);
-  bool _globeEnCours = false;
+  bool _globeEnCours = false, _globeBrume = true;
   (double, double, double, int)? _globeVoulu;
   bool brume = true, _fini = false;
   double tour = 1;
@@ -148,13 +148,21 @@ class _Images extends ChangeNotifier {
       final (x, y, r, n) = _globeVoulu!;
       _globeVoulu = null;
       try {
-        final t = await noyau.globe(x: x, y: y, rayon: r * n, taille: n, brume: brume);
-        final i = await imageDePoints(t.pixels, t.cote);
-        if (_fini) return i.dispose();
-        globe?.dispose();
-        globe = i;
-        vueDuGlobe = (x, y, r);
-        notifyListeners();
+        // L'image d'avant ne convient plus : une petite d'abord, tout de suite, puis la belle.
+        final avant = vueDuGlobe.$3 / r;
+        final petite = n > 360 && (globe == null || _globeBrume != brume || avant > 1.3 || avant < 0.6);
+        for (final n in [if (petite) 360, n]) {
+          final b = brume;
+          final t = await noyau.globe(x: x, y: y, rayon: r * n, taille: n, brume: b);
+          final i = await imageDePoints(t.pixels, t.cote);
+          if (_fini) return i.dispose();
+          globe?.dispose();
+          globe = i;
+          _globeBrume = b;
+          vueDuGlobe = (x, y, r);
+          notifyListeners();
+          if (_globeVoulu != null) break;
+        }
       } catch (_) {}
     }
     _globeEnCours = false;
@@ -617,7 +625,11 @@ class _PeintrePlanete extends CustomPainter {
   @override
   void paint(Canvas c, Size size) {
     final t = v.aPlat, cadre = Offset.zero & size;
-    if (t < 1) _globe(c, size);
+    if (t < 1) {
+      c.save();
+      _globe(c, size);
+      c.restore();
+    }
     if (t > 0) {
       if (t < 1) c.saveLayer(cadre, Paint()..color = Color.fromRGBO(0, 0, 0, t));
       c.drawRect(cadre, Paint()..color = const Color(0xFFCFC09A));
@@ -648,6 +660,11 @@ class _PeintrePlanete extends CustomPainter {
     if (im == null) return;
     // L'image peut dater d'un instant : on l'étire jusqu'à la prochaine.
     final cote = v.rayon / images.vueDuGlobe.$3;
+    // En reculant vite, l'image de près ne serait qu'un carré au milieu du ciel.
+    if (cote < size.longestSide * 0.98 && cote < v.rayon * 2) {
+      c.drawCircle(o, v.rayon, Paint()..color = const Color(0xFFCFC6AC));
+      c.clipPath(Path()..addOval(Rect.fromCircle(center: o, radius: v.rayon)));
+    }
     c.drawImageRect(im, Rect.fromLTWH(0, 0, im.width.toDouble(), im.height.toDouble()), Rect.fromCenter(center: o, width: cote, height: cote), Paint()..filterQuality = FilterQuality.medium);
   }
 
