@@ -3,6 +3,9 @@ use crate::donjon::{Donjon, Forme};
 use crate::hasard::Alea;
 use crate::personnage::Genre;
 use crate::race::{Dons, Race, tirer_race};
+use crate::planete::Nature;
+use crate::regions::Depart;
+use crate::reglementation::{R, part, regle};
 use crate::regles::{Carac, Competence, chance};
 use crate::theme::{GenreLieu, Theme, TypeLieu};
 use serde::{Deserialize, Serialize};
@@ -30,6 +33,14 @@ pub struct Lieu {
     /// Image dessinée par l'IA (chemin dans le dossier de la partie).
     #[serde(default)]
     pub image: String,
+    /// Où l'on peut aller en quittant la région par ici.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub departs: Vec<Depart>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nature: Option<Nature>,
+    /// Le groupe est monté au sommet.
+    #[serde(default)]
+    pub sommet: bool,
 }
 
 /// Le monde de l'aventure, choisi par le joueur.
@@ -61,6 +72,8 @@ pub enum Passage {
     Desert,
     Lac,
     Montagne,
+    /// Des terres sauvages, sans obstacle : seulement la distance.
+    Plaine,
 }
 
 impl Passage {
@@ -71,6 +84,7 @@ impl Passage {
             Passage::Desert => "desert",
             Passage::Lac => "lac",
             Passage::Montagne => "montagne",
+            Passage::Plaine => "plaine",
         }
     }
     pub fn heures(self, alea: &mut Alea) -> i64 {
@@ -79,6 +93,7 @@ impl Passage {
             Passage::Desert => (16, 28),
             Passage::Lac => (10, 16),
             Passage::Montagne => (14, 24),
+            Passage::Plaine => (8, 20),
         };
         i64::from(alea.entre(a, b))
     }
@@ -99,6 +114,18 @@ pub struct Contree {
     /// Côté de la carte : les lieux sont placés de 0 à cette valeur.
     pub etendue: i32,
     pub bords: Vec<Bord>,
+    /// Ce que le joueur a réglé pour cette région seulement.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub reglages: BTreeMap<String, i32>,
+    /// Sa place sur la planète ; rien pour les mondes d'avant la 0.9.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<crate::planete::Cle>,
+    /// Son coin nord-ouest, en unités de distance.
+    #[serde(default)]
+    pub origine: (i32, i32),
+    /// Ce qui y domine : forêt, désert, montagne…
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nature: Option<Nature>,
 }
 
 /// Ce que contient une contrée selon sa taille.
@@ -357,8 +384,12 @@ impl Monde {
     /// Ce qui commence après ce lieu, si l'on peut y quitter la contrée.
     pub fn sortie(&self, lieu: usize) -> Option<Passage> {
         let l = &self.lieux[lieu];
+        if let Some(d) = l.departs.first() {
+            return Some(d.passage);
+        }
         match (l.genre, l.milieu.as_str()) {
             (GenreLieu::Ville, "port") => Some(Passage::Mer),
+            (GenreLieu::Frontiere, "plaine") => Some(Passage::Plaine),
             (GenreLieu::Frontiere, "desert") => Some(Passage::Desert),
             (GenreLieu::Frontiere, "lac") => Some(Passage::Lac),
             (GenreLieu::Frontiere, _) => Some(Passage::Montagne),
@@ -392,7 +423,7 @@ impl Monde {
             bords.extend((0..t.sorties).filter_map(|i| Some(Bord { cote: cotes.pop()?, passage: passages[i % passages.len()] })));
         }
         let arrivees = usize::from(!ile && venue.is_some());
-        self.contrees.push(Contree { nom, ile, etendue: t.etendue, bords: bords.clone() });
+        self.contrees.push(Contree { nom, ile, etendue: t.etendue, bords: bords.clone(), reglages: BTreeMap::new(), region: None, origine: (0, 0), nature: None });
         let premier = self.lieux.len();
 
         let total = alea.entre(t.lieux.0, t.lieux.1) as usize;
@@ -497,6 +528,9 @@ impl Monde {
             donjon: None,
             explore: None,
             image: String::new(),
+            departs: vec![],
+            nature: None,
+            sommet: false,
         };
         if g == GenreLieu::Donjon {
             let forme = *alea.choisir(&[Forme::Forteresse, Forme::Grotte]);
@@ -512,7 +546,7 @@ impl Monde {
                 Forme::Grotte => "Une gueule de pierre d'où sort un souffle froid.",
             }
             .into();
-            let salles = alea.entre(6, 9) as usize + contree.min(4);
+            let salles = alea.entre(regle(R::SallesMin), regle(R::SallesMax)) as usize + contree.min(4);
             lieu.donjon = Some(self.donjons.len());
             self.donjons.push(Donjon::creer(&lieu.nom, forme, salles, ambiances, alea.suivant()));
         } else {
@@ -539,7 +573,7 @@ impl Monde {
     }
 
     /// L'arbre le plus court, puis quelques routes en plus parmi les plus courtes.
-    fn relier(&mut self, premier: usize, alea: &mut Alea) {
+    pub(crate) fn relier(&mut self, premier: usize, alea: &mut Alea) {
         let n = self.lieux.len();
         let dist = |a: usize, b: usize| {
             let (a, b) = (&self.lieux[a], &self.lieux[b]);
@@ -560,12 +594,12 @@ impl Monde {
             }
             let (ca, cb) = (comp[a], comp[b]);
             comp.iter_mut().filter(|c| **c == cb).for_each(|c| *c = ca);
-            routes.push(Route { a, b, heures: ((d / 7.0).round() as i64).max(1) });
+            routes.push(Route { a, b, heures: ((d / 7.0 * f64::from(regle(R::Distances)) / 100.0).round() as i64).max(1) });
         }
         self.routes.extend(routes);
     }
 
-    fn peupler(&mut self, theme: &Theme, races: &[Race], premier: usize, alea: &mut Alea) {
+    pub(crate) fn peupler(&mut self, theme: &Theme, races: &[Race], premier: usize, alea: &mut Alea) {
         for i in premier..self.lieux.len() {
             let n = match self.lieux[i].genre {
                 GenreLieu::Ville => 4,
@@ -611,7 +645,7 @@ impl Monde {
     }
 
     /// Une quête par donjon, dont une au village d'arrivée.
-    fn proposer_quetes(&mut self, theme: &Theme, premier: usize, alea: &mut Alea) {
+    pub(crate) fn proposer_quetes(&mut self, theme: &Theme, premier: usize, alea: &mut Alea) {
         let donjons: Vec<(usize, String)> =
             self.lieux[premier..].iter().filter_map(|l| l.donjon.map(|d| (d, l.nom.clone()))).collect();
         let mut donneurs: Vec<usize> = (0..self.habitants.len()).filter(|&h| self.habitants[h].lieu > premier).collect();
@@ -631,7 +665,7 @@ impl Monde {
                     format!("Quelque chose s'est installé dans un lieu nommé “{lieu}”, et les gens disparaissent."),
                 ),
             };
-            let recompense = 60 + 40 * self.contrees.len() as i32 + 10 * alea.entre(0, 4);
+            let recompense = part(60 + 40 * self.contrees.len() as i32 + 10 * alea.entre(0, 4), R::QueteGain);
             self.quetes.push(Quete { titre, texte, but, objet, donneur, donjon, recompense, etat: EtatQuete::Cachee, depuis: None, aggravee: 0 });
         }
     }

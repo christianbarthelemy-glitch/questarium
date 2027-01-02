@@ -1,4 +1,5 @@
 //! Donjons aléatoires : un graphe de salles, dessiné sur une grille.
+use crate::reglementation::{R, regle};
 use crate::hasard::Alea;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -94,7 +95,7 @@ pub struct Donjon {
     pub cle_trouvee: bool,
 }
 
-pub const TAILLES: std::ops::RangeInclusive<usize> = 5..=14;
+pub const TAILLES: std::ops::RangeInclusive<usize> = 5..=28;
 
 impl Donjon {
     pub fn creer(nom: &str, forme: Forme, salles: usize, ambiances: &[String], graine: u64) -> Donjon {
@@ -194,7 +195,7 @@ fn essayer(nom: &str, forme: Forme, n: usize, ambiances: &[String], graine: u64,
         return None;
     }
     let arbre = passages.len();
-    let boucles = 1 + usize::from(n >= 9);
+    let boucles = regle(R::Detours) as usize + usize::from(n >= 9 && regle(R::Detours) > 0);
     for (a, b) in essais_boucle {
         if passages.len() == arbre + boucles {
             break;
@@ -251,14 +252,16 @@ fn essayer(nom: &str, forme: Forme, n: usize, ambiances: &[String], graine: u64,
     d.salles[gardien].contenu = Contenu::Gardien;
     // Les boucles, qui ne coupent rien, peuvent être secrètes.
     for p in d.passages.iter_mut().skip(arbre) {
-        if alea.pourcent(60) {
+        if alea.pourcent(regle(R::Secrets)) {
             p.etat = EtatPassage::Secret;
         }
     }
     let acces: Vec<usize> = d.voisins(gardien).filter(|(_, _, p)| p.etat == EtatPassage::Ouvert).map(|x| x.0).collect();
     let mut libres: Vec<usize> = (1..n).filter(|&i| i != gardien).collect();
     alea.melanger(&mut libres);
-    if let [seul] = acces[..] {
+    if let [seul] = acces[..]
+        && alea.pourcent(regle(R::PortesFermees))
+    {
         d.passages[seul].etat = EtatPassage::Verrouille;
         let sans = d.accessibles(false);
         // La clé, de préférence loin de l'entrée.
@@ -271,14 +274,21 @@ fn essayer(nom: &str, forme: Forme, n: usize, ambiances: &[String], graine: u64,
             None => d.passages[seul].etat = EtatPassage::Ouvert,
         }
     }
-    // 5. Le reste : environ 40 % de rencontres, 20 % de pièges, 20 % de trésors.
-    let r = libres.len();
+    // 5. Le reste : des adversaires, des pièges, des trésors, et des salles vides pour souffler.
+    // Trop, c'est trop : au-delà de cent pour cent, chacun en a moins.
+    let parts = [R::Rencontres, R::Pieges, R::Tresors].map(regle);
+    let somme = parts.iter().sum::<i32>().max(100);
+    let r = libres.len() as i32;
     for (k, i) in libres.into_iter().enumerate() {
-        d.salles[i].contenu = match k * 10 / r.max(1) {
-            0..=3 => Contenu::Rencontre,
-            4..=5 => Contenu::Piege,
-            6..=7 => Contenu::Tresor,
-            _ => Contenu::Vide,
+        let rang = k as i32 * somme / r.max(1);
+        d.salles[i].contenu = if rang < parts[0] {
+            Contenu::Rencontre
+        } else if rang < parts[0] + parts[1] {
+            Contenu::Piege
+        } else if rang < parts[0] + parts[1] + parts[2] {
+            Contenu::Tresor
+        } else {
+            Contenu::Vide
         };
     }
     d.soluble().then_some(d)

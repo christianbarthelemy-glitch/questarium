@@ -14,6 +14,7 @@ fn options() -> Options {
         groupe: ["guerrier", "mage"].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), ..Fiche::default() }).collect(),
         type_monde: Default::default(),
         graine: Some(8),
+        regles: Default::default(),
     }
 }
 

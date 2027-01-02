@@ -1,4 +1,5 @@
 //! Règles de base : caractéristiques, compétences, difficultés et tirage à quatre issues.
+use crate::reglementation::{R, regle};
 use crate::hasard::Alea;
 use serde::{Deserialize, Serialize};
 
@@ -121,48 +122,6 @@ pub enum Difficulte {
 impl Difficulte {
     pub const TOUTES: [Difficulte; 5] =
         [Difficulte::Tranquille, Difficulte::Facile, Difficulte::Normal, Difficulte::Difficile, Difficulte::Surhumain];
-    /// Bonus ou malus à toutes les actions du groupe.
-    pub fn modificateur(self) -> i32 {
-        match self {
-            Difficulte::Tranquille => 15,
-            Difficulte::Facile => 8,
-            Difficulte::Normal => 0,
-            Difficulte::Difficile => -5,
-            Difficulte::Surhumain => -10,
-        }
-    }
-    /// Part des combats que le groupe, en pleine forme et sans tactique, doit gagner.
-    pub fn victoires_visees(self) -> f64 {
-        match self {
-            Difficulte::Tranquille => 0.995,
-            Difficulte::Facile => 0.98,
-            Difficulte::Normal => 0.94,
-            Difficulte::Difficile => 0.85,
-            Difficulte::Surhumain => 0.70,
-        }
-    }
-    /// Pour se relever après être tombé à 0 : bonus à la chance de survivre, et si un simple échec
-    /// est fatal même après une victoire. Constitution moyenne : 80 % en Normal, 60 % en
-    /// Difficile, 40 % en Surhumain.
-    pub fn survie(self) -> (i32, bool) {
-        match self {
-            Difficulte::Tranquille => (15, false),
-            Difficulte::Facile => (8, false),
-            Difficulte::Normal => (0, true),
-            Difficulte::Difficile => (-20, true),
-            Difficulte::Surhumain => (-40, true),
-        }
-    }
-    /// Part des points de vie rendue par une nuit à la belle étoile.
-    pub fn repos_dehors(self) -> i32 {
-        match self {
-            Difficulte::Tranquille => 100,
-            Difficulte::Facile => 75,
-            Difficulte::Normal => 50,
-            Difficulte::Difficile => 35,
-            Difficulte::Surhumain => 20,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -180,20 +139,20 @@ impl Issue {
     }
 }
 
-/// Chance de réussite, en pourcentage, toujours entre 5 et 95.
+/// Chance de réussite, en pourcentage : jamais nulle, jamais certaine.
 pub fn chance(carac: i32, niveau: u8, modificateur: i32) -> i32 {
-    borner(20 + 4 * carac + 8 * i32::from(niveau) + modificateur)
+    borner(regle(R::DeBase) + regle(R::ParCarac) * carac + regle(R::ParNiveau) * i32::from(niveau) + modificateur)
 }
 
 pub fn borner(chance: i32) -> i32 {
-    chance.clamp(5, 95)
+    chance.clamp(regle(R::ChanceMin), regle(R::ChanceMax))
 }
 
-/// Lit le résultat d'un dé à cent faces : le meilleur dixième des réussites est
-/// exceptionnel, le pire dixième des échecs est critique.
+/// Lit le résultat d'un dé à cent faces : les meilleures réussites (une sur dix) sont des
+/// exploits, les pires échecs (un sur dix) des désastres.
 pub fn lire(chance: i32, de: i32) -> Issue {
-    let exceptionnelle = (chance + 9) / 10;
-    let critique = 100 - (100 - chance + 9) / 10;
+    let exceptionnelle = (chance * regle(R::Exploits) + 99) / 100;
+    let critique = 100 - ((100 - chance) * regle(R::Desastres) + 99) / 100;
     if de <= exceptionnelle {
         Issue::Exceptionnelle
     } else if de <= chance {

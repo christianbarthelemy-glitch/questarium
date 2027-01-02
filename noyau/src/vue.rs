@@ -9,6 +9,7 @@ use crate::theme::Theme;
 use serde_json::{Value, json};
 
 pub fn vue(p: &Partie) -> Value {
+    p.appliquer_regles();
     let t = p.theme();
     let l = &p.monde.lieux[p.lieu];
     json!({
@@ -86,7 +87,7 @@ fn groupe(p: &Partie) -> Vec<Value> {
                 "caracs": Carac::TOUTES.map(|c| json!({ "nom": c.nom(), "valeur": h.carac(c) })),
                 "competences": Competence::TOUTES.map(|c| json!({
                     "id": c, "nom": t.competence(c), "niveau": h.niveau(c), "rang": nom_niveau(h.niveau(c)),
-                    "chance": h.chance(c, p.difficulte.modificateur()),
+                    "chance": h.chance(c, crate::reglementation::regle(crate::reglementation::R::BonusActions)),
                     "marques": h.marques.get(&c).copied().unwrap_or(0), "besoin": h.marques_necessaires(c),
                 })),
             })

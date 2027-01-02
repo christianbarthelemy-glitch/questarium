@@ -1,4 +1,6 @@
 //! La partie : son état complet, les choix offerts au joueur et leurs conséquences.
+use crate::planete::{Cle, Planete, Recette};
+use crate::reglementation::{R, Regles, part, regle};
 use crate::combat::*;
 use crate::destin::Destin;
 use crate::donjon::{Contenu, EtatPassage};
@@ -16,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 /// Les parties d'avant la version 5 (Questarium 0.7) ne s'ouvrent plus : le monde et le
 /// découpage du récit ont trop changé.
-pub const VERSION: u32 = 5;
+pub const VERSION: u32 = 6;
 pub const GROUPE_MAX: usize = 4;
 const JOUR: i64 = 24 * 60;
 /// Ce que demande quelqu'un qui ne voulait pas parler.
@@ -50,6 +52,9 @@ pub struct Options {
     pub type_monde: TypeMonde,
     #[serde(default)]
     pub graine: Option<u64>,
+    /// Les règles que le joueur a changées.
+    #[serde(default)]
+    pub regles: Regles,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +128,18 @@ pub struct Information {
 }
 const INFORMATIONS_MAX: usize = 300;
 
+fn vivres_de_depart() -> i32 {
+    20
+}
+
+/// Un endroit de la planète nommé par le joueur.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Repere {
+    pub nom: String,
+    pub x: i32,
+    pub y: i32,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Partie {
     pub version: u32,
@@ -130,6 +147,23 @@ pub struct Partie {
     pub theme: String,
     pub tonalite: Tonalite,
     pub difficulte: Difficulte,
+    #[serde(default)]
+    pub regles: Regles,
+    /// Ce qui décide de la planète. Rien pour une aventure d'avant la 0.9 : ses cartes restent les siennes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planete: Option<Recette>,
+    /// Ce que le groupe a vu de la planète : des ronds (x, y, rayon).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub vu: Vec<(i32, i32, i32)>,
+    /// Des endroits de la planète à qui le joueur a donné un nom.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reperes: Vec<Repere>,
+    /// Rations portées par le groupe.
+    #[serde(default = "vivres_de_depart")]
+    pub vivres: i32,
+    /// Loin des villages, même si le trajet a commencé dans l'un d'eux.
+    #[serde(skip)]
+    pub en_route: bool,
     pub mort_definitive: bool,
     pub debut: String,
     pub graine: u64,
@@ -217,6 +251,13 @@ pub enum Moyen {
 pub enum Action {
     Voyager { route: usize },
     PasserFrontiere,
+    /// Quitter la région vers une autre, connue de nom ou pas du tout.
+    Expedition { vers: Cle },
+    /// Grimper pour voir loin.
+    Sommet { personnage: usize },
+    /// Chasser, pêcher ou cueillir.
+    Cueillir { personnage: usize },
+    AcheterVivres { nombre: i32 },
     /// D'une contrée où tout est fini, partir droit vers la suivante.
     GagnerContree { lieu: usize },
     Explorer { personnage: usize },
@@ -270,6 +311,8 @@ impl Action {
     fn personnage(&mut self) -> Option<&mut usize> {
         match self {
             Action::Explorer { personnage }
+            | Action::Sommet { personnage }
+            | Action::Cueillir { personnage }
             | Action::Camper { personnage }
             | Action::AcheterArme { personnage, .. }
             | Action::AcheterArmure { personnage, .. }
@@ -336,7 +379,9 @@ pub struct Choix {
 
 impl Partie {
     pub fn nouvelle(o: Options, graine: u64) -> Resultat<Partie> {
-        let theme = Theme::trouver(&o.theme)?;
+        let mut theme = Theme::trouver(&o.theme)?;
+        o.regles.appliquer(o.difficulte, None);
+        o.regles.appliquer_au_theme(&mut theme);
         if !(1..=GROUPE_MAX).contains(&o.groupe.len()) {
             return Err(Erreur::Regle("Le groupe compte de un à quatre personnages.".into()));
         }
@@ -353,30 +398,37 @@ impl Partie {
             return Err(Erreur::Regle("Deux personnages portent le même nom.".into()));
         }
         let graine = o.graine.unwrap_or(graine);
-        let mut alea = Alea::new(graine);
+        let alea = Alea::new(graine);
         let mut monde = Monde::default();
-        let lieu = monde.ajouter_contree(&sans_homonymes(&theme, &groupe), &races_sans_homonymes(&races, &groupe), o.type_monde, None, &mut alea);
+        let recette = Recette::nouvelle(graine, o.type_monde);
+        let planete = Planete::de(recette);
+        let lieu = monde.ajouter_region(&sans_homonymes(&theme, &groupe), &races_sans_homonymes(&races, &groupe), &planete, planete.region_de_depart());
         let livres = vec![monde.contrees[0].nom.clone()];
         monde.lieux[lieu].visite = true;
         monde.quetes[0].etat = EtatQuete::Proposee;
         let donneur = monde.quetes[0].donneur;
         monde.habitants[donneur].rencontre = true;
         monde.habitants[donneur].attitude = monde.habitants[donneur].attitude.max(0);
-        let meteo = alea.choisir(&theme.meteos).clone();
         let mut p = Partie {
             version: VERSION,
             titre: titre.into(),
             theme: theme.id.clone(),
             tonalite: o.tonalite,
             difficulte: o.difficulte,
+            regles: o.regles,
             mort_definitive: o.mort_definitive && o.tonalite != Tonalite::Cosy,
             debut: o.debut.trim().into(),
             graine,
             alea,
             minutes: 8 * 60,
-            meteo,
-            or: 30 * groupe.len() as i32,
-            remedes: 2,
+            meteo: String::new(),
+            planete: Some(recette),
+            vu: vec![],
+            reperes: vec![],
+            vivres: 6 * groupe.len() as i32,
+            en_route: false,
+            or: regle(R::OrDepart) * groupe.len() as i32,
+            remedes: regle(R::RemedesDepart),
             soignes: vec![None; groupe.len()],
             objets: vec![],
             souvenirs: vec![],
@@ -406,6 +458,8 @@ impl Partie {
             derniere: 0,
             nouvelles: vec![],
         };
+        p.regarder_le_ciel();
+        p.voir(lieu, 34);
         if !p.debut.is_empty() {
             p.dire(p.debut.clone());
         }
@@ -422,7 +476,15 @@ impl Partie {
     }
 
     pub fn theme(&self) -> Theme {
-        Theme::trouver(&self.theme).expect("thème vérifié à l'ouverture")
+        let mut t = Theme::trouver(&self.theme).expect("thème vérifié à l'ouverture");
+        self.regles.appliquer_au_theme(&mut t);
+        t
+    }
+    /// Les règles de cette aventure, là où se trouve le groupe. À appeler avant de lire ou de
+    /// jouer quoi que ce soit : une autre aventure a pu passer entre-temps.
+    pub fn appliquer_regles(&self) {
+        let zone = self.monde.lieux.get(self.lieu).and_then(|l| self.monde.contrees.get(l.contree)).map(|c| &c.reglages);
+        self.regles.appliquer(self.difficulte, zone);
     }
     pub fn jour(&self) -> i64 {
         self.minutes / JOUR + 1
@@ -460,7 +522,7 @@ impl Partie {
     /// Un personnage tente quelque chose : tirage, marque de progression, récit.
     pub(crate) fn essayer(&mut self, qui: usize, c: Competence, modificateur: i32, recit: impl Fn(&str, Issue) -> String) -> Issue {
         let t = self.theme();
-        let chance = self.groupe[qui].chance(c, modificateur + self.difficulte.modificateur() + self.don_du_lieu(&self.groupe[qui], c));
+        let chance = self.groupe[qui].chance(c, modificateur + regle(R::BonusActions) + self.don_du_lieu(&self.groupe[qui], c));
         let nom = self.groupe[qui].nom.clone();
         let tirage = tirer(&mut self.alea, &nom, t.competence(c), chance);
         let issue = tirage.issue;
@@ -490,7 +552,7 @@ impl Partie {
     }
 
     fn acteurs(&self, c: Competence, modificateur: i32) -> Vec<Acteur> {
-        let m = modificateur + self.difficulte.modificateur();
+        let m = modificateur + regle(R::BonusActions);
         let mut v: Vec<Acteur> = self
             .debout()
             .map(|(i, p)| Acteur { personnage: i, nom: p.nom.clone(), chance: Some(p.chance(c, m + self.don_du_lieu(p, c))) })
@@ -517,6 +579,7 @@ impl Partie {
     }
 
     pub fn choix(&self) -> Vec<Choix> {
+        self.appliquer_regles();
         if self.perdue {
             return vec![];
         }
@@ -549,7 +612,7 @@ impl Partie {
         let mut v = vec![];
         for (i, m) in self.quetes_personnelles_ici() {
             let p = &self.groupe[i];
-            let chance = p.chance(m.competence, 10 + self.difficulte.modificateur());
+            let chance = p.chance(m.competence, 10 + regle(R::BonusActions));
             let mut c = self.offre(Categorie::Quete, format!("Quête de {} : {}", p.nom, m.titre), "Deux heures. C'est à cette personne seule de le faire.", vec![], Action::QuetePersonnelle { heros: i });
             c.chance = Some(chance);
             v.push(c);
@@ -789,13 +852,32 @@ impl Partie {
                 }
             }
         }
-        if l.genre == GenreLieu::Sauvage && l.explore != Some(self.jour()) {
-            v.push(self.offre(Categorie::Agir, "Explorer les environs", "Trois heures.", self.acteurs(Competence::Survie, 0), Action::Explorer { personnage: 0 }));
+        if habite && regle(R::Vivres) > 0 {
+            let (prix, place) = (self.prix(regle(R::PrixVivres)), self.vivres_max() - self.vivres);
+            let mut lots = vec![5, place];
+            lots.sort();
+            lots.dedup();
+            for n in lots.into_iter().filter(|n| *n > 0 && *n <= place && n * prix <= self.or) {
+                v.push(self.offre(Categorie::Acheter, format!("Vivres : {n} rations"), format!("{} {}. Vous en avez {} sur {}.", n * prix, t.monnaie, self.vivres, self.vivres_max()), vec![], Action::AcheterVivres { nombre: n }));
+            }
+        }
+        if l.genre == GenreLieu::Sauvage {
+            let reputation = if self.mal_frequente(self.lieu) { "L'endroit est mal fréquenté." } else { "L'endroit a l'air paisible." };
+            if l.explore != Some(self.jour()) {
+                v.push(self.offre(Categorie::Agir, "Explorer les environs", format!("Trois heures. {reputation}"), self.acteurs(Competence::Survie, 0), Action::Explorer { personnage: 0 }));
+            }
+            if l.milieu == "montagne" && !l.sommet && self.planete.is_some() {
+                v.push(self.offre(Categorie::Agir, "Monter au sommet", "Quatre heures. De là-haut, on voit très loin.", self.acteurs(Competence::Athletisme, self.modificateur_ascension()), Action::Sommet { personnage: 0 }));
+            }
+            if regle(R::Vivres) > 0 && self.vivres < self.vivres_max() {
+                let (m, quoi) = self.garde_manger();
+                v.push(self.offre(Categorie::Agir, "Chercher de quoi manger", format!("Trois heures. {quoi}"), self.acteurs(Competence::Survie, m), Action::Cueillir { personnage: 0 }));
+            }
         }
         v.push(self.offre(
             Categorie::Agir,
             "Camper pour la nuit",
-            format!("Rend {} % des points de vie.", self.difficulte.repos_dehors()),
+            format!("Rend {} % des points de vie.", regle(R::ReposDehors)),
             self.acteurs(Competence::Survie, 10),
             Action::Camper { personnage: 0 },
         ));
@@ -806,15 +888,33 @@ impl Partie {
             }
             let nom = if x.connu { format!("Aller à : {}", x.nom) } else { format!("Suivre une piste ({})", direction_carte(l.x, l.y, x.x, x.y)) };
             let sorte = if x.connu { format!("{}, ", x.sorte) } else { String::new() };
-            v.push(self.offre(Categorie::Voyager, nom, format!("{sorte}{} h de marche", r.heures), vec![], Action::Voyager { route: i }));
+            v.push(self.offre(Categorie::Voyager, nom, format!("{sorte}{} de marche", recit::duree(self.duree(r.heures))), vec![], Action::Voyager { route: i }));
+        }
+        for d in self.expeditions() {
+            let nom = self.monde.region_ouverte(d.vers).filter(|c| self.contree_connue(*c)).map(|c| &self.monde.contrees[c].nom);
+            let ou = ["l'ouest", "l'est", "le nord", "le sud"][d.cote as usize & 3];
+            let libelle = match (nom, d.passage) {
+                (Some(n), _) => format!("Rejoindre une contrée connue : {n}"),
+                (_, Passage::Mer) => format!("Embarquer vers {ou}"),
+                (_, Passage::Desert) => format!("Traverser le désert, vers {ou}"),
+                (_, Passage::Lac) => format!("Traverser le grand lac, vers {ou}"),
+                (_, Passage::Montagne) => format!("Franchir les montagnes, vers {ou}"),
+                (_, Passage::Plaine) => format!("Partir vers {ou}"),
+            };
+            let heures = self.duree(d.heures);
+            let besoin = self.rations(heures);
+            let vivres = if besoin == 0 { String::new() } else { format!(" Il faut {besoin} rations, vous en avez {}.", self.vivres) };
+            let terres = if nom.is_some() { "" } else { "Terres inconnues, " };
+            v.push(self.offre(Categorie::Voyager, libelle, format!("{terres}{} de voyage.{vivres}", recit::duree(heures)), vec![], Action::Expedition { vers: d.vers }));
         }
         let sortie = self.monde.sortie(self.lieu);
-        if let Some(p) = sortie.filter(|p| self.inconnu_au_dela(*p)) {
+        if let Some(p) = sortie.filter(|p| l.departs.is_empty() && self.inconnu_au_dela(*p)) {
             let (libelle, detail) = match p {
                 Passage::Mer => ("Embarquer vers une terre inconnue", "Plusieurs heures de mer, peut-être plus d'un jour"),
                 Passage::Desert => ("Traverser le désert", "Terres inconnues, au moins seize heures de sable"),
                 Passage::Lac => ("Traverser le grand lac", "Terres inconnues, au moins dix heures de barque"),
                 Passage::Montagne => ("Franchir les hautes montagnes", "Terres inconnues, au moins quatorze heures de marche"),
+                Passage::Plaine => ("Partir droit devant", "Terres inconnues, au moins huit heures de marche"),
             };
             v.push(self.offre(Categorie::Voyager, libelle, detail, vec![], Action::PasserFrontiere));
         }
@@ -828,7 +928,7 @@ impl Partie {
                 let c = &self.monde.contrees[x.contree];
                 let connue = self.monde.lieux.iter().any(|l| l.contree == x.contree && l.visite);
                 let libelle = if connue { format!("Retourner dans une contrée connue : {}", c.nom) } else { format!("Partir pour une autre contrée : {}", c.nom) };
-                v.push(self.offre(Categorie::Voyager, libelle, format!("{}, {heures} h de voyage", x.nom), vec![], Action::GagnerContree { lieu: vers }));
+                v.push(self.offre(Categorie::Voyager, libelle, format!("{}, {} de voyage", x.nom, recit::duree(self.duree(heures))), vec![], Action::GagnerContree { lieu: vers }));
             }
         }
         v
@@ -843,8 +943,13 @@ impl Partie {
         (0..self.monde.contrees.len()).all(|c| self.monde.lieux.iter().any(|l| l.contree == c && l.visite))
     }
 
+    /// Le thème et les races, sans les prénoms déjà pris par le groupe.
+    pub(crate) fn sans_homonymes(&self) -> (Theme, Vec<Race>) {
+        (sans_homonymes(&self.theme(), &self.groupe), races_sans_homonymes(&self.races, &self.groupe))
+    }
+
     fn prix_auberge(&self) -> i32 {
-        self.prix(5 * self.groupe.iter().filter(|p| p.vivant()).count() as i32)
+        self.prix(regle(R::PrixAuberge) * self.groupe.iter().filter(|p| p.vivant()).count() as i32)
     }
 
     fn acheteurs(&self, prix: i32, reprise: impl Fn(&Personnage) -> Option<i32>) -> Vec<Acteur> {
@@ -879,6 +984,7 @@ impl Partie {
 
     /// Exécute une action. En cas d'erreur, la partie ne change pas.
     pub fn agir(&mut self, action: Action) -> Resultat<()> {
+        self.appliquer_regles();
         let mut suite = self.clone();
         suite.invitation = false;
         suite.tourner_la_page();
@@ -959,6 +1065,23 @@ impl Partie {
                 self.dire("Vous laissez derrière vous tout ce que vous connaissiez.");
                 self.voyager(vers, heures);
             }
+            Action::Expedition { vers } => {
+                let d = self.expeditions().into_iter().find(|d| d.vers == vers).expect("choix offert, donc possible");
+                let depart = self.lieu;
+                let neuve = self.monde.region_ouverte(vers).is_none_or(|c| !self.contree_connue(c));
+                let arrivee = self.rejoindre_region(depart, &d);
+                if neuve {
+                    self.dire("Vous laissez derrière vous tout ce que vous connaissiez.");
+                }
+                self.voyager(arrivee, d.heures);
+            }
+            Action::Sommet { personnage } => self.gravir(personnage),
+            Action::Cueillir { personnage } => self.cueillir(personnage),
+            Action::AcheterVivres { nombre } => {
+                self.or -= nombre * self.prix(regle(R::PrixVivres));
+                self.vivres += nombre;
+                self.informer(format!("Vivres : vous avez {} rations.", self.vivres));
+            }
             Action::GagnerContree { lieu } => {
                 let (vers, heures) = self.accessibles().into_iter().find(|(v, _)| *v == lieu).expect("choix offert, donc possible");
                 self.voyager(vers, heures);
@@ -974,12 +1097,15 @@ impl Partie {
             Action::Camper { personnage } => {
                 let i = self.essayer(personnage, Competence::Survie, 10, recit::campement);
                 let sauvage = !matches!(self.monde.lieux[self.lieu].genre, GenreLieu::Ville | GenreLieu::Village);
-                self.dormir(self.difficulte.repos_dehors());
+                self.dormir(regle(R::ReposDehors));
                 self.veillee();
-                if i == Issue::EchecCritique || (sauvage && i == Issue::Echec && self.alea.pourcent(35)) {
+                let danger = if !sauvage { 0 } else if self.mal_frequente(self.lieu) { regle(R::DangerMauvais) } else { regle(R::DangerPaisible) };
+                if i == Issue::EchecCritique && sauvage && !self.mal_frequente(self.lieu) && !self.alea.pourcent(danger * 3) {
+                    self.dire("Au petit matin, tout est trempé et personne n'a vraiment dormi. Mais personne n'est venu non plus.");
+                } else if i == Issue::EchecCritique || (sauvage && i == Issue::Echec && self.alea.pourcent(danger)) {
                     let milieu = self.monde.lieux[self.lieu].milieu.clone();
                     self.dire("Au petit matin, un bruit vous tire du sommeil. Trop tard pour se cacher.");
-                    let a = composer(&t, &self.groupe, self.difficulte, &milieu, false, &mut self.alea);
+                    let a = composer(&t, &self.groupe, &milieu, false, &mut self.alea);
                     self.engager(a, false);
                 }
             }
@@ -1132,10 +1258,11 @@ impl Partie {
     pub(crate) fn passer(&mut self, minutes: i64) {
         let avant = self.jour();
         self.minutes += minutes;
-        if self.jour() != avant {
-            self.meteo = self.alea.choisir(&self.theme().meteos).clone();
-            (avant + 1..=self.jour()).for_each(|j| self.nouveau_jour(j));
+        for j in avant + 1..=self.jour() {
+            self.nouveau_jour(j);
+            self.manger();
         }
+        self.regarder_le_ciel();
     }
 
     /// La nuit, jusqu'à huit heures : points de vie, énergie et progression.
@@ -1169,8 +1296,15 @@ impl Partie {
     pub(crate) fn voyager(&mut self, vers: usize, heures: i64) {
         let origine = self.lieu;
         let t = self.theme();
+        let heures = self.duree(heures);
+        self.en_route = true;
         self.passer(heures * 60);
+        self.en_route = false;
         self.deplacer(vers);
+        self.regarder_le_ciel();
+        self.voir_le_chemin(origine, vers);
+        // Entrer dans une région, c'est en suivre les règles.
+        self.appliquer_regles();
         let ailleurs = self.monde.lieux[origine].contree != self.monde.lieux[vers].contree;
         let passage = if ailleurs { self.monde.routes_de(vers).filter(|(_, v, _)| self.monde.lieux[*v].contree != self.monde.lieux[vers].contree).find_map(|(.., r)| self.monde.sortie(r.a)) } else { None };
         let premiere = !self.monde.lieux[vers].visite;
@@ -1184,17 +1318,22 @@ impl Partie {
                 Passage::Desert => "Le désert n'en finit pas : des dunes, de la soif, et des nuits glacées. Puis l'herbe revient",
                 Passage::Lac => "La rive disparaît dans la brume, et l'on n'entend plus que les rames. Puis l'autre bord du grand lac apparaît",
                 Passage::Montagne => "Le sentier grimpe jusqu'aux neiges, et l'air se fait rare. De l'autre côté, une vallée s'ouvre enfin",
+                Passage::Plaine => "Les dernières maisons disparaissent derrière vous. Puis ce sont des terres sans route ni borne, et un jour, au loin, une fumée",
             };
             let embarque = if c.ile && p != Passage::Mer { ", et un dernier bateau vous y dépose" } else { "" };
             let t = format!("{chemin}{embarque} : {}.", c.nom);
             self.dire(t);
         }
+        if heures >= 20 || (premiere && l.genre == GenreLieu::Sauvage) {
+            self.croiser_des_betes(heures >= 20);
+        }
+        let heures = recit::duree(heures);
         self.dire(if ailleurs {
-            format!("{} {heures} h de voyage. {} : {}. {}", if premiere { "Après" } else { "Encore" }, if premiere { "Vous arrivez" } else { "Vous revoici" }, l.nom, if premiere { l.description.as_str() } else { "" }).trim().into()
+            format!("{} {heures} de voyage. {} : {}. {}", if premiere { "Après" } else { "Encore" }, if premiere { "Vous arrivez" } else { "Vous revoici" }, l.nom, if premiere { l.description.as_str() } else { "" }).trim().into()
         } else if premiere {
-            format!("Après {heures} h de marche sous un {}, vous arrivez : {}. {}", recit::sous(&self.meteo), l.nom, l.description)
+            format!("Après {heures} de marche {}, vous arrivez : {}. {}", crate::meteo::sous(&self.meteo), l.nom, l.description)
         } else {
-            format!("{heures} h de marche. Vous revoici : {}.", l.nom)
+            format!("{heures} de marche. Vous revoici : {}.", l.nom)
         });
         if premiere && matches!(l.genre, GenreLieu::Ville | GenreLieu::Village) {
             let jour = self.jour();
@@ -1205,7 +1344,7 @@ impl Partie {
         }
         let habite = matches!(l.genre, GenreLieu::Ville | GenreLieu::Village);
         // Plus le plan du grand adversaire avance, moins les routes sont sûres.
-        let danger = 35 + 3 * self.destin.adversaire.as_ref().map_or(0, |a| a.avance.min(5));
+        let danger = regle(R::DangerRoute) + regle(R::DangerAdversaire) * self.destin.adversaire.as_ref().map_or(0, |a| a.avance.min(5));
         // Personne n'attaque en pleine mer, ni au milieu du lac.
         if !matches!(passage, Some(Passage::Mer | Passage::Lac)) && (self.destin.traque || self.alea.pourcent(danger)) {
             let traque = std::mem::take(&mut self.destin.traque);
@@ -1214,11 +1353,11 @@ impl Partie {
             }
             let milieu = match passage {
                 Some(Passage::Montagne) => "montagne".into(),
-                Some(Passage::Desert) => "landes".into(),
+                Some(Passage::Desert) => if self.planete.is_some() { "desert" } else { "landes" }.into(),
                 _ if l.genre == GenreLieu::Sauvage => l.milieu,
                 _ => "route".into(),
             };
-            let a = composer(&t, &self.groupe, self.difficulte, &milieu, false, &mut self.alea);
+            let a = composer(&t, &self.groupe, &milieu, false, &mut self.alea);
             self.menacer(a, Some(origine), "En chemin");
         }
         if habite && self.lieu == vers && !self.perdue {
@@ -1244,6 +1383,12 @@ impl Partie {
         let t = self.theme();
         let l = self.monde.lieux[self.lieu].clone();
         let i = self.essayer(qui, Competence::Survie, 0, recit::exploration);
+        self.voir(self.lieu, 46);
+        let mauvais = self.mal_frequente(self.lieu);
+        let risque = regle(if mauvais { R::DangerMauvais } else { R::DangerPaisible });
+        if !mauvais && i.reussie() {
+            self.croiser_des_betes(false);
+        }
         let danger = match i {
             Issue::Exceptionnelle => {
                 if !self.decouvrir_lieu(l.contree) {
@@ -1260,7 +1405,7 @@ impl Partie {
                 } else if self.alea.pourcent(50) || !self.decouvrir_lieu(l.contree) {
                     self.gagner_or(8, 20);
                 }
-                15
+                risque / 3
             }
             Issue::Echec => {
                 // Perdus, mais pas pour rien.
@@ -1268,18 +1413,22 @@ impl Partie {
                     self.passer(120);
                     self.dire("En cherchant à retrouver votre route, vous tombez sur des traces que vous ne cherchiez pas.");
                 }
-                45
+                risque
             }
-            Issue::EchecCritique => 100,
+            Issue::EchecCritique if mauvais => 100.min(3 * risque),
+            Issue::EchecCritique => (4 * risque).min(60),
         };
         if self.alea.pourcent(danger) {
-            let a = composer(&t, &self.groupe, self.difficulte, &l.milieu, false, &mut self.alea);
+            let a = composer(&t, &self.groupe, &l.milieu, false, &mut self.alea);
             self.menacer(a, None, "Entre les ombres");
         }
     }
 
     pub(crate) fn gagner_or(&mut self, min: i32, max: i32) {
-        let n = self.alea.entre(min, max);
+        let n = part(self.alea.entre(min, max), R::Gains);
+        if n == 0 {
+            return;
+        }
         self.or += n;
         self.informer(format!("Vous trouvez {n} {}.", self.theme().monnaie));
     }
@@ -1624,6 +1773,10 @@ impl Partie {
 
     /// Crée la contrée qui commence après ce lieu.
     fn ouvrir_contree(&mut self, sortie: usize) -> (usize, i64) {
+        let departs = &self.monde.lieux[sortie].departs;
+        if let Some(d) = departs.iter().find(|d| self.monde.region_ouverte(d.vers).is_none()).or(departs.first()).cloned() {
+            return (self.rejoindre_region(sortie, &d), d.heures);
+        }
         let passage = self.monde.sortie(sortie).unwrap_or(Passage::Montagne);
         let heures = passage.heures(&mut self.alea);
         let vers = self.monde.ajouter_contree(&sans_homonymes(&self.theme(), &self.groupe), &races_sans_homonymes(&self.races, &self.groupe), self.type_monde, Some(passage), &mut self.alea);
@@ -1663,7 +1816,13 @@ impl Partie {
             Some((v, _)) => v,
             None => {
                 let sorties: Vec<usize> = (0..self.monde.lieux.len()).filter(|&i| self.monde.lieux[i].contree == contree && self.monde.sortie(i).is_some()).collect();
-                let sortie = *sorties.iter().find(|i| !self.monde.frontiere_ouverte(**i)).or(sorties.first()).expect("toute contrée a une sortie");
+                let inconnue = |i: &usize| self.monde.lieux[*i].departs.iter().any(|d| self.monde.region_ouverte(d.vers).is_none());
+                // D'ici, sinon d'une autre région déjà vue : la planète a toujours un coin de plus.
+                let ailleurs = || (0..self.monde.lieux.len()).find(|i| inconnue(i));
+                let sortie = if self.planete.is_some() { sorties.iter().copied().find(|i| inconnue(i)).or_else(ailleurs) } else { sorties.iter().copied().find(|i| !self.monde.frontiere_ouverte(*i)).or(sorties.first().copied()) };
+                let Some(sortie) = sortie else {
+                    return self.dire("Il n'y a plus rien ici qui réclame votre aide. Le monde entier connaît votre nom, et vous connaissez le monde entier.");
+                };
                 self.ouvrir_contree(sortie).0
             }
         };
@@ -1718,17 +1877,17 @@ impl Partie {
         let milieu = self.monde.donjons[di].forme.milieu();
         match contenu {
             Contenu::Rencontre => {
-                let a = composer(&t, &self.groupe, self.difficulte, milieu, false, &mut self.alea);
+                let a = composer(&t, &self.groupe, milieu, false, &mut self.alea);
                 self.menacer(a, None, "Dans la pénombre");
             }
             Contenu::Gardien => {
-                let mut a = composer(&t, &self.groupe, self.difficulte, milieu, true, &mut self.alea);
+                let mut a = composer(&t, &self.groupe, milieu, true, &mut self.alea);
                 match self.adversaire_connu().filter(|_| self.est_le_repaire(di)) {
                     Some(m) => {
                         self.dire(format!("{}, {}, vous attendait. « Vous avez mis du temps. J'espérais mieux, ou plus tard. »", m.nom, m.titre));
                         let x = &mut a[0];
                         (x.nom, x.sorte, x.parle) = (m.nom, "grand-adversaire".into(), true);
-                        x.pv_max = x.pv_max * 23 / 20;
+                        x.pv_max = part(x.pv_max, R::AdversaireForce).max(1);
                         x.pv = x.pv_max;
                     }
                     None => self.dire("Le maître des lieux est là."),
@@ -1848,7 +2007,7 @@ impl Partie {
         let mut tous: Vec<Combattant> = self
             .debout()
             .map(|(i, p)| {
-                let mut c = Combattant::heros(&t, i, p, self.difficulte);
+                let mut c = Combattant::heros(&t, i, p);
                 c.attaque += self.appui(i);
                 c
             })
@@ -1901,12 +2060,13 @@ impl Partie {
         self.suites_habitant(c, fin == Fin::Victoire);
         match fin {
             Fin::Victoire | Fin::Accord => {
-                self.relever(40, false);
+                self.relever(regle(R::SurvieVictoire), false);
                 if fin == Fin::Victoire {
                     let butin: i32 = c.combattants.iter().filter(|x| x.heros.is_none() && !x.parti).map(|x| x.pv_max / 6 + 1).sum();
+                    let butin = part(butin, R::Gains);
                     self.or += butin;
                     self.informer(format!("Butin : {butin} {}.", t.monnaie));
-                    if self.alea.pourcent(15) {
+                    if self.alea.pourcent(regle(R::PotionButin)) {
                         self.remedes += 1;
                         self.informer(format!("Dans les affaires des vaincus : {}.", t.remede));
                     }
@@ -1916,16 +2076,16 @@ impl Partie {
                 }
             }
             Fin::Fuite => {
-                self.relever(30, false);
+                self.relever(regle(R::SurvieFuite), false);
                 if let Some(dd) = &mut self.donjon {
                     dd.salle = dd.precedente;
                 }
             }
             Fin::Defaite => {
-                self.relever(20, true);
+                self.relever(regle(R::SurvieDefaite), true);
                 // Une défaite laisse aussi des traces dans les esprits.
                 let debout: Vec<usize> = self.debout().map(|x| x.0).collect();
-                if !debout.is_empty() && self.alea.pourcent(60) {
+                if !debout.is_empty() && self.alea.pourcent(regle(R::PeurDefaite)) {
                     let i = *self.alea.choisir(&debout);
                     self.se_blesser(i, true, None);
                 }
@@ -1952,7 +2112,7 @@ impl Partie {
             let nom = self.groupe[i].nom.clone();
             let mut survit = true;
             if self.mort_definitive {
-                let (m, tout_echec) = self.difficulte.survie();
+                let (m, tout_echec) = (regle(R::SurvieBonus), regle(R::EchecMortel) == 1);
                 let ch = chance(self.groupe[i].carac(Carac::Constitution), 0, bonus + m);
                 let tirage = tirer(&mut self.alea, &nom, "Survivre", ch);
                 // Dans les parties faciles, après une victoire, seul un échec critique est fatal.
@@ -1979,7 +2139,7 @@ impl Partie {
         self.deplacer(refuge);
         self.monde.lieux[refuge].connu = true;
         self.monde.lieux[refuge].visite = true;
-        let perte = self.or / 2;
+        let perte = part(self.or, R::PerteDefaite);
         self.or -= perte;
         self.dire(format!("Vous rouvrez les yeux dans un lit étroit : {}. Quelqu'un vous a ramenés, et votre bourse est plus légère.", self.monde.lieux[refuge].nom));
         self.informer(format!("Vous perdez {perte} {}.", self.theme().monnaie));
@@ -2089,7 +2249,7 @@ mod tests {
     fn tomber_est_dangereux() {
         let fiche = Fiche { nom: "Maëlle".into(), archetype: "guerrier".into(), ..Fiche::default() };
         let taux = Difficulte::TOUTES.map(|d| {
-            let o = Options { titre: "Essai".into(), theme: "medieval-fantastique".into(), tonalite: Tonalite::Serieuse, difficulte: d, mort_definitive: true, debut: String::new(), groupe: vec![fiche.clone()], type_monde: TypeMonde::Iles, graine: Some(1) };
+            let o = Options { titre: "Essai".into(), theme: "medieval-fantastique".into(), tonalite: Tonalite::Serieuse, difficulte: d, mort_definitive: true, debut: String::new(), groupe: vec![fiche.clone()], type_monde: TypeMonde::Iles, graine: Some(1), regles: Default::default() };
             let mut p = Partie::nouvelle(o, 0).unwrap();
             p.groupe[0].caracs.insert(Carac::Constitution, 5);
             let morts = (0..1000).filter(|_| {

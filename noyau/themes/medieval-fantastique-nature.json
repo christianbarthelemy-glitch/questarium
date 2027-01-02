@@ -1,0 +1,51 @@
+{
+  "debuts": ["Or", "Val", "Kar", "Bel", "Mor", "Ist", "Fer", "Ael", "Bru", "Cor", "Dun", "Esk", "Gal", "Haut", "Il", "Jor", "Lan", "Mel", "Nar", "Ol", "Pel", "Ros", "Sar", "Tal", "Ur", "Ver", "Yss", "Zel", "Ard", "Bran", "Cal", "Dor", "Fal", "Gwen", "Harn", "Lor", "Mir", "Ombr", "Quer", "Riv", "Sev", "Thal", "Vin", "Clair", "Noir", "Aub"],
+  "milieux": ["", "", "a", "e", "i", "o", "an", "er", "en", "al", "or", "is"],
+  "fins": ["mont", "val", "court", "dun", "lin", "rac", "thé", "gard", "nelle", "ric", "bourg", "vaux", "sel", "tane", "mire", "fosse", "las", "gny", "ville", "brune", "combe", "dor", "serre", "line", "bois", "mar"],
+  "fins_fleuve": ["elle", "onne", "ère", "ise", "ave", "oire", "ance", "ière", "ette", "ine", "ande", "uze"],
+  "ville": ["{x}", "{x}", "Haut-{x}", "{x}-la-Grande", "{x}-les-Remparts"],
+  "village": ["{x}", "{x}", "{x}-le-Vieux", "Petit-{x}", "Les Granges {de}", "Moulin {de}"],
+  "riverain": ["{x}-sur-{f}", "Pont-{x}", "Gué {de}"],
+  "port": ["Port-{x}", "Havre {de}", "Anse {de}", "{x}-les-Flots"],
+  "regions": {
+    "mer": ["Île {de}", "Îles {de}"], "glace": ["Glaces {de}", "Terres blanches {de}"], "toundra": ["Landes gelées {de}", "Confins {de}"], "taiga": ["Forêts noires {de}", "Marches {de}"],
+    "foret": ["Pays {de}", "Comté {de}", "Bois {de}"], "prairie": ["Plaines {de}", "Duché {de}", "Comté {de}", "Royaume {de}"], "steppe": ["Steppes {de}", "Marches {de}"],
+    "desert": ["Sables {de}", "Désert {de}"], "savane": ["Savanes {de}", "Hautes Herbes {de}"], "jungle": ["Jungles {de}", "Forêts {de}"], "marais": ["Marais {de}", "Pays des eaux {de}"],
+    "montagne": ["Monts {de}", "Hautes Terres {de}", "Vallées {de}"], "lac": ["Lacs {de}"]
+  },
+  "sauvages": [
+    { "natures": ["foret"], "milieu": "foret", "nom": "Forêt", "noms": ["Forêt {de}", "Bois {de}", "Futaie {de}"], "descriptions": ["Les arbres se referment derrière vous et les bruits de la route s'éteignent.", "La lumière tombe en taches vertes, et le sol est souple sous les pas."] },
+    { "natures": ["taiga"], "milieu": "foret", "nom": "Forêt de sapins", "noms": ["Sapinière {de}", "Bois noir {de}"], "descriptions": ["Des sapins serrés, une odeur de résine, et le silence entre les troncs.", "La mousse étouffe les pas. Au-dessus, le vent fait grincer les cimes."] },
+    { "natures": ["jungle"], "milieu": "jungle", "nom": "Forêt tropicale", "noms": ["Jungle {de}", "Grande Verte {de}"], "descriptions": ["L'air est lourd et tiède. Tout pousse, tout grimpe, tout bourdonne.", "Des lianes pendent de branches qu'on ne voit pas, et la pluie goutte encore longtemps après l'averse."] },
+    { "natures": ["marais"], "milieu": "marais", "nom": "Marais", "noms": ["Marais {de}", "Fagne {de}", "Tourbière {de}"], "descriptions": ["Le sentier disparaît par endroits sous une eau noire et tiède.", "Des lueurs flottent au ras des roseaux."] },
+    { "natures": ["montagne"], "milieu": "montagne", "nom": "Montagne", "noms": ["Mont {x}", "Pic {de}", "Dent {de}", "Aiguilles {de}"], "descriptions": ["Le vent siffle entre les pierres et l'air devient vif.", "Un chemin de chèvres longe le vide. D'en haut, on doit voir très loin."] },
+    { "natures": ["prairie"], "milieu": "landes", "nom": "Prairie", "noms": ["Prés {de}", "Grande Prairie {de}", "Coteaux {de}"], "descriptions": ["Des collines basses, de l'herbe haute, et le chant des alouettes.", "Un vieux chemin de charrettes suit la crête entre deux haies."] },
+    { "natures": ["steppe"], "milieu": "landes", "nom": "Steppe", "noms": ["Steppe {de}", "Plaine {de}", "Landes {de}"], "descriptions": ["De l'herbe rase à perte de vue, et quelques pierres dressées par on ne sait qui.", "Rien n'arrête le vent. Le ciel prend toute la place."] },
+    { "natures": ["savane"], "milieu": "savane", "nom": "Savane", "noms": ["Savane {de}", "Herbes rousses {de}"], "descriptions": ["De l'herbe jaune jusqu'à la taille, et des arbres plats comme des tables.", "La chaleur tremble au-dessus du sol. Au loin, un troupeau lève la poussière."] },
+    { "natures": ["desert"], "milieu": "desert", "nom": "Désert", "noms": ["Dunes {de}", "Puits {de}", "Erg {de}"], "descriptions": ["Des dunes, leurs ombres, et aucune trace qui dure.", "Un puits entouré de pierres, trois palmiers, et du sable tout autour."] },
+    { "natures": ["glace", "toundra"], "milieu": "neige", "nom": "Étendue gelée", "noms": ["Blancheur {de}", "Névé {de}", "Champ de glace {de}"], "descriptions": ["La neige crisse, et le souffle gèle dans les écharpes.", "Une plaine blanche, quelques mousses, et un horizon qu'on distingue mal du ciel."] },
+    { "natures": ["cote"], "milieu": "cote", "nom": "Côte", "noms": ["Falaises {de}", "Grève {de}", "Cap {de}"], "descriptions": ["Les vagues cognent contre la roche, et des oiseaux crient en tournant.", "Une longue plage de galets, du bois flotté, et le sel sur les lèvres."] }
+  ],
+  "frontieres": {
+    "mer": { "nom": "Embarcadère", "noms": ["Jetée {de}", "Cale {de}"], "descriptions": ["Quelques barques tirées au sec et un vieux ponton. Plus loin, il n'y a que la mer."] },
+    "desert": { "nom": "Porte du désert", "noms": ["Porte {de}", "Dernier-Puits {de}"], "descriptions": ["Des caravaniers remplissent leurs outres. Devant eux, il n'y a plus que des dunes."] },
+    "montagne": { "nom": "Col", "noms": ["Col {de}", "Passe {de}"], "descriptions": ["Une borne usée marque la fin des terres connues. Plus haut, il n'y a que la roche et le vent."] },
+    "lac": { "nom": "Embarcadère", "noms": ["Ponton {de}", "Grand Bac {de}"], "descriptions": ["Une barque attend contre un ponton de bois. L'autre rive se perd dans la brume."] },
+    "plaine": { "nom": "Dernière borne", "noms": ["Borne {de}", "Relais {de}", "Croix {de}"], "descriptions": ["Un relais abandonné, une borne gravée, et un chemin qui continue vers des terres que personne ici n'a vues.", "La route s'arrête ici. La suite n'est qu'une piste dans l'herbe."] }
+  },
+  "animaux": {
+    "foret": { "toute_annee": ["des cerfs", "des sangliers", "des renards"], "ete": ["des chevreuils et leurs faons", "des abeilles"], "automne": ["des cerfs qui brament", "des écureuils affairés"], "hiver": ["des traces de renard dans la neige", "des mésanges"], "printemps": ["des coucous", "des marcassins"] },
+    "taiga": { "toute_annee": ["des élans", "des lynx", "des corbeaux"], "ete": ["des nuages de moustiques", "des ours au bord de l'eau"], "automne": ["des ours qui s'engraissent de baies"], "hiver": ["des lièvres blancs", "des rennes"], "printemps": ["des oies qui remontent vers le nord"] },
+    "jungle": { "toute_annee": ["des singes", "des perroquets", "des serpents dans les branches"], "ete": [], "automne": [], "hiver": [], "printemps": ["des papillons grands comme la main"] },
+    "marais": { "toute_annee": ["des hérons", "des grenouilles", "des loutres"], "ete": ["des libellules"], "automne": ["des canards par centaines"], "hiver": ["des oies posées sur la glace"], "printemps": ["des grues qui dansent"] },
+    "montagne": { "toute_annee": ["des chamois", "des aigles", "des choucas"], "ete": ["des marmottes", "des bouquetins sur les crêtes"], "automne": ["des bouquetins qui s'affrontent"], "hiver": ["des lagopèdes blancs"], "printemps": ["des marmottes encore maigres"] },
+    "prairie": { "toute_annee": ["des lièvres", "des chevaux sauvages", "des buses"], "ete": ["des alouettes", "des sauterelles"], "automne": ["des vols d'étourneaux"], "hiver": ["des corneilles dans les champs nus"], "printemps": ["des agneaux", "des hirondelles"] },
+    "steppe": { "toute_annee": ["des antilopes", "des chevaux sauvages", "des faucons"], "ete": ["des criquets"], "automne": ["des troupeaux en route vers le sud"], "hiver": ["des loups maigres, très loin"], "printemps": ["des grues"] },
+    "savane": { "toute_annee": ["des girafes", "des antilopes", "des vautours"], "ete": ["des éléphants en marche vers l'eau"], "automne": [], "hiver": [], "printemps": ["des troupeaux et leurs petits"] },
+    "desert": { "toute_annee": ["des lézards", "un renard aux grandes oreilles", "des dromadaires"], "ete": ["des scorpions sous les pierres"], "automne": [], "hiver": ["des gerboises"], "printemps": ["des fleurs d'un jour et leurs abeilles"] },
+    "toundra": { "toute_annee": ["des rennes", "des renards blancs", "des harfangs"], "ete": ["des oiseaux venus de partout pour nicher"], "automne": ["des rennes qui descendent vers les forêts"], "hiver": ["des bœufs musqués serrés les uns contre les autres"], "printemps": ["des lemmings"] },
+    "glace": { "toute_annee": ["des phoques", "un ours blanc, au loin"], "ete": ["des manchots", "des baleines au large"], "automne": [], "hiver": [], "printemps": ["des petits phoques blancs"] },
+    "mer": { "toute_annee": ["des goélands", "des dauphins"], "ete": ["des tortues"], "automne": ["des bancs de harengs"], "hiver": ["des baleines"], "printemps": ["des macareux"] },
+    "lac": { "toute_annee": ["des truites", "des cygnes"], "ete": ["des martins-pêcheurs"], "automne": ["des canards"], "hiver": [], "printemps": ["des brochets"] }
+  }
+}

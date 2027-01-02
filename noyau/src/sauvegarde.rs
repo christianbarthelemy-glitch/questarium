@@ -43,7 +43,7 @@ pub(crate) fn ecrire_atomique(chemin: &Path, contenu: &[u8]) -> Resultat<()> {
 fn lire_partie(chemin: &Path) -> Resultat<Partie> {
     let v: serde_json::Value = serde_json::from_slice(&fs::read(chemin)?)?;
     let version = v["version"].as_u64().unwrap_or(0);
-    if version > 0 && version < u64::from(VERSION) {
+    if version > 0 && version < 5 {
         return Err(Erreur::Regle("Cette partie a été commencée avant la version 0.7 de Questarium, qui ne sait plus la continuer. Rien n'est effacé : son récit reste lisible dans Graphiarium.".into()));
     }
     if version > u64::from(VERSION) {

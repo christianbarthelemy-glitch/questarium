@@ -13,6 +13,7 @@ fn options(d: Difficulte, n: usize, mort: bool, graine: u64) -> Options {
         groupe: f[..n].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), ..Fiche::default() }).collect(),
         type_monde: if graine % 2 == 0 { questarium_noyau::monde::TypeMonde::Iles } else { Default::default() },
         graine: Some(graine),
+        regles: Default::default(),
     }
 }
 

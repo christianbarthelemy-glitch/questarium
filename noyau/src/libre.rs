@@ -2,6 +2,7 @@
 //! (qui, quelle compétence, quels effets) ; le programme fixe la difficulté minimale,
 //! lance le dé et applique les effets. Rien n'est refusé : au pire, l'action n'a pas
 //! d'effet chiffré et reste dans les souvenirs du monde.
+use crate::reglementation::{R, regle};
 use crate::combat::{Combat, Combattant, EffetCombat};
 use crate::donjon::EtatPassage;
 use crate::monde::{EtatQuete, Habitant};
@@ -330,7 +331,7 @@ impl Partie {
                     let l = &self.monde.lieux[self.lieu];
                     let milieu = if l.milieu.is_empty() { "route".to_string() } else { l.milieu.clone() };
                     let t = self.theme();
-                    let a = crate::combat::composer(&t, &self.groupe, self.difficulte, &milieu, false, &mut self.alea);
+                    let a = crate::combat::composer(&t, &self.groupe, &milieu, false, &mut self.alea);
                     self.engager(a, false);
                 }
             }
@@ -426,7 +427,7 @@ impl Partie {
             Dormir => {
                 self.sortir_librement();
                 if self.menace.is_none() {
-                    let p = self.difficulte.repos_dehors();
+                    let p = regle(R::ReposDehors);
                     self.dormir(p);
                 }
             }
@@ -671,7 +672,7 @@ impl Partie {
             self.combat = Some(c);
             return;
         };
-        let mut m = epreuve.modificateur() + self.difficulte.modificateur();
+        let mut m = epreuve.modificateur() + regle(R::BonusActions);
         if plan.competence == Competence::Pouvoir {
             if c.combattants[moi].energie > 0 { c.combattants[moi].energie -= 1 } else { m -= 20 }
         }

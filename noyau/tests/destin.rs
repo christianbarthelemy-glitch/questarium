@@ -13,6 +13,7 @@ fn partie(d: Difficulte, mort: bool, graine: u64) -> Partie {
         groupe: ["guerrier", "mage", "voleur", "soigneur"].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), ..Fiche::default() }).collect(),
         type_monde: if graine % 2 == 0 { TypeMonde::Iles } else { TypeMonde::Continents },
         graine: Some(graine),
+        regles: Default::default(),
     };
     Partie::nouvelle(o, 0).unwrap()
 }

@@ -26,9 +26,30 @@ pub fn attitude(a: i32, genre: Genre) -> &'static str {
     }
 }
 
-/// « ciel clair » se lit bien après « sous un » ; pour le reste, on reste neutre.
-pub fn sous(meteo: &str) -> String {
-    if meteo.starts_with("ciel") { meteo.into() } else { format!("ciel changeant ({meteo})") }
+pub fn ascension(q: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} trouve un passage que personne n'avait vu, et vous voilà tout en haut."),
+        Reussite => format!("{q} choisit bien ses prises. Essoufflés, vous atteignez le sommet."),
+        Echec => format!("{q} cherche une voie, mais la paroi ne cède pas. Il faudra revenir."),
+        EchecCritique => format!("Une pierre roule sous le pied de {q}, et la chute est rude."),
+    }
+}
+pub fn cueillette(q: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} revient les bras chargés."),
+        Reussite => format!("{q} rapporte de quoi tenir un peu."),
+        Echec => format!("{q} marche longtemps pour presque rien."),
+        EchecCritique => format!("{q} revient les mains vides, et malade d'avoir goûté une baie."),
+    }
+}
+/// « 7 h », ou « 3 jours et 4 h ».
+pub fn duree(heures: i64) -> String {
+    let (j, h) = (heures / 24, heures % 24);
+    match (j, h) {
+        (0..=1, _) => format!("{heures} h"),
+        (j, 0) => format!("{j} jours"),
+        (j, h) => format!("{j} jours et {h} h"),
+    }
 }
 
 pub fn action_libre(q: &str, i: Issue) -> String {
@@ -244,6 +265,16 @@ pub fn geste(p: &crate::partie::Partie, action: &crate::partie::Action) -> Optio
             _ => "Vous prenez le chemin des hautes montagnes.",
         }
         .into(),
+        Expedition { vers } => match p.monde.lieux[p.lieu].departs.iter().find(|d| d.vers == *vers)?.passage {
+            Passage::Mer => "Vous embarquez vers une terre inconnue.",
+            Passage::Desert => "Vous entrez dans le désert.",
+            Passage::Lac => "Vous montez dans la barque du passeur.",
+            Passage::Montagne => "Vous prenez le chemin des hautes montagnes.",
+            Passage::Plaine => "Vous quittez la route, droit devant vous.",
+        }
+        .into(),
+        Sommet { personnage } => format!("Vous montez vers le sommet ; {} ouvre la voie.", heros(personnage)),
+        Cueillir { personnage } => format!("{} part chercher de quoi manger.", heros(personnage)),
         GagnerContree { lieu } => format!("Vous faites route vers une autre contrée : {}.", p.monde.contrees[p.monde.lieux[*lieu].contree].nom),
         Explorer { personnage } => format!("{} part explorer les environs.", heros(personnage)),
         Auberge => "Vous dormez à l'auberge.".into(),
@@ -283,7 +314,7 @@ pub fn geste(p: &crate::partie::Partie, action: &crate::partie::Action) -> Optio
         Calmer { personnage } => format!("{} essaie de calmer tout le monde.", heros(personnage)),
         QuetePersonnelle { heros: i } => format!("{} s'avance. Les autres attendent.", heros(i)),
         // Déjà dit par une ligne du journal, ou par le joueur lui-même.
-        AcheterRemede | AcheterArme { .. } | AcheterArmure { .. } | BoireRemede { .. } | Combat { .. } | CombatAutomatique | Retirer { .. } | Attendre { .. } | Rejoindre { .. } | Libre { .. } => return None,
+        AcheterVivres { .. } | AcheterRemede | AcheterArme { .. } | AcheterArmure { .. } | BoireRemede { .. } | Combat { .. } | CombatAutomatique | Retirer { .. } | Attendre { .. } | Rejoindre { .. } | Libre { .. } => return None,
     })
 }
 

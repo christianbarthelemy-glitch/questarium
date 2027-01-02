@@ -1,4 +1,5 @@
 //! Combat au tour par tour, sans carte : le même code sert à jouer et à simuler.
+use crate::reglementation::{R, regle};
 use crate::hasard::Alea;
 use crate::personnage::Personnage;
 use crate::regles::*;
@@ -64,11 +65,11 @@ impl Combattant {
         self.pv > 0 && !self.parti
     }
 
-    pub fn heros(theme: &Theme, i: usize, p: &Personnage, d: Difficulte) -> Combattant {
+    pub fn heros(theme: &Theme, i: usize, p: &Personnage) -> Combattant {
         let arme = theme.arme(&p.arme);
         let distance = arme.is_some_and(|a| a.distance);
         let competence = if distance { Competence::CombatDistance } else { Competence::CombatRapproche };
-        let m = d.modificateur();
+        let m = regle(R::BonusActions);
         let (competence_parole, parole) = [Competence::Persuasion, Competence::Intimidation]
             .map(|c| (c, p.chance(c, m)))
             .into_iter()
@@ -235,9 +236,6 @@ pub struct Combat {
     pub surprise: bool,
 }
 
-const AIDE: i32 = 20;
-const PROTECTION: i32 = 25;
-pub const DE_POUVOIR: i32 = 10;
 /// Garde-fou contre un combat sans fin.
 const TOURS_MAX: u32 = 100;
 
@@ -278,8 +276,8 @@ impl Combat {
     pub fn chance_attaque(&self, par: usize, cible: usize, pouvoir: bool) -> i32 {
         let (a, c) = (&self.combattants[par], &self.combattants[cible]);
         borner(
-            if pouvoir { a.pouvoir } else { a.attaque } - c.defense - if c.protege { PROTECTION } else { 0 }
-                + if a.aide { AIDE } else { 0 },
+            if pouvoir { a.pouvoir } else { a.attaque } - c.defense - if c.protege { regle(R::Protection) } else { 0 }
+                + if a.aide { regle(R::Aide) } else { 0 },
         )
     }
     pub fn chance_parole(&self, par: usize) -> i32 {
@@ -453,7 +451,7 @@ impl Combat {
         let a = self.combattants[par].clone();
         let tirage = tirer(alea, &a.nom, "Attaque", chance);
         self.combattants[par].aide = false;
-        let (de, bonus) = if pouvoir { (DE_POUVOIR, 2) } else { (a.de, a.bonus) };
+        let (de, bonus) = if pouvoir { (regle(R::DePouvoir), 2) } else { (a.de, a.bonus) };
         let mut degats = match tirage.issue {
             Issue::Exceptionnelle => de + alea.d(6) + bonus,
             Issue::Reussite => alea.d(de) + bonus,
@@ -526,7 +524,7 @@ impl Combat {
         while self.fin.is_none() && self.combattants[self.actif()].heros.is_none() {
             let i = self.actif();
             let ordre = self.combattants[i].ordre;
-            if self.veut_deserter(i) && alea.pourcent(if ordre == Some(Ordre::Fuir) { 80 } else { 35 }) {
+            if self.veut_deserter(i) && alea.pourcent(if ordre == Some(Ordre::Fuir) { 80.max(regle(R::Desertion)) } else { regle(R::Desertion) }) {
                 self.combattants[i].parti = true;
                 ev.push(Evenement::Deserte { par: i });
                 self.verifier_fin();
@@ -593,7 +591,7 @@ impl Combat {
             let vaut = |pouvoir: bool, de: i32, bonus: i32, armure: i32| {
                 f64::from(self.chance_attaque(moi, cible, pouvoir)) * (f64::from(de + 1) / 2.0 + f64::from(bonus - armure)).max(1.0)
             };
-            if vaut(true, DE_POUVOIR, 2, 0) > vaut(false, c.de, c.bonus, self.combattants[cible].armure) {
+            if vaut(true, regle(R::DePouvoir), 2, 0) > vaut(false, c.de, c.bonus, self.combattants[cible].armure) {
                 return Geste::Pouvoir { cible };
             }
         }
@@ -613,7 +611,7 @@ impl Combat {
 }
 
 pub fn points_remede(alea: &mut Alea) -> i32 {
-    alea.d(8) + 6
+    alea.d(8) + regle(R::RemedeForce)
 }
 
 /// Part de victoires sur des combats simulés, sans tactique ni remède.
@@ -634,14 +632,14 @@ fn nommer(t: &TypeAdversaire, n: usize) -> Vec<Combattant> {
 
 /// Compose une rencontre à la mesure du groupe en pleine forme : on simule plusieurs
 /// formations et on garde celle dont le résultat est le plus proche du but.
-pub fn composer(theme: &Theme, groupe: &[Personnage], d: Difficulte, milieu: &str, chef: bool, alea: &mut Alea) -> Vec<Combattant> {
+pub fn composer(theme: &Theme, groupe: &[Personnage], milieu: &str, chef: bool, alea: &mut Alea) -> Vec<Combattant> {
     let heros: Vec<Combattant> = groupe
         .iter()
         .enumerate()
         .filter(|(_, p)| p.vivant())
         .map(|(i, p)| {
             // Une blessure reste un désavantage : les adversaires ne sont pas choisis plus faibles.
-            let mut c = Combattant::heros(theme, i, &Personnage { blessures: vec![], ..p.clone() }, d);
+            let mut c = Combattant::heros(theme, i, &Personnage { blessures: vec![], ..p.clone() });
             c.pv = c.pv_max;
             c.energie = p.energie_max();
             c
@@ -653,7 +651,7 @@ pub fn composer(theme: &Theme, groupe: &[Personnage], d: Difficulte, milieu: &st
         types = theme.adversaires.iter().filter(|a| a.chef == chef).collect();
     }
     alea.melanger(&mut types);
-    let vise = d.victoires_visees();
+    let vise = f64::from(regle(R::Victoires)) / 100.0;
     let mut candidats: Vec<Vec<Combattant>> = vec![];
     if chef {
         // Le chef, plus ou moins endurant, avec une escorte à partir de deux héros.

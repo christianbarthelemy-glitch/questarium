@@ -3,6 +3,7 @@
 //! donne toujours la même carte. L'écran ajoute les routes, les noms et le brouillard.
 use crate::hasard::Alea;
 use crate::monde::{Bord, Monde, Passage, RIVAGE, rayon_ile};
+use crate::planete::{Nature, Planete, Saison};
 use crate::theme::GenreLieu;
 use serde::Serialize;
 use std::cmp::Reverse;
@@ -29,6 +30,11 @@ pub enum Dessin {
     Roseaux,
     Bruyere,
     Vague,
+    Palmier,
+    Cactus,
+    Herbe,
+    Acacia,
+    Neige,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -216,6 +222,70 @@ fn par_lignes<T: Send>(taille: usize, ligne: impl Fn(usize) -> Vec<T> + Sync) ->
         let fils: Vec<_> = (0..n).map(|k| { let ligne = &ligne; s.spawn(move || (k * part..((k + 1) * part).min(taille)).flat_map(ligne).collect::<Vec<T>>()) }).collect();
         fils.into_iter().flat_map(|f| f.join().unwrap()).collect()
     })
+}
+
+/// La même carte, sur une planète : elle se raccorde exactement au globe et aux régions voisines.
+pub fn terrain_planete(m: &Monde, contree: usize, p: &Planete, saison: Option<Saison>) -> Terrain {
+    let k = &m.contrees[contree];
+    let etendue = k.etendue as f32;
+    let cote = etendue + 2.0 * BORD;
+    let taille = ((cote * FINESSE) as usize).min(TAILLE_MAX);
+    let (x0, y0) = (k.origine.0 as f32, k.origine.1 as f32);
+    let image = p.peindre(x0 - BORD, y0 - BORD, cote, taille, saison);
+    Terrain { pixels: image.pixels, taille, bord: BORD, etendue, signes: semer_nature(m, contree, p, (x0, y0), cote), rivieres: vec![] }
+}
+
+fn semer_nature(m: &Monde, contree: usize, p: &Planete, o: (f32, f32), cote: f32) -> Vec<Signe> {
+    let pos = |i: usize| (m.lieux[i].x as f32, m.lieux[i].y as f32);
+    let lieux: Vec<(f32, f32)> = (0..m.lieux.len()).filter(|i| m.lieux[*i].contree == contree).map(pos).collect();
+    let routes: Vec<_> = m.routes.iter().filter(|r| m.lieux[r.a].contree == contree && m.lieux[r.b].contree == contree).map(|r| (pos(r.a), pos(r.b))).collect();
+    let g = p.r.graine as u32;
+    let libre = |x: f32, y: f32, marge: f32| {
+        lieux.iter().all(|q| (q.0 - x).abs() > 4.5 + marge || !(-4.5..9.5).contains(&(y - q.1)))
+            && routes.iter().all(|(a, b)| distance_segment((x, y), *a, *b) > 1.2 + marge)
+            && p.distance_fleuve(o.0 + x, o.1 + y) > 1.6 + marge
+    };
+    let mut v: Vec<Signe> = vec![];
+    for (pas, sel) in [(5.6f32, 1u32), (2.9, 2), (9.0, 3)] {
+        let n = (cote / pas) as i32;
+        let rang = par_lignes(n as usize, |j| {
+            let mut ligne = vec![];
+            for i in 0..n {
+                let (gx, gy) = (i, j as i32);
+                let x = (gx as f32 + 0.15 + 0.7 * hacher(gx, gy, g ^ sel)) * pas - BORD;
+                let y = (gy as f32 + 0.15 + 0.7 * hacher(gx, gy, g ^ sel ^ 99)) * pas - BORD;
+                let d = hacher(gx, gy, g ^ sel ^ 55);
+                let h = p.hauteur(o.0 + x, o.1 + y, 1.0);
+                let nature = p.nature(o.0 + x, o.1 + y);
+                let signe = match (sel, nature) {
+                    (1, _) if h > MONTAGNE => Some((Dessin::Montagne, 0.75 + 1.1 * (h - MONTAGNE) / 0.3 + 0.35 * d, 2.0)),
+                    (1, Nature::Mer | Nature::Lac) => None,
+                    (1, _) if h > COLLINE && d < 0.6 => Some((Dessin::Colline, 0.8 + 0.4 * d, 1.0)),
+                    (2, _) if h > COLLINE + 0.04 => None,
+                    (2, Nature::Foret) if d < 0.62 => Some((if h > 0.52 { Dessin::Sapin } else { Dessin::Feuillu }, 0.8 + 0.6 * d, 0.3)),
+                    (2, Nature::Taiga) if d < 0.62 => Some((Dessin::Sapin, 0.8 + 0.5 * d, 0.3)),
+                    (2, Nature::Jungle) if d < 0.7 => Some((if d < 0.3 { Dessin::Palmier } else { Dessin::Feuillu }, 0.85 + 0.5 * d, 0.3)),
+                    (2, Nature::Marais) if d < 0.4 => Some((Dessin::Roseaux, 0.8 + 0.5 * d, 0.0)),
+                    (2, Nature::Savane) if d < 0.14 => Some((Dessin::Acacia, 0.9 + 2.0 * d, 0.3)),
+                    (2, Nature::Savane | Nature::Steppe) if d < 0.26 => Some((Dessin::Herbe, 0.8 + d, 0.0)),
+                    (2, Nature::Desert) if d < 0.05 => Some((Dessin::Cactus, 0.9, 0.0)),
+                    (2, Nature::Desert) if d < 0.065 && p.distance_fleuve(o.0 + x, o.1 + y) < 20.0 => Some((Dessin::Palmier, 1.0, 0.0)),
+                    (2, Nature::Toundra | Nature::Glace) if d < 0.10 => Some((Dessin::Neige, 0.9, 0.0)),
+                    (2, Nature::Prairie) if d < 0.06 => Some((Dessin::Feuillu, 0.85, 0.3)),
+                    (2, Nature::Prairie) if d < 0.10 => Some((Dessin::Herbe, 0.8, 0.0)),
+                    (3, Nature::Mer) if h < MER - 0.07 && d < 0.6 => Some((Dessin::Vague, 0.8 + 0.4 * d, 0.0)),
+                    _ => None,
+                };
+                if let Some((dessin, t, _)) = signe.filter(|s| libre(x, y, s.2)) {
+                    ligne.push(Signe { x, y, dessin, taille: t });
+                }
+            }
+            ligne
+        });
+        v.extend(rang);
+    }
+    v.sort_by(|a, b| a.y.total_cmp(&b.y));
+    v
 }
 
 pub fn terrain(m: &Monde, contree: usize, graine: u64) -> Terrain {

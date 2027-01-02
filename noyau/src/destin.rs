@@ -2,6 +2,7 @@
 //! tournent mal, des liens entre compagnons, des blessures, des habitants qui ont leur vie.
 //!
 //! Le programme garde en mémoire les buts, les dettes et les complots. L'IA n'a qu'à les raconter.
+use crate::reglementation::{R, part, regle};
 use crate::donjon::Contenu;
 use crate::hasard::Alea;
 use crate::monde::{EtatQuete, Habitant, graine};
@@ -219,7 +220,7 @@ impl Partie {
             let mut a = Alea::new(self.graine ^ (0xFAC7 * (c as u64 + 1)));
             let mut modeles: Vec<usize> = (0..trame.factions.len()).collect();
             a.melanger(&mut modeles);
-            for m in modeles.into_iter().take(2) {
+            for m in modeles.into_iter().take(regle(R::FactionsNombre) as usize) {
                 self.destin.factions.push(Faction { modele: m, contree: c, force: a.entre(2, 4), faveur: 0, tient: false });
             }
         }
@@ -300,15 +301,9 @@ impl Partie {
 
     /// Les délais d'une quête, en jours : plus la partie est difficile, moins le monde attend.
     fn patience(&self, jours: i64) -> i64 {
-        let p = match self.difficulte {
-            _ if self.tonalite == Tonalite::Cosy => 25,
-            Difficulte::Tranquille => 20,
-            Difficulte::Facile => 15,
-            Difficulte::Normal => 10,
-            Difficulte::Difficile => 9,
-            Difficulte::Surhumain => 7,
-        };
-        jours * p / 10
+        let p = regle(R::Patience);
+        let p = if self.tonalite == Tonalite::Cosy { p.max(250) } else { p };
+        jours * i64::from(p) / 100
     }
 
     /// Minuit passe.
@@ -320,10 +315,11 @@ impl Partie {
         if trame.adversaires.is_empty() {
             return;
         }
-        if jour % 12 == 0 {
+        let tombe = |r: R| regle(r) > 0 && jour % i64::from(regle(r)) == 0;
+        if tombe(R::AdversaireRythme) {
             self.complot_avance(&trame);
         }
-        if jour % 4 == 0 {
+        if tombe(R::FactionsRythme) {
             self.factions_avancent(&trame);
         }
         for k in 0..self.monde.quetes.len() {
@@ -359,7 +355,7 @@ impl Partie {
         }
         let f = *self.alea.choisir(&camps);
         let m = &trame.factions[self.destin.factions[f].modele];
-        let acte = m.actes[(self.jour() / 4) as usize % m.actes.len()].clone();
+        let acte = m.actes[(self.jour() / i64::from(regle(R::FactionsRythme).max(1))) as usize % m.actes.len()].clone();
         let n = self.alea.entre(1, 2);
         let texte = format!("{} {acte}", majuscule(&m.nom));
         self.annoncer(texte);
@@ -711,13 +707,13 @@ impl Partie {
         if self.alea.pourcent(30) && self.confier_quete(false).is_some() {
             return;
         }
-        if debout.len() < 2 || !self.alea.pourcent(35) {
+        if debout.len() < 2 || !self.alea.pourcent(regle(R::Veillees)) {
             return;
         }
         self.alea.melanger(&mut debout);
         let (a, b) = (debout[0], debout[1]);
         let (na, nb) = (self.groupe[a].nom.clone(), self.groupe[b].nom.clone());
-        let dispute = self.alea.pourcent(45 - 7 * self.lien(a, b));
+        let dispute = self.alea.pourcent(regle(R::Disputes) - 7 * self.lien(a, b));
         let texte = remplir(self.alea.choisir(if dispute { &trame.disputes } else { &trame.complicites }), &[("a", &na), ("b", &nb)]);
         self.dire(format!("{texte}."));
         if dispute {
@@ -822,6 +818,9 @@ impl Partie {
 
     /// Une blessure qui dure : un bras cassé, une peur. Trois jours ou plus, selon la difficulté.
     pub(crate) fn se_blesser(&mut self, qui: usize, peur: bool, carac: Option<Carac>) {
+        if regle(R::BlessuresMax) == 0 {
+            return;
+        }
         let t = self.theme().trame;
         let liste = if peur { t.peurs } else { t.blessures };
         let deja = |b: &ModeleBlessure| self.groupe[qui].blessures.iter().any(|x| x.nom == b.nom);
@@ -830,22 +829,15 @@ impl Partie {
             return;
         }
         let b = self.alea.choisir(&possibles).clone();
-        let base = match self.difficulte {
-            _ if self.tonalite == Tonalite::Cosy => 1,
-            Difficulte::Tranquille => 2,
-            Difficulte::Facile => 3,
-            Difficulte::Normal => 4,
-            Difficulte::Difficile => 5,
-            Difficulte::Surhumain => 6,
-        };
+        let base = if self.tonalite == Tonalite::Cosy { 1 } else { regle(R::BlessureJours) };
         let jours = i64::from((base + self.alea.entre(-1, 1)).max(1));
         let nom = self.groupe[qui].nom.clone();
         let blessures = &mut self.groupe[qui].blessures;
-        // Deux à la fois au plus : au-delà, personne ne tiendrait debout.
-        if blessures.len() >= 2 {
+        // Peu à la fois : au-delà, personne ne tiendrait debout.
+        if blessures.len() >= regle(R::BlessuresMax) as usize {
             blessures.remove(0);
         }
-        let x = Blessure { nom: b.nom, carac: b.carac, malus: b.malus, fin: self.minutes / 1440 + 1 + jours };
+        let x = Blessure { nom: b.nom, carac: b.carac, malus: part(b.malus, R::BlessureGravite).clamp(1, 60), fin: self.minutes / 1440 + 1 + jours };
         let texte = format!("{nom} : {}, {} jour{}. {} en souffre (−{} %).", x.nom.to_lowercase(), jours, if jours > 1 { "s" } else { "" }, x.carac.nom(), x.malus);
         self.groupe[qui].blessures.push(x);
         self.informer(texte);
@@ -889,7 +881,7 @@ impl Partie {
                     None => self.monde.lieux[self.lieu].milieu.clone(),
                 };
                 let t = self.theme();
-                let a = crate::combat::composer(&t, &self.groupe, self.difficulte, &milieu, false, &mut self.alea);
+                let a = crate::combat::composer(&t, &self.groupe, &milieu, false, &mut self.alea);
                 self.menacer(a, None, "Attiré par le bruit");
             }
             _ => {

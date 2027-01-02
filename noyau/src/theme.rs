@@ -52,6 +52,9 @@ pub struct Theme {
     /// De quoi faire bouger le monde : factions, grand adversaire, secrets…
     #[serde(default)]
     pub trame: Trame,
+    /// De quoi nommer et peupler une planète.
+    #[serde(default, skip_serializing)]
+    pub nature: crate::regions::TextesNature,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -83,7 +86,7 @@ pub struct Armure {
     pub prix: i32,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TypeAdversaire {
     pub id: String,
     pub nom: String,
@@ -128,6 +131,7 @@ pub struct TypeLieu {
 static INTEGRES: LazyLock<Vec<Theme>> = LazyLock::new(|| {
     let mut t = Theme::lire(include_str!("../themes/medieval-fantastique.json")).expect("thème intégré valide");
     t.trame = serde_json::from_str(include_str!("../themes/medieval-fantastique-trame.json")).expect("trame intégrée valide");
+    t.nature = serde_json::from_str(include_str!("../themes/medieval-fantastique-nature.json")).expect("nature intégrée valide");
     vec![t]
 });
 
@@ -171,7 +175,7 @@ impl Theme {
         self.armures.iter().find(|a| a.id == id)
     }
 
-    fn borner(&mut self) {
+    pub(crate) fn borner(&mut self) {
         for a in &mut self.armes {
             a.de = a.de.clamp(4, 12);
             a.prix = a.prix.clamp(0, 100_000);

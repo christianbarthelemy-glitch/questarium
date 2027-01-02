@@ -12,6 +12,7 @@ fn session(n: usize, graine: u64) -> (tempfile::TempDir, Session) {
         groupe: ["guerrier", "mage", "voleur"][..n].iter().map(|a| Fiche { nom: format!("Héros {a}"), archetype: a.to_string(), description: format!("Un {a} balafré."), ..Fiche::default() }).collect(),
         type_monde: if graine % 2 == 1 { TypeMonde::Iles } else { TypeMonde::Continents },
         graine: Some(graine),
+        regles: Default::default(),
     };
     let tmp = tempfile::tempdir().unwrap();
     let s = Session::creer(tmp.path(), Partie::nouvelle(o, 0).unwrap()).unwrap();

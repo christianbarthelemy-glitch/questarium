@@ -1,4 +1,5 @@
 //! Les personnages du groupe : création, points de vie, progression.
+use crate::reglementation::{R, regle};
 use crate::destin::QuetePersonnelle;
 use crate::monde::Habitant;
 use crate::race::{Dons, Race, trouver_race};
@@ -56,7 +57,7 @@ impl Genre {
 
 /// Points de vie d'un personnage du groupe, sans le réglage de sa fiche.
 fn vie_de_base(constitution: i32) -> i32 {
-    12 + 2 * constitution
+    regle(R::VieHeros) + 2 * constitution
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -286,7 +287,7 @@ impl Personnage {
     }
     /// Chance sans borne, à laquelle s'ajoutent encore d'autres modificateurs.
     pub fn chance_brute(&self, c: Competence) -> i32 {
-        20 + 4 * self.carac(c.carac()) + 8 * i32::from(self.niveau(c)) - self.gene(c.carac())
+        regle(R::DeBase) + regle(R::ParCarac) * self.carac(c.carac()) + regle(R::ParNiveau) * i32::from(self.niveau(c)) - self.gene(c.carac())
     }
     /// Ce que ses blessures retirent à une caractéristique, en pourcentage.
     pub fn gene(&self, c: Carac) -> i32 {
@@ -319,7 +320,7 @@ impl Personnage {
         }
     }
     pub fn marques_necessaires(&self, c: Competence) -> u8 {
-        self.niveau(c) + 1
+        ((i32::from(self.niveau(c)) + 1) * 100 / regle(R::Progression)).clamp(1, 24) as u8
     }
     /// Après une nuit : les compétences assez marquées montent d'un niveau.
     pub fn progresser(&mut self) -> Vec<(Competence, u8)> {
