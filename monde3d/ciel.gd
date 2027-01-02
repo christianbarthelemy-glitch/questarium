@@ -44,7 +44,7 @@ func preparer(touches: Texture2D) -> void:
 	env.fog_sky_affect = 0.0
 	env.fog_sun_scatter = 0.12
 	env.adjustment_enabled = true
-	env.tonemap_exposure = 1.25
+	env.tonemap_exposure = 1.15
 	env.adjustment_saturation = 0.86
 	monde.environment = env
 	add_child(monde)
@@ -107,11 +107,11 @@ func avancer(minutes: float, latitude: float, saison: String, lever: float, couc
 	var s := direction.y
 	nuit = clampf((-s - 0.02) / 0.16, 0.0, 1.0)
 	var gris := clampf((ici.nuages - 0.45) / 0.55, 0.0, 1.0)
-	haut = _melange([[-0.22, Color(0.018, 0.030, 0.085)], [-0.06, Color(0.085, 0.10, 0.25)], [0.04, Color(0.22, 0.29, 0.48)], [0.22, Color(0.20, 0.40, 0.68)], [0.8, Color(0.13, 0.35, 0.68)]], s)
-	bas = _melange([[-0.22, Color(0.045, 0.065, 0.13)], [-0.08, Color(0.24, 0.19, 0.28)], [0.0, Color(0.78, 0.43, 0.27)], [0.07, Color(0.85, 0.62, 0.42)], [0.25, Color(0.70, 0.76, 0.78)], [0.8, Color(0.60, 0.74, 0.84)]], s)
-	couleur_soleil = _melange([[-0.05, Color(0.9, 0.25, 0.08)], [0.04, Color(1.0, 0.50, 0.22)], [0.18, Color(1.0, 0.78, 0.52)], [0.5, Color(1.0, 0.94, 0.80)]], s)
+	haut = _melange([[-0.22, Color(0.15, 0.21, 0.40)], [-0.06, Color(0.24, 0.27, 0.47)], [0.04, Color(0.30, 0.37, 0.56)], [0.22, Color(0.28, 0.48, 0.76)], [0.8, Color(0.24, 0.48, 0.79)]], s)
+	bas = _melange([[-0.22, Color(0.29, 0.36, 0.53)], [-0.08, Color(0.44, 0.34, 0.42)], [0.0, Color(0.88, 0.58, 0.40)], [0.07, Color(0.90, 0.72, 0.53)], [0.25, Color(0.70, 0.76, 0.78)], [0.8, Color(0.72, 0.84, 0.92)]], s)
+	couleur_soleil = _melange([[-0.05, Color(0.95, 0.45, 0.22)], [0.04, Color(1.0, 0.62, 0.34)], [0.18, Color(1.0, 0.78, 0.52)], [0.5, Color(1.0, 0.94, 0.80)]], s)
 	var jour := clampf((s + 0.10) / 0.30, 0.0, 1.0)
-	var plomb := Color(0.54, 0.57, 0.60) * lerpf(0.07, 1.0, jour)
+	var plomb := Color(0.54, 0.57, 0.60) * lerpf(0.26, 1.0, jour)
 	plomb.a = 1.0
 	haut = haut.lerp(plomb * Color(0.80, 0.84, 0.90), gris * 0.88)
 	bas = bas.lerp(plomb * Color(1.08, 1.06, 1.02), gris * 0.85)
@@ -129,13 +129,13 @@ func avancer(minutes: float, latitude: float, saison: String, lever: float, couc
 	soleil.look_at_from_position(Vector3.ZERO, -d, Vector3.RIGHT if absf(d.y) > 0.99 else Vector3.UP)
 	if de_jour:
 		soleil.light_color = couleur_soleil
-		soleil.light_energy = 2.1 * clampf((s + 0.05) / 0.16, 0.0, 1.0) * (1.0 - 0.80 * gris) + 2.0 * eclair
+		soleil.light_energy = 1.9 * clampf((s + 0.05) / 0.16, 0.0, 1.0) * (1.0 - 0.80 * gris) + 2.0 * eclair
 	else:
 		soleil.light_color = Color(0.50, 0.62, 0.95)
-		soleil.light_energy = 0.34 * clampf((-s - 0.05) / 0.10, 0.0, 1.0) * (1.0 - 0.75 * gris) + 2.0 * eclair
-	var diffus := haut.lerp(bas, 0.55).lerp(Color(0.75, 0.78, 0.82) * lerpf(0.10, 1.0, jour), 0.35)
+		soleil.light_energy = 1.1 * clampf((-s - 0.05) / 0.10, 0.0, 1.0) * (1.0 - 0.75 * gris) + 2.0 * eclair
+	var diffus := haut.lerp(bas, 0.55).lerp(Color(0.75, 0.78, 0.82) * lerpf(0.42, 1.0, jour), 0.5)
 	env.ambient_light_color = Color(diffus.r, diffus.g, diffus.b)
-	env.ambient_light_energy = lerpf(1.1, 1.45 + 0.75 * gris, jour)
+	env.ambient_light_energy = lerpf(3.0, 1.75 + 0.5 * gris, jour)
 	clarte = Color(diffus * 0.8 + soleil.light_color * soleil.light_energy * 0.30)
 	env.fog_light_color = bas
 	env.fog_light_energy = 1.0
@@ -144,7 +144,7 @@ func avancer(minutes: float, latitude: float, saison: String, lever: float, couc
 	env.fog_density = 0.00021 * ici.brume * (1.0 + 0.9 * rosee)
 	for d2 in [["zenith", haut], ["horizon", bas], ["soleil_couleur", couleur_soleil]]:
 		matiere.set_shader_parameter(d2[0], lineaire(d2[1]))
-	var clair := Color(0.96, 0.95, 0.93).lerp(couleur_soleil, 0.45 * (1.0 - clampf(s * 2.5, 0.0, 1.0))) * lerpf(0.10, 1.0, jour) * lerpf(1.0, 0.72, gris)
+	var clair := Color(0.96, 0.95, 0.93).lerp(couleur_soleil, 0.45 * (1.0 - clampf(s * 2.5, 0.0, 1.0))) * lerpf(0.30, 1.0, jour) * lerpf(1.0, 0.72, gris)
 	var sombre := haut.lerp(bas, 0.5).lerp(plomb * 0.75, 0.55)
 	matiere.set_shader_parameter("nuage_clair", lineaire(clair))
 	matiere.set_shader_parameter("nuage_sombre", lineaire(sombre))

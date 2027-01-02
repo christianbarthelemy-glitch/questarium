@@ -386,7 +386,7 @@ impl Paysage {
         let (t, p, nature) = self.climat(x, z, s);
         type T = [f32; 3];
         let m = |a: T, b: T, k: f32| -> T { let k = lisse(k); std::array::from_fn(|i| meler(a[i], b[i], k)) };
-        const SABLE: T = [0.87, 0.74, 0.50];
+        const SABLE: T = [0.72, 0.61, 0.43];
         const PAILLE: T = [0.76, 0.68, 0.36];
         const HERBE: T = [0.45, 0.58, 0.24];
         const SOUS_BOIS: T = [0.28, 0.42, 0.18];
@@ -590,7 +590,7 @@ impl Paysage {
             Sorte::Feuillu if tempere && self.saison == Saison::Printemps => if a < 0.06 { [0.93, 0.74, 0.79] } else { [0.45 + 0.1 * a, 0.64, 0.24] },
             Sorte::Feuillu => [0.24 + 0.14 * a, 0.44 + 0.08 * b, 0.17],
             Sorte::Bouleau => [0.47 + 0.1 * a, 0.60, 0.25],
-            Sorte::Sapin => [0.13 + 0.06 * a, 0.33 + 0.06 * b, 0.23],
+            Sorte::Sapin => [0.21 + 0.07 * a, 0.43 + 0.07 * b, 0.30],
             Sorte::Palmier => [0.30, 0.52, 0.20],
             Sorte::Acacia => [0.45, 0.52, 0.20],
             Sorte::Buisson => [0.36 + 0.12 * a, 0.46, 0.20],
