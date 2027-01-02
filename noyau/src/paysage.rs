@@ -212,6 +212,17 @@ impl Paysage {
         mieux.1.map(|n| (f, n))
     }
 
+    /// Les vraies montagnes : des crêtes et des vallées là où la carte monte.
+    fn cretes(&self, x: f32, z: f32, h: f32) -> f32 {
+        let mont = lisse((h - MER - 0.15) / 0.24);
+        if mont <= 0.0 {
+            return 0.0;
+        }
+        let arete = |pas: f32, g: u32| { let v = 1.0 - (2.0 * grain(x + 0.31 * z, z - 0.31 * x, pas, self.g ^ g)).abs(); v * v };
+        let (a, b) = (arete(1650.0, 61), arete(610.0, 62));
+        mont * (a * (430.0 + 190.0 * b) + 90.0 * b + 46.0 * arete(210.0, 63) * a)
+    }
+
     /// Le sol avant que les fleuves ne le creusent : hauteur du noyau, mètres, niveau d'un lac.
     fn brut(&self, x: f32, z: f32, fin: f32) -> (f32, f32, Option<(f32, f32)>) {
         let u = self.sur_planete(x, z);
@@ -224,6 +235,7 @@ impl Paysage {
         let vallonne = lisse(grain(x, z, 2300.0, self.g ^ 51) * 1.9 + 0.55 + 2.0 * (h - MER - 0.10));
         s += doux * vallonne * ((grain(x, z, 640.0, self.g ^ 52) + 0.32) * 92.0 + grain(x, z, 230.0, self.g ^ 53) * 30.0);
         s += doux * (grain(x, z, 71.0, self.g ^ 1) * (3.5 + 26.0 * raide) + grain(x, z, 23.0, self.g ^ 2) * (1.1 + 9.0 * raide) + grain(x, z, 7.3, self.g ^ 3) * (0.25 + 1.6 * raide));
+        s += self.cretes(x, z, h);
         let lac = self.lac(u);
         if let Some((f, n)) = lac {
             let bord = lisse((f - 0.16) / (RIVE - 0.16));
@@ -311,7 +323,7 @@ impl Paysage {
         };
         let pts: Vec<P2> = (0..=n).map(ecart).collect();
         for w in pts.windows(2) {
-            ranger(&mut self.index_routes, self.routes.len(), w[0], w[1], 14.0);
+            ranger(&mut self.index_routes, self.routes.len(), w[0], w[1], 262.0);
             self.routes.push((w[0], w[1]));
         }
     }
@@ -339,6 +351,10 @@ impl Paysage {
             }
         }
         let chemin = self.index_routes.get(&cle(x, z)).map_or(999.0, |v| v.iter().map(|k| { let (a, b) = self.routes[*k as usize]; segment((x, z), a, b) }).fold(999.0, f32::min));
+        // Un chemin passe par les cols, pas par les sommets.
+        if chemin < 260.0 && lac.is_none() {
+            s -= 0.72 * self.cretes(x, z, h) * (1.0 - lisse(chemin / 260.0)) * (1.0 - place);
+        }
         // Le fleuve creuse sa vallée.
         let mut proche: Option<(f32, f32, f32)> = None;
         for k in self.index.get(&cle(x, z)).into_iter().flatten() {
@@ -351,7 +367,7 @@ impl Paysage {
         }
         if let Some((bord, n, demi)) = proche {
             let noye = lac.is_some_and(|l| l.0 > RIVE);
-            let vallee = 42.0 + 2.3 * (s - n).abs();
+            let vallee = (42.0 + 2.3 * (s - n).abs()).min(325.0);
             if bord < vallee && !noye {
                 // Un fleuve ne dresse pas de digue au milieu d'une baie.
                 let voulu = if s < n - 4.0 { s } else { n + 1.1 };
@@ -376,7 +392,7 @@ impl Paysage {
 
     fn climat(&self, x: f32, z: f32, s: &Sol) -> (f32, f32, Nature) {
         let u = self.sur_planete(x, z);
-        let t = self.p.temperature(u.0, u.1) + 3.0 * grain(x, z, 900.0, self.g ^ 11) - (s.h - 0.5).max(0.0) * 26.0;
+        let t = self.p.temperature(u.0, u.1) + 3.0 * grain(x, z, 900.0, self.g ^ 11) - (s.h - 0.5).max(0.0) * 26.0 - (s.z - metres(s.h)).max(0.0) * 0.024;
         let p = self.p.pluies(u.0, u.1) + 0.14 * grain(x, z, 640.0, self.g ^ 12) + 0.08 * grain(x, z, 210.0, self.g ^ 13);
         (t, p, climat(t, p, s.h))
     }
