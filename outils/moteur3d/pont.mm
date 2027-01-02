@@ -12,6 +12,10 @@
 @end
 extern int apple_embedded_main(int argc, char **argv);
 
+// Godot attend ces deux fonctions de l'application qui l'emporte : nous n'ajoutons aucun module.
+void godot_apple_embedded_plugins_initialize() {}
+void godot_apple_embedded_plugins_deinitialize() {}
+
 static GDTViewController *vue = nil;
 static BOOL demarre = NO;
 

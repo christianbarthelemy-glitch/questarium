@@ -12,6 +12,10 @@ CADRES="AVFAudio AVFoundation AudioToolbox CFNetwork CoreAudio CoreFoundation Co
 if [ "$SORTE" = ipad ]; then SDK=iphoneos; CIBLE=arm64-apple-ios17.0; CADRES="$CADRES MetalFX"; else SDK=iphonesimulator; CIBLE="$(uname -m)-apple-ios17.0-simulator"; fi
 rm -rf "$C"; mkdir -p "$C"
 printf '_paysage_montrer\n_paysage_cacher\n_paysage_visible\n' > "$TMP/sorties.txt"
+# L'écran d'accueil en SwiftUI de Godot ne sert qu'à une application qui ne fait que cela.
+cp "$LIB" "$TMP/libgodot.a"; LIB="$TMP/libgodot.a"
+APPLI="$(ar -t "$LIB" | grep -E '^app\.ios\..*\.o$' || true)"
+[ -z "$APPLI" ] || { ar -d "$LIB" $APPLI; ranlib "$LIB"; }
 LIENS=(); for f in $CADRES; do LIENS+=(-framework "$f"); done
 xcrun -sdk "$SDK" clang++ -target "$CIBLE" -std=c++17 -fobjc-arc -O2 -c "$RACINE/outils/moteur3d/pont.mm" -o "$TMP/pont.o"
 xcrun -sdk "$SDK" clang++ -dynamiclib -target "$CIBLE" "$TMP/pont.o" -Wl,-all_load "$LIB" "${LIENS[@]}" -lz -lc++ \

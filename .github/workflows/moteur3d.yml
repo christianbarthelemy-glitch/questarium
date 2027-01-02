@@ -4,6 +4,10 @@ name: Moteur 3D
 # fabrications le reprennent sans le refaire. À relancer si outils/moteur3d/moteur.sh change.
 on:
   workflow_dispatch:
+    inputs:
+      ipad_seul:
+        type: boolean
+        default: false
   workflow_call:
 
 permissions:
@@ -11,6 +15,7 @@ permissions:
 
 jobs:
   linux:
+    if: ${{ !inputs.ipad_seul }}
     runs-on: ubuntu-22.04 # compatible avec Ubuntu 22.04 et plus récent
     timeout-minutes: 120
     steps:

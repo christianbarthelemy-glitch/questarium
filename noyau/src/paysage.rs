@@ -75,7 +75,7 @@ fn metres(h: f32) -> f32 {
         // Une plage, un haut-fond, puis le large.
         return -(-t * 130.0 + (-t * 14.0).powi(2) * 5.0).min(70.0);
     }
-    230.0 * t + 980.0 * (t - 0.17).max(0.0).powf(1.25)
+    340.0 * t + 1500.0 * (t - 0.15).max(0.0).powf(1.25)
 }
 fn cle(x: f32, z: f32) -> (i32, i32) {
     ((x / MAILLE).floor() as i32, (z / MAILLE).floor() as i32)
@@ -220,6 +220,9 @@ impl Paysage {
         let raide = lisse((h - MER - 0.16) * 4.0);
         // Ce que l'on ne voit qu'en marchant : des buttes, des creux, de la rocaille.
         let doux = lisse((h - MER) * 30.0);
+        // Ici une plaine, là des collines et des vallons ; la carte, elle, n'en montre que l'ombre.
+        let vallonne = lisse(grain(x, z, 2300.0, self.g ^ 51) * 1.9 + 0.55 + 2.0 * (h - MER - 0.10));
+        s += doux * vallonne * ((grain(x, z, 640.0, self.g ^ 52) + 0.32) * 92.0 + grain(x, z, 230.0, self.g ^ 53) * 30.0);
         s += doux * (grain(x, z, 71.0, self.g ^ 1) * (3.5 + 26.0 * raide) + grain(x, z, 23.0, self.g ^ 2) * (1.1 + 9.0 * raide) + grain(x, z, 7.3, self.g ^ 3) * (0.25 + 1.6 * raide));
         let lac = self.lac(u);
         if let Some((f, n)) = lac {
@@ -582,7 +585,7 @@ impl Paysage {
         let la = self.p.latitude(self.o.1).abs() / 50.0;
         let tempere = la > 0.45 && !matches!(nature, Nature::Jungle | Nature::Savane | Nature::Desert);
         let c = match sorte {
-            Sorte::Feuillu | Sorte::Bouleau if tempere && self.saison == Saison::Automne => if a < 0.35 { [0.80, 0.44, 0.14] } else if a < 0.7 { [0.84, 0.62, 0.18] } else if a < 0.85 { [0.68, 0.24, 0.13] } else { [0.52, 0.55, 0.20] },
+            Sorte::Feuillu | Sorte::Bouleau if tempere && self.saison == Saison::Automne => if a < 0.32 { [0.72, 0.42, 0.18] } else if a < 0.62 { [0.76, 0.58, 0.24] } else if a < 0.74 { [0.60, 0.27, 0.17] } else { [0.48, 0.50, 0.22] },
             Sorte::Feuillu | Sorte::Bouleau if tempere && self.saison == Saison::Hiver => [0.42, 0.34, 0.28],
             Sorte::Feuillu if tempere && self.saison == Saison::Printemps => if a < 0.06 { [0.93, 0.74, 0.79] } else { [0.45 + 0.1 * a, 0.64, 0.24] },
             Sorte::Feuillu => [0.24 + 0.14 * a, 0.44 + 0.08 * b, 0.17],
@@ -747,7 +750,8 @@ pub(crate) mod tests {
     /// Les fleuves descendent, les lieux sont au sec, et les carrés se raccordent.
     #[test]
     fn le_pays_se_tient() {
-        for graine in [3, 4242, 77] {
+        let graines: Vec<u64> = std::env::var("LIEUX").map_or(vec![3, 4242, 77], |v| v.split(',').map(|x| x.parse().unwrap()).collect());
+        for graine in graines {
             let (p, s) = pays(graine);
             let (mut bas, mut haut, mut mer) = (f32::MAX, f32::MIN, 0);
             for k in 0..900 {
@@ -758,7 +762,16 @@ pub(crate) mod tests {
                 mer += i32::from(q.z < 0.0);
             }
             println!("graine {graine} : {} m de côté, de {bas:.0} à {haut:.0} m, {mer} points en mer sur 900, {} tronçons, {} cases de lac, {} lieux", s.etendue, s.cours.len(), s.lacs.len(), s.places.len());
-            assert!(haut > 20.0);
+            if std::env::var("LIEUX").is_ok() {
+                let (mut fleuve, mut cote, mut lac, mut mont) = ((0.0, 0.0, 0.0), None, None, (0.0, 0.0, 0.0));
+                for c in &s.cours { if c.larges.1 > fleuve.0 && c.b.0 > 300.0 && c.b.1 > 300.0 && c.b.0 < s.etendue - 300.0 && c.b.1 < s.etendue - 300.0 { fleuve = (c.larges.1, c.b.0, c.b.1); } }
+                for k in 0..6400 { let (x, z) = ((k % 80) as f32 / 79.0 * s.etendue, (k / 80) as f32 / 79.0 * s.etendue); let q = s.sol(x, z);
+                    if q.z > mont.0 { mont = (q.z, x, z); }
+                    if q.z > 1.0 && q.z < 4.0 && s.sol(x + 60.0, z).z < -1.0 { cote = Some((x, z)); }
+                    if q.rive > 0.0 && q.rive < 30.0 && s.lacs.len() > 0 && s.lac(s.sur_planete(x, z)).is_some_and(|l| l.0 > RIVE - 0.1) { lac = Some((x, z)); } }
+                println!("  fleuve {fleuve:?} côte {cote:?} lac {lac:?} sommet {mont:?}");
+            }
+            assert!(haut > 20.0, "un pays tout plat");
             for c in &s.cours {
                 assert!(c.niveaux.0 >= c.niveaux.1 - 0.01, "un fleuve remonte : {:?}", c.niveaux);
             }
