@@ -172,14 +172,14 @@ fn les_recits_ne_se_repetent_pas() {
     s.partie.monde.habitants.iter_mut().for_each(|h| h.absent = Some(s.partie.minutes / 1440 + 1));
     s.agir(ia::action_de_repli(&s.partie, "Je regarde le puits")).unwrap();
     if s.journal.last().unwrap().tirage.as_ref().is_none_or(|t| matches!(t.issue, Issue::Reussite | Issue::Echec)) {
-        assert!(demande(&s, false).messages[0].contenu.contains("une à trois phrases"));
+        assert!(demande(&s, false).messages[1].contenu.contains("une à trois phrases"));
     }
     s.raconter("Rien au fond du puits.", s.partie.racontee + 1, true).unwrap();
     let route = s.partie.choix().into_iter().find(|c| matches!(c.action, Action::Voyager { .. })).unwrap();
     s.agir(route.action).unwrap();
     let geste = s.journal.iter().rev().find(|e| e.genre == GenreEntree::Geste).unwrap();
     assert!(geste.texte.starts_with("Vous partez pour") || geste.texte.starts_with("Vous suivez"), "{}", geste.texte);
-    assert!(demande(&s, false).messages[0].contenu.contains("de 60 à 150 mots"));
+    assert!(demande(&s, false).messages[1].contenu.contains("de 60 à 150 mots"));
 }
 
 /// Ce que le joueur réécrit est envoyé à l'IA ; le reste ne change pas.
