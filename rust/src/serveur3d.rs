@@ -232,14 +232,14 @@ pub fn fermer() {
 }
 
 /// La partie a changé en dehors de la 3D (un récit est arrivé, on sort d'un lieu) : on le dit.
-pub fn rafraichir() {
+pub fn rafraichir(retour: bool) {
     let (clients, options) = match garde(&OUVERT).as_ref() {
         Some(o) => (o.clients.clone(), o.options.clone()),
         None => return,
     };
     let e = match etat(&garde(&options)) { Ok(e) => e.to_string(), Err(_) => return };
     let l: Vec<Sortie> = garde(&clients).clone();
-    l.iter().for_each(|c| envoyer(c, b'E', 0, e.as_bytes()));
+    l.iter().for_each(|c| envoyer(c, if retour { b'O' } else { b'E' }, 0, e.as_bytes()));
 }
 
 #[cfg(test)]

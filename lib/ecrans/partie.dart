@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../jeu.dart';
 import '../musique.dart';
+import '../paysage.dart';
 import '../reglages.dart';
 import '../stockage.dart';
 import '../widgets/ambiance.dart';
@@ -440,9 +441,15 @@ class _PanneauLieu extends StatelessWidget {
     final image = lieu['image'] as String;
     final numero = lieu['numero'] as int;
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Text(lieu['nom'] as String, style: t.textTheme.titleLarge),
-      Text('${lieu['sorte']}, ${lieu['contree']}', style: t.textTheme.bodySmall),
+      if (vue['marche'] case final Json m) ...[
+        Text('En pleine nature', key: const Key('en-nature'), style: t.textTheme.titleLarge),
+        Text('${m['ou']}, ${lieu['contree']}', style: t.textTheme.bodySmall),
+      ] else ...[
+        Text(lieu['nom'] as String, style: t.textTheme.titleLarge),
+        Text('${lieu['sorte']}, ${lieu['contree']}', style: t.textTheme.bodySmall),
+      ],
       const SizedBox(height: 12),
+      BoutonPaysage(vue: vue),
       if (d != null) ...[
         PlanDonjon(donjon: d),
         const SizedBox(height: 8),

@@ -311,6 +311,7 @@ class _ApparenceState extends State<_Apparence> {
           ('decor', 'Décor en tête de scène', "Un paysage peint selon le lieu, l'heure et le temps qu'il fait.", r.decor, (r, v) => r.decor = v),
           ('couleurs', 'Couleurs selon le lieu', 'Parchemin au village, pénombre sous terre et la nuit. Avec le thème « Clair » ou « Sombre », seule la teinte change.', r.couleursDuLieu, (r, v) => r.couleursDuLieu = v),
           ('des', 'Dés animés', 'Les dés roulent à l\'écran avant de montrer le résultat.', r.desAnimes, (r, v) => r.desAnimes = v),
+          ('paysage', 'Paysages en trois dimensions (essai)', "Un bouton « Marcher dans le paysage » s'ajoute à la partie, à côté de la carte. Les villes, les habitants et les combats restent dans les écrans habituels.", r.paysageActif, (r, v) => r.paysageActif = v),
           ('son-des', 'Bruit des dés', "Se mêle à la musique sans l'interrompre.", r.sonDes, (r, v) => r.sonDes = v),
         ])
           SwitchListTile(

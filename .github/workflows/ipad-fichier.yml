@@ -44,7 +44,18 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
+      - uses: actions/cache@v4
+        id: moteur
+        with:
+          path: build/moteur3d/ipad
+          key: moteur3d-ipad-tous-${{ hashFiles('outils/moteur3d/moteur.sh') }}
+      - if: steps.moteur.outputs.cache-hit != 'true'
+        run: outils/moteur3d/moteur.sh ipad
       - run: flutter build ios --release --no-codesign
+      - name: Le paysage en trois dimensions
+        run: |
+          mkdir -p build/ios/iphoneos/Runner.app/Frameworks
+          outils/moteur3d/cadre-ipad.sh ipad build/ios/iphoneos/Runner.app/Frameworks
       - name: Fichier .ipa non signé
         run: |
           mkdir -p build/ipa/Payload

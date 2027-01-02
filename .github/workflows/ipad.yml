@@ -11,6 +11,9 @@ on:
       mac:
         type: choice
         options: [macos-26-intel, macos-26]
+      paysage_seul:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +27,7 @@ env:
 
 jobs:
   appareil:
+    if: ${{ !inputs.paysage_seul }}
     # Se compile-t-elle pour un vrai iPad ? Bien plus rapide que l'iPad simulé.
     runs-on: macos-26-intel
     timeout-minutes: 90
@@ -54,9 +58,18 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios-sim,x86_64-apple-ios
+      - uses: actions/cache@v4
+        id: moteur
+        with:
+          path: build/moteur3d/simulateur
+          key: moteur3d-simulateur-${{ runner.arch }}-${{ hashFiles('outils/moteur3d/moteur.sh') }}
+      - if: steps.moteur.outputs.cache-hit != 'true'
+        run: outils/moteur3d/moteur.sh simulateur
+      - name: Le paysage, posé là où l'application simulée le cherche
+        run: outils/moteur3d/cadre-ipad.sh simulateur /tmp
       # Avant de démarrer l'iPad simulé, qui prend tout le processeur d'un Mac Intel.
       - name: Construire pour le simulateur
-        run: flutter build ios --simulator --debug -t integration_test/jeu_test.dart
+        run: flutter build ios --simulator --debug -t integration_test/paysage_test.dart
       - name: Démarrer un iPad mini simulé
         run: |
           xcrun simctl list devices available | grep -i ipad
@@ -66,10 +79,26 @@ jobs:
           echo "SIMULATEUR=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
           xcrun simctl bootstatus "$id"
+      - name: Marcher dans le paysage, et en revenir
+        run: |
+          mkdir -p paysage
+          ( n=1000; while true; do
+              xcrun simctl io "$SIMULATEUR" screenshot "paysage/$n.png" >/dev/null 2>&1 || true
+              n=$((n+1)); sleep 6
+            done ) &
+          captures=$!
+          trap 'kill $captures' EXIT
+          flutter test integration_test/paysage_test.dart -d "$SIMULATEUR"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paysage-ipad
+          path: paysage
       - name: Partie jouée de bout en bout
+        if: ${{ !inputs.paysage_seul }}
         run: flutter test integration_test/jeu_test.dart -d "$SIMULATEUR"
       - name: Écrire, être compris, lire le récit (faux service d'IA)
-        if: always()
+        if: ${{ !cancelled() && !inputs.paysage_seul }}
         run: |
           mkdir -p captures
           ( n=1000; while true; do
@@ -80,10 +109,10 @@ jobs:
           trap 'kill $captures' EXIT
           flutter test integration_test/ia_test.dart -d "$SIMULATEUR"
       - name: Musique et reprise d'un téléchargement
-        if: always()
+        if: ${{ !cancelled() && !inputs.paysage_seul }}
         run: flutter test integration_test/musique_test.dart -d "$SIMULATEUR"
       - name: Créer un monde et le parcourir du globe au village
-        if: always()
+        if: ${{ !cancelled() && !inputs.paysage_seul }}
         run: flutter test integration_test/monde_test.dart -d "$SIMULATEUR"
       - uses: actions/upload-artifact@v4
         if: always()

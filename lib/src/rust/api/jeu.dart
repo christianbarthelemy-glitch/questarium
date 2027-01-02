@@ -268,9 +268,10 @@ Stream<String> ouvrirPaysage({required String options}) =>
 
 Future<void> fermerPaysage() => RustLib.instance.api.crateApiJeuFermerPaysage();
 
-/// La partie a changé ailleurs : le programme 3D doit le savoir.
-Future<void> rafraichirPaysage() =>
-    RustLib.instance.api.crateApiJeuRafraichirPaysage();
+/// La partie a changé ailleurs : le programme 3D doit le savoir. `retour` : on y revient, à l'endroit
+/// où la partie a laissé le groupe.
+Future<void> rafraichirPaysage({required bool retour}) =>
+    RustLib.instance.api.crateApiJeuRafraichirPaysage(retour: retour);
 
 /// Les traits qui se règlent sous un portrait (JSON : clé, nom, valeurs).
 String traitsPossibles() => RustLib.instance.api.crateApiJeuTraitsPossibles();

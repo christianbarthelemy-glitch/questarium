@@ -291,6 +291,12 @@ func _bouger(delta: float) -> void:
 		if j.length() > 0.2: v += j
 		var r := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
 		if r.length() > 0.15: tourner(r * delta * 900.0)
+	# Pour les essais : le héros marche tout seul, puis l'on revient.
+	if options.has("promenade") and not suspendu:
+		v = Vector2(0, -1)
+		if pas >= float(options.promenade):
+			reseau.demander({"t": "mesures", "mesures": mesures()})
+			fermer()
 	v = v.limit_length(1.0)
 	var vite := COURSE if court or Input.is_physical_key_pressed(KEY_SHIFT) else MARCHE
 	var s: Vector2 = pays.sol(pos.x, pos.z)

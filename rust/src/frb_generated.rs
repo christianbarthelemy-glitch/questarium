@@ -2478,11 +2478,12 @@ fn wire__crate__api__jeu__rafraichir_paysage_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_retour = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, ()>((move || {
                     let output_ok = Ok::<_, ()>({
-                        crate::api::jeu::rafraichir_paysage();
+                        crate::api::jeu::rafraichir_paysage(api_retour);
                     })?;
                     std::result::Result::Ok(output_ok)
                 })())
