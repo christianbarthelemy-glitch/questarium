@@ -45,6 +45,10 @@ jobs:
         with:
           targets: aarch64-apple-ios
       - run: flutter build ios --release --no-codesign
+      # iloader lit dans le programme les droits à demander à Apple, ici plus de mémoire pour
+      # l'IA locale. Signature sans compte : iloader la remplace par celle de l'utilisateur.
+      - name: Droits demandés
+        run: outils/droits-ipad.sh build/ios/iphoneos/Runner.app
       - name: Fichier .ipa non signé
         run: |
           mkdir -p build/ipa/Payload

@@ -196,7 +196,13 @@ class Jeu extends ChangeNotifier {
         brouillon = '';
         notifyListeners();
         final texte = StringBuffer();
-        await for (final t in ia.generer(lireMessages(demande['messages']), maxJetons: 900)) {
+        void recommencer() {
+          texte.clear();
+          brouillon = '';
+          notifyListeners();
+        }
+
+        await for (final t in ia.generer(lireMessages(demande['messages']), maxJetons: 900, recommencer: recommencer)) {
           texte.write(t);
           // Les décisions des personnages suivent le récit : elles ne sont pas pour le joueur.
           brouillon = noyau.recitSeul(reponse: texte.toString());

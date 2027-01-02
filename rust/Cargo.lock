@@ -971,6 +971,7 @@ dependencies = [
  "atelier-noyau",
  "flutter_rust_bridge",
  "llama-cpp-2",
+ "llama-cpp-sys-2",
  "minijinja",
  "minijinja-contrib",
  "questarium-noyau",

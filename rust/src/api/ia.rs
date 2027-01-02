@@ -221,6 +221,8 @@ pub fn generer_ia(
     temperature: f32,
     sortie: StreamSink<FragmentIa>,
 ) -> Result<(), String> {
+    // Remis ici, et non au début du calcul : un arrêt demandé juste après n'est pas perdu.
+    ANNULER.store(false, Ordering::SeqCst);
     travailleur()
         .lock()
         .map_err(|e| e.to_string())?

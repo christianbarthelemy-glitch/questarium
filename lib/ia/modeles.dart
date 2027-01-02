@@ -266,7 +266,9 @@ int memoireNecessaire(FichierModele m, int contexte) {
   return (m.taille + kv + 0.5e9).round();
 }
 
-Verdict evaluer(FichierModele m, int contexte, InfosMateriel materiel, List<String> architectures) {
+/// [tablette] : iPad, où la puce graphique n'a droit qu'aux deux tiers de la mémoire environ
+/// (8 Go sur un appareil de 12 Go).
+Verdict evaluer(FichierModele m, int contexte, InfosMateriel materiel, List<String> architectures, {bool? tablette}) {
   if (m.architecture.isNotEmpty && architectures.isNotEmpty && !architectures.contains(m.architecture)) {
     return Verdict(Compatibilite.nonPriseEnCharge, 0,
         'Famille « ${m.architecture} » non prise en charge par le moteur de cette version.');
@@ -275,8 +277,9 @@ Verdict evaluer(FichierModele m, int contexte, InfosMateriel materiel, List<Stri
   final total = materiel.ramTotale.toInt();
   if (total <= 0) return Verdict(Compatibilite.inconnue, besoin, 'Environ ${enGo(besoin)} de mémoire nécessaires.');
   final texte = 'Environ ${enGo(besoin)} nécessaires sur ${enGo(total)} de mémoire';
-  if (besoin <= total * 0.6) return Verdict(Compatibilite.bonne, besoin, '$texte : à l\'aise.');
-  if (besoin <= total * 0.85) {
+  final (aise, limite) = tablette ?? Platform.isIOS ? (0.55, 0.66) : (0.6, 0.85);
+  if (besoin <= total * aise) return Verdict(Compatibilite.bonne, besoin, '$texte : à l\'aise.');
+  if (besoin <= total * limite) {
     return Verdict(Compatibilite.juste, besoin, '$texte : fonctionnera, mais fermez les applications gourmandes.');
   }
   return Verdict(Compatibilite.insuffisante, besoin, '$texte : trop lourd pour cet appareil.');
