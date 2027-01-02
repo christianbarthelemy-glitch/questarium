@@ -43,6 +43,9 @@ pub struct Salle {
     pub description: String,
     #[serde(default)]
     pub visitee: bool,
+    /// Vue par magie, sans y être entré.
+    #[serde(default)]
+    pub entrevue: bool,
     /// Le contenu a été réglé : combat fini, piège passé, trésor pris.
     #[serde(default)]
     pub reglee: bool,
@@ -235,7 +238,7 @@ fn essayer(nom: &str, forme: Forme, n: usize, ambiances: &[String], graine: u64,
                     centre,
                     contenu: Contenu::Vide,
                     description: textes.pop().cloned().unwrap_or_default(),
-                    visitee: false,
+                    visitee: false, entrevue: false,
                     reglee: false,
                     fouillee: false,
                 }

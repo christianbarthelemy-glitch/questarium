@@ -1,5 +1,6 @@
 //! Ce que l'écran a le droit de montrer : ni lieu inconnu, ni salle non visitée, ni secret.
 use crate::apparence::{Traits, complets};
+use crate::charme::GenreObjet;
 use crate::donjon::{Contenu, EtatPassage};
 use crate::monde::EtatQuete;
 use crate::partie::Partie;
@@ -70,6 +71,7 @@ pub fn vue(p: &Partie) -> Value {
         "theme_id": p.theme,
         "races": races(p),
         "objets": p.objets,
+        "magie": p.vue_magie(),
         "souvenirs": p.souvenirs,
         "racontee": p.racontee,
         "menace": p.menace.is_some(),
@@ -98,7 +100,7 @@ fn groupe(p: &Partie) -> Vec<Value> {
         .enumerate()
         .map(|(i, h)| {
             json!({
-                "numero": i, "portrait": h.portrait, "traits": tenue(complets(&h.traits, &h.description, &h.traits_ia), &h.armure), "traits_main": h.traits, "retire": h.retire, "retirable": p.peut_retirer(i),
+                "numero": i, "portrait": h.portrait, "traits": tenue(complets(&h.traits, &h.description, &h.traits_ia), h.armure_tenue()), "traits_main": h.traits, "retire": h.retire, "retirable": p.peut_retirer(i),
                 "nom": h.nom, "genre": h.genre, "race": p.race_de(&h.race, h.genre),
                 "particularites": trouver_race(&p.races, &h.race).map(|r| &r.particularites),
                 "race_id": h.race,
@@ -113,11 +115,12 @@ fn groupe(p: &Partie) -> Vec<Value> {
                 }),
                 "recrute": h.habitant.is_some(), "archetype": h.archetype, "description": h.description, "etat": h.etat,
                 "pv": h.pv, "pv_max": h.pv_max(), "energie": h.energie, "energie_max": h.energie_max(),
-                "arme": t.arme(&h.arme).map(|a| format!("{} (dé {})", a.nom, a.de)),
-                "armure": t.armure(&h.armure).map(|a| format!("{} ({})", a.nom, a.protection)),
-                "caracs": Carac::TOUTES.map(|c| json!({ "nom": c.nom(), "valeur": h.carac(c) })),
+                "arme": t.arme(h.arme_tenue()).map(|a| format!("{} (dé {})", h.objet_porte(GenreObjet::Arme).map_or(a.nom.as_str(), |o| o.nom_vu()), a.de)),
+                "armure": t.armure(h.armure_tenue()).map(|a| format!("{} ({})", h.objet_porte(GenreObjet::Armure).map_or(a.nom.as_str(), |o| o.nom_vu()), a.protection)),
+                "charmes": h.charmes.iter().map(|c| json!({ "texte": format!("{} {:+}", c.sur.nom(&t), c.force), "source": c.source, "minutes": (c.fin - p.minutes).max(0) })).collect::<Vec<_>>(),
+                "caracs": Carac::TOUTES.map(|c| json!({ "nom": c.nom(), "valeur": h.carac(c), "bonus": h.carac(c) - h.carac_nue(c) })),
                 "competences": Competence::TOUTES.map(|c| json!({
-                    "id": c, "nom": t.competence(c), "niveau": h.niveau(c), "rang": nom_niveau(h.niveau(c)),
+                    "id": c, "nom": t.competence(c), "niveau": h.niveau_nu(c), "bonus": i32::from(h.niveau(c)) - i32::from(h.niveau_nu(c)), "rang": nom_niveau(h.niveau(c)),
                     "chance": h.chance(c, crate::reglementation::regle(crate::reglementation::R::BonusActions)),
                     "marques": h.marques.get(&c).copied().unwrap_or(0), "besoin": h.marques_necessaires(c),
                 })),
@@ -203,7 +206,7 @@ fn donjon(p: &Partie) -> Value {
         .salles
         .iter()
         .enumerate()
-        .filter(|(_, s)| s.visitee)
+        .filter(|(_, s)| s.visitee || s.entrevue)
         .map(|(i, s)| {
             let signe = match (s.contenu, s.reglee) {
                 (Contenu::Entree, _) => "entree",
@@ -221,9 +224,9 @@ fn donjon(p: &Partie) -> Value {
     let passages: Vec<Value> = d
         .passages
         .iter()
-        .filter(|x| x.etat != EtatPassage::Secret && (d.salles[x.a].visitee || d.salles[x.b].visitee))
+        .filter(|x| x.etat != EtatPassage::Secret && [x.a, x.b].iter().any(|s| d.salles[*s].visitee || d.salles[*s].entrevue))
         .map(|x| {
-            let inconnue = [x.a, x.b].into_iter().find(|s| !d.salles[*s].visitee);
+            let inconnue = [x.a, x.b].into_iter().find(|s| !d.salles[*s].visitee && !d.salles[*s].entrevue);
             // Le couloir s'arrête à la porte ; on ne devine que le numéro de la salle suivante.
             let bout = inconnue.map(|s| {
                 let c = if s == x.a { x.cases.first() } else { x.cases.last() };

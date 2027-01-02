@@ -258,7 +258,7 @@ impl Partie {
                 let mut m = e.modificateur();
                 if plan.competence == Competence::Pouvoir {
                     let p = &mut self.groupe[qui];
-                    if p.energie > 0 { p.energie -= 1 } else { m -= 20 }
+                    if p.energie > 1 { p.energie -= 2 } else { m -= 20 }
                 }
                 self.essayer(qui, plan.competence, m, recit::action_libre)
             }
@@ -462,7 +462,7 @@ impl Partie {
         }
     }
 
-    fn indice(&mut self) {
+    pub(crate) fn indice(&mut self) {
         if let Some(dd) = self.donjon.clone() {
             let d = &self.monde.donjons[dd.donjon];
             let texte = if d.passages.iter().any(|p| p.autre(dd.salle).is_some() && p.etat == EtatPassage::Secret) {
@@ -482,7 +482,7 @@ impl Partie {
         }
     }
 
-    fn ouvrir_librement(&mut self) {
+    pub(crate) fn ouvrir_librement(&mut self) {
         let Some(dd) = self.donjon.clone() else { return };
         let ouvre = {
             let d = &mut self.monde.donjons[dd.donjon];
@@ -576,8 +576,10 @@ impl Partie {
 
     /// D'étape en étape, jusqu'au but ou jusqu'à ce que quelque chose arrête le groupe.
     pub(crate) fn aller_par_etapes(&mut self, but: usize) {
+        let vent = self.vent;
         while self.lieu != but && self.menace.is_none() && self.combat.is_none() && !self.perdue {
             let Some((vers, heures, _)) = self.etapes_vers(but)[self.lieu] else { return };
+            self.vent = vent; // il souffle jusqu'au bout
             self.voyager(vers, heures);
             if self.lieu != vers {
                 break; // ramenés ailleurs après une défaite
@@ -695,7 +697,7 @@ impl Partie {
         };
         let mut m = epreuve.modificateur() + regle(R::BonusActions);
         if plan.competence == Competence::Pouvoir {
-            if c.combattants[moi].energie > 0 { c.combattants[moi].energie -= 1 } else { m -= 20 }
+            if c.combattants[moi].energie > 1 { c.combattants[moi].energie -= 2 } else { m -= 20 }
         }
         if std::mem::take(&mut c.combattants[moi].aide) {
             m += 20;

@@ -6,7 +6,9 @@ use crate::destin::Destin;
 use crate::donjon::{Contenu, EtatPassage};
 use crate::hasard::Alea;
 use crate::image::Sujet;
+use crate::charme::{ObjetMagique, Sort};
 use crate::libre::Plan;
+use crate::magie::GesteMagie;
 use crate::monde::{But, EtatQuete, Habitant, Monde, Passage, Quete, Route, TypeMonde};
 use crate::personnage::{Etat, Fiche, Personnage};
 use crate::race::{Dons, Race, trouver_race};
@@ -193,6 +195,27 @@ pub struct Partie {
     /// Objets obtenus par des actions libres : une corde, une lettre, un masque…
     #[serde(default)]
     pub objets: Vec<String>,
+    /// Objets magiques que personne ne porte.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sac: Vec<ObjetMagique>,
+    /// Numéro du dernier objet magique entré dans cette partie.
+    #[serde(default)]
+    pub prochain_objet: u32,
+    /// Ce que le groupe a déjà acheté aux enchanteurs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub achats_magiques: Vec<String>,
+    /// Les sorts inventés par le joueur et gardés.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grimoire: Vec<Sort>,
+    /// Le dernier sort inventé, qu'il peut encore garder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dernier_sort: Option<(usize, Sort)>,
+    /// Le prochain voyage dure deux fois moins longtemps.
+    #[serde(default)]
+    pub vent: bool,
+    /// Un sort a chassé les nuages jusqu'à cette minute.
+    #[serde(default)]
+    pub ciel_clair: i64,
     /// Ce que le monde retient des actes du groupe.
     #[serde(default)]
     pub souvenirs: Vec<String>,
@@ -326,6 +349,8 @@ pub enum Action {
     Calmer { personnage: usize },
     /// Finir ici ce qu'un personnage porte en lui.
     QuetePersonnelle { heros: usize },
+    /// Sorts et objets magiques.
+    Magie { faire: GesteMagie },
     /// Action libre, écrite par le joueur et traduite en plan (par l'IA ou à la main).
     Libre { plan: Plan, intention: String },
 }
@@ -348,6 +373,7 @@ impl Action {
             | Action::Fouiller { personnage }
             | Action::Soigner { personnage, .. }
             | Action::BoireRemede { personnage }
+            | Action::Magie { faire: GesteMagie::Mediter { personnage } }
             | Action::Contourner { personnage } => Some(personnage),
             _ => None,
         }
@@ -457,6 +483,13 @@ impl Partie {
             remedes: regle(R::RemedesDepart),
             soignes: vec![None; groupe.len()],
             objets: vec![],
+            sac: vec![],
+            prochain_objet: 0,
+            achats_magiques: vec![],
+            grimoire: vec![],
+            dernier_sort: None,
+            vent: false,
+            ciel_clair: 0,
             souvenirs: vec![],
             informations: vec![],
             races,
@@ -506,6 +539,7 @@ impl Partie {
     pub fn theme(&self) -> Theme {
         let mut t = Theme::trouver(&self.theme).expect("thème vérifié à l'ouverture");
         self.regles.appliquer_au_theme(&mut t);
+        t.sorts.extend(self.grimoire.iter().cloned());
         t
     }
     /// Les règles de cette aventure, là où se trouve le groupe. À appeler avant de lire ou de
@@ -629,6 +663,10 @@ impl Partie {
         let mut v = if self.donjon.is_some() { self.choix_donjon() } else { self.choix_lieu() };
         v.extend(self.choix_destin());
         v.extend(self.choix_soins());
+        let tetes: Vec<Acteur> = self.debout().filter(|(i, _)| self.peut_mediter(*i)).map(|(i, p)| Acteur { personnage: i, nom: format!("{} ({}/{})", p.nom, p.energie, p.energie_max()), chance: None }).collect();
+        if !tetes.is_empty() {
+            v.push(self.offre(Categorie::Agir, "Méditer", "Une heure, une fois par jour. Rend un tiers de l'énergie.", tetes, Action::Magie { faire: GesteMagie::Mediter { personnage: 0 } }));
+        }
         v.extend(self.choix_groupe());
         v
     }
@@ -703,16 +741,6 @@ impl Partie {
         let ennemis: Vec<usize> = c.camp(false).collect();
         for &e in &ennemis {
             v.push(geste(format!("Attaquer {}", c.combattants[e].nom), "", Some(c.chance_attaque(moi, e, false)), Geste::Attaquer { cible: e }));
-        }
-        if h.energie > 0 {
-            for &e in &ennemis {
-                v.push(geste(
-                    format!("{} sur {}", t.competence(Competence::Pouvoir), c.combattants[e].nom),
-                    &format!("Ignore l'armure. Reste {} en énergie.", h.energie),
-                    Some(c.chance_attaque(moi, e, true)),
-                    Geste::Pouvoir { cible: e },
-                ));
-            }
         }
         v.push(geste("Se protéger".into(), "Plus difficile à toucher jusqu'à son prochain tour.", None, Geste::Proteger));
         if c.peut_parlementer() {
@@ -1066,6 +1094,8 @@ impl Partie {
         if let Action::Libre { plan, intention } = action {
             suite.invitation = invite(&intention);
             suite.libre(plan, &intention)?;
+        } else if let Action::Magie { faire } = action {
+            suite.magie(faire)?;
         } else if let Action::Rejoindre { fiche } = action {
             suite.rejoindre(&fiche)?;
         } else if let Action::Retirer { heros } = action {
@@ -1243,6 +1273,7 @@ impl Partie {
                 self.dire(texte);
                 self.informer(format!("Quête terminée : {}. Vous recevez {} {}.", q.titre, q.recompense, t.monnaie));
                 self.quete_rendue(quete);
+                self.trouver_un_objet(30, "En plus de la récompense, on vous offre ceci");
             }
             Action::EntrerDonjon => {
                 let d = self.monde.lieux[self.lieu].donjon.unwrap();
@@ -1355,7 +1386,7 @@ impl Partie {
             Action::Trancher { pour } => self.trancher(pour),
             Action::Calmer { personnage } => self.calmer(personnage),
             Action::QuetePersonnelle { heros } => self.finir_quete_personnelle(heros),
-            Action::Rejoindre { .. } | Action::Retirer { .. } | Action::Libre { .. } => unreachable!("traitée à part"),
+            Action::Rejoindre { .. } | Action::Retirer { .. } | Action::Magie { .. } | Action::Libre { .. } => unreachable!("traitée à part"),
         }
     }
 
@@ -1369,6 +1400,7 @@ impl Partie {
         let avant = self.jour();
         self.endurer(minutes, endormi);
         self.minutes += minutes;
+        self.dissiper_les_charmes();
         for j in avant + 1..=self.jour() {
             self.nouveau_jour(j);
             self.manger();
@@ -1387,11 +1419,14 @@ impl Partie {
         for p in self.groupe.iter_mut().filter(|p| p.vivant()) {
             let part = if part < 100 { (part + p.dons.repos).clamp(5, 100) } else { part };
             p.soigner((p.pv_max() * part + 99) / 100);
-            p.energie = p.energie_max();
             for (c, n) in p.progresser() {
                 infos.push(format!("{} progresse : {}, {}.", p.nom, t.competence(c), nom_niveau(n)));
+                if c == Competence::Pouvoir {
+                    infos.push(format!("{} peut apprendre de nouveaux sorts : choisissez-les dans sa fiche.", p.nom));
+                }
             }
         }
+        self.recharger_la_nuit();
         infos.push(format!("Jour {}, {}.", self.jour(), self.meteo));
         infos.into_iter().for_each(|i| self.informer(i));
     }
@@ -1411,6 +1446,7 @@ impl Partie {
         self.en_route = true;
         self.passer(heures * 60);
         self.en_route = false;
+        self.vent = false;
         self.arriver(vers, heures, false);
     }
 
@@ -1728,7 +1764,7 @@ impl Partie {
         if let Some(i) = self.groupe.iter().position(|x| x.etat == Etat::Parti && x.habitant.is_some() && x.habitant == p.habitant) {
             let avant = std::mem::replace(&mut self.groupe[i], p);
             let h = &mut self.groupe[i];
-            (h.archetype, h.arme, h.armure, h.marques) = (avant.archetype, avant.arme, avant.armure, avant.marques);
+            (h.archetype, h.arme, h.armure, h.marques, h.sorts, h.sorts_en_plus) = (avant.archetype, avant.arme, avant.armure, avant.marques, avant.sorts, avant.sorts_en_plus);
             if h.description.is_empty() {
                 h.description = avant.description;
             }
@@ -1780,6 +1816,7 @@ impl Partie {
     }
 
     fn separer(&mut self, heros: usize) {
+        self.reprendre_ses_objets(heros);
         let p = &mut self.groupe[heros];
         p.etat = Etat::Parti;
         let p = p.clone();
@@ -2138,13 +2175,21 @@ impl Partie {
                 self.gagner_or(45, 75);
                 self.remedes += 1;
                 self.informer(format!("Vous trouvez aussi : {}.", self.theme().remede));
+                self.trouver_un_objet(75, "Au fond du coffre");
             }
-            (true, Issue::Reussite) => self.gagner_or(25, 45),
+            (true, Issue::Reussite) => {
+                self.gagner_or(25, 45);
+                self.trouver_un_objet(45, "Au fond du coffre");
+            }
             (true, _) => {
                 self.dire("Il devait y avoir plus que cela, mais où ?");
                 self.gagner_or(6, 12);
+                self.trouver_un_objet(15, "Presque oublié sous le coffre");
             }
-            (false, Issue::Exceptionnelle) => self.gagner_or(10, 20),
+            (false, Issue::Exceptionnelle) => {
+                self.gagner_or(10, 20);
+                self.trouver_un_objet(20, "Derrière une pierre");
+            }
             (false, Issue::Reussite) if self.alea.pourcent(35) => self.gagner_or(3, 10),
             _ => {}
         }
@@ -2205,6 +2250,9 @@ impl Partie {
                 let p = &mut self.groupe[h];
                 p.pv = x.pv;
                 p.energie = x.energie;
+                if let Some(o) = p.porte.iter_mut().find(|o| o.genre == crate::charme::GenreObjet::Arme && x.charge < i32::MAX && !x.frappe.is_empty()) {
+                    if o.reserve_max > 0 { o.reserve = x.charge } else if o.usages_max > 0 { o.usages = x.charge }
+                }
                 p.etat = if x.pv > 0 { Etat::Debout } else { Etat::HorsDeCombat };
             }
         }
@@ -2287,6 +2335,7 @@ impl Partie {
                 self.se_blesser(i, false, None);
             } else {
                 self.groupe[i].etat = Etat::Mort;
+                self.reprendre_ses_objets(i);
                 if let Some(h) = self.groupe[i].habitant {
                     self.monde.habitants[h].mort = true;
                     self.perdre_quetes(h);
@@ -2330,6 +2379,7 @@ impl Partie {
         self.gardien_vaincu(dd.donjon);
         let prime = 20 + 20 * self.monde.ecart(self.planete().as_deref(), self.monde.lieux[self.lieu].contree).min(10) as i32;
         self.gagner_or(prime, prime + 25);
+        self.trouver_un_objet(60, "Parmi ses trésors");
         for k in 0..self.monde.quetes.len() {
             let q = &mut self.monde.quetes[k];
             if q.donjon == dd.donjon && !matches!(q.etat, EtatQuete::Accomplie | EtatQuete::Rendue) {

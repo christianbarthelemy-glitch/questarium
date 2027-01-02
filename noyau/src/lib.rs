@@ -2,6 +2,7 @@
 #![recursion_limit = "512"]
 
 pub mod besoins;
+pub mod charme;
 pub mod combat;
 pub mod consignes;
 pub mod destin;
@@ -16,7 +17,9 @@ pub mod exploration;
 pub mod meteo;
 pub mod monde;
 pub mod musiques;
+pub mod magie;
 pub mod marche;
+pub mod objets;
 pub mod partie;
 pub mod paysage;
 pub mod personnage;

@@ -119,6 +119,24 @@ pub fn recrutement(q: &str, h: &str, i: Issue) -> String {
     }
 }
 
+pub fn sort(q: &str, nom: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} lance « {nom} », et la magie répond plus fort que jamais."),
+        Reussite => format!("{q} lance « {nom} », et la magie répond."),
+        Echec => format!("{q} cherche « {nom} » au bout de ses doigts. Rien ne vient."),
+        EchecCritique => format!("{q} se trompe d'un mot en lançant « {nom} ». L'air se déchire du mauvais côté."),
+    }
+}
+
+pub fn etude(q: &str, objet: &str, i: Issue) -> String {
+    match i {
+        Exceptionnelle => format!("{q} reconnaît l'objet au premier regard ({objet})."),
+        Reussite => format!("{q} tourne et retourne l'objet ({objet}), puis hoche la tête."),
+        Echec => format!("{q} étudie longuement l'objet ({objet}), sans rien comprendre."),
+        EchecCritique => format!("{q} croit avoir compris l'objet ({objet}), et se trompe du tout au tout."),
+    }
+}
+
 pub fn soin(q: &str, cible: &str, i: Issue) -> String {
     let qui = if q == cible { "ses propres blessures".to_string() } else { format!("les blessures ({cible})") };
     match i {
@@ -334,7 +352,7 @@ pub fn geste(p: &crate::partie::Partie, action: &crate::partie::Action) -> Optio
         Calmer { personnage } => format!("{} essaie de calmer tout le monde.", heros(personnage)),
         QuetePersonnelle { heros: i } => format!("{} s'avance. Les autres attendent.", heros(i)),
         // Déjà dit par une ligne du journal, ou par le joueur lui-même.
-        AcheterVivres { .. } | AcheterRemede | AcheterArme { .. } | AcheterArmure { .. } | BoireRemede { .. } | Combat { .. } | CombatAutomatique | Retirer { .. } | Attendre { .. } | Rejoindre { .. } | Libre { .. } => return None,
+        AcheterVivres { .. } | AcheterRemede | AcheterArme { .. } | AcheterArmure { .. } | BoireRemede { .. } | Combat { .. } | CombatAutomatique | Retirer { .. } | Attendre { .. } | Rejoindre { .. } | Magie { .. } | Libre { .. } => return None,
     })
 }
 

@@ -193,7 +193,7 @@ impl Partie {
     }
 
     /// Le bruit attire du monde, loin des maisons et quand rien d'autre ne menace.
-    fn attirer(&mut self, nom: &str) -> bool {
+    pub(crate) fn attirer(&mut self, nom: &str) -> bool {
         let sauvage = self.donjon.is_some() || self.marche.is_some() || matches!(self.monde.lieux[self.lieu].genre, GenreLieu::Sauvage | GenreLieu::Donjon);
         if !sauvage || self.combat.is_some() || self.menace.is_some() || !self.groupe.iter().any(|p| p.debout()) {
             return false;

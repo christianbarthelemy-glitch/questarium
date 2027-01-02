@@ -3,6 +3,7 @@
 //!
 //! Le joueur ne garde que ses écarts : une difficulté à lui, c'est une difficulté du jeu et ce
 //! qu'il y a changé.
+use crate::charme::{ObjetMagique, Sort};
 use crate::hasard::Alea;
 use crate::regles::Difficulte;
 use crate::theme::{Arme, Armure, Theme, TypeAdversaire};
@@ -94,10 +95,15 @@ catalogue! {
     "Combats" {
         Aide "aide" Aussitot "" "Aider un compagnon" "Bonus à sa prochaine attaque." "%" [0 50 5] p(20);
         Protection "protection" Aussitot "" "Se protéger" "Malus pour qui attaque quelqu'un qui se protège." "%" [0 60 5] p(25);
-        DePouvoir "de_pouvoir" Aussitot "" "Dé du pouvoir" "Dégâts de la magie : un dé à ce nombre de faces." "faces" [4 20 1] p(10);
+        DePouvoir "de_pouvoir" Aussitot "" "Dé de la magie" "Plus il a de faces, plus les sorts qui blessent font mal." "faces" [4 20 1] p(10);
         Desertion "desertion" Aussitot "" "Adversaires qui fuient" "Chance, à chaque tour, qu'un adversaire mal en point abandonne." "%" [0 100 5] p(35);
         RemedeForce "remede_force" Aussitot "" "Force des potions" "Points de vie rendus, en plus d'un dé à huit faces." "PV" [0 30 1] p(6);
         VieHeros "vie_heros" Aussitot "" "Points de vie de base" "Ce qu'un héros possède avant de compter sa constitution." "PV" [4 40 1] p(12);
+    }
+    "Magie" {
+        EnergieReserve "energie_reserve" Aussitot "e" "Réserve d'énergie" "Ce dont un magicien dispose pour lancer ses sorts. 200 : deux fois plus." "%" [30 300 10] p(100);
+        EnergieRetour "energie_retour" Aussitot "" "Vitesse de recharge" "Part de la réserve qui revient en une nuit. Une heure de méditation en rend le tiers. Vaut aussi pour les objets." "%" [20 300 10] p(100);
+        ObjetsMagiques "objets_magiques" Aussitot "e" "Objets magiques trouvés" "0 : on n'en trouve jamais. 200 : deux fois plus souvent." "%" [0 400 10] [130, 120, 100, 90, 80];
     }
     "Blessures" {
         BlessureJours "blessure_jours" Aussitot "e" "Durée des blessures" "Nombre de jours avant de guérir, à un près." "jours" [1 20 1] [2, 3, 4, 5, 6];
@@ -210,6 +216,10 @@ pub struct Regles {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adversaires: Option<Vec<TypeAdversaire>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sorts: Option<Vec<Sort>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub objets_magiques: Option<Vec<ObjetMagique>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prix_remede: Option<i32>,
 }
 
@@ -248,6 +258,8 @@ impl Regles {
         }
         fondre(&mut t.armes, &self.armes, |a| &a.id);
         fondre(&mut t.armures, &self.armures, |a| &a.id);
+        fondre(&mut t.sorts, &self.sorts, |a| &a.id);
+        fondre(&mut t.objets_magiques, &self.objets_magiques, |a| &a.id);
         // Un adversaire du jeu garde ses milieux et son rang : chaque lieu a toujours quelqu'un à y mettre.
         for a in self.adversaires.iter().flatten().filter(|a| !a.id.is_empty()) {
             match t.adversaires.iter_mut().find(|o| o.id == a.id) {
@@ -279,7 +291,7 @@ mod tests {
             assert!(r.min < r.max && (r.max - r.min) % r.pas == 0, "{}", r.cle);
         }
         let n = CATALOGUE.iter().filter(|r| r.essentiel).count();
-        assert!((10..=16).contains(&n), "{n}");
+        assert!((10..=18).contains(&n), "{n}");
     }
 
     #[test]

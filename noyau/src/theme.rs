@@ -1,5 +1,6 @@
 //! Un thème est un fichier JSON : noms des compétences, équipement, adversaires et lieux.
 //! Les valeurs sont bornées à la lecture : un thème écrit par une IA ne peut pas casser les règles.
+use crate::charme::{ObjetMagique, Sort};
 use crate::destin::Trame;
 use crate::personnage::Genre;
 use crate::race::Race;
@@ -52,6 +53,11 @@ pub struct Theme {
     /// De quoi faire bouger le monde : factions, grand adversaire, secrets…
     #[serde(default)]
     pub trame: Trame,
+    /// Les sorts que l'on peut apprendre, et les objets magiques que l'on peut trouver.
+    #[serde(default)]
+    pub sorts: Vec<Sort>,
+    #[serde(default)]
+    pub objets_magiques: Vec<ObjetMagique>,
     /// De quoi nommer et peupler une planète.
     #[serde(default, skip_serializing)]
     pub nature: crate::regions::TextesNature,
@@ -132,6 +138,13 @@ static INTEGRES: LazyLock<Vec<Theme>> = LazyLock::new(|| {
     let mut t = Theme::lire(include_str!("../themes/medieval-fantastique.json")).expect("thème intégré valide");
     t.trame = serde_json::from_str(include_str!("../themes/medieval-fantastique-trame.json")).expect("trame intégrée valide");
     t.nature = serde_json::from_str(include_str!("../themes/medieval-fantastique-nature.json")).expect("nature intégrée valide");
+    #[derive(Deserialize)]
+    struct Magie {
+        sorts: Vec<Sort>,
+        objets_magiques: Vec<ObjetMagique>,
+    }
+    let m: Magie = serde_json::from_str(include_str!("../themes/medieval-fantastique-magie.json")).expect("magie intégrée valide");
+    (t.sorts, t.objets_magiques) = (m.sorts, m.objets_magiques);
     vec![t]
 });
 
@@ -171,6 +184,9 @@ impl Theme {
     pub fn arme(&self, id: &str) -> Option<&Arme> {
         self.armes.iter().find(|a| a.id == id)
     }
+    pub fn sort(&self, id: &str) -> Option<&Sort> {
+        self.sorts.iter().find(|s| s.id == id)
+    }
     pub fn armure(&self, id: &str) -> Option<&Armure> {
         self.armures.iter().find(|a| a.id == id)
     }
@@ -193,6 +209,8 @@ impl Theme {
             a.armure = a.armure.clamp(0, 4);
             a.initiative = a.initiative.clamp(1, 10);
         }
+        self.sorts.iter_mut().for_each(Sort::borner);
+        self.objets_magiques.iter_mut().for_each(ObjetMagique::borner);
         self.prix_remede = self.prix_remede.clamp(1, 1000);
         self.races.iter_mut().for_each(Race::borner);
         for a in &mut self.archetypes {

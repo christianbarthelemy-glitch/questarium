@@ -1,5 +1,6 @@
 //! Combat au tour par tour, sans carte : le même code sert à jouer et à simuler.
 use crate::reglementation::{R, regle};
+use crate::charme::{Atout, Charme, GenreCharme, Sur, degats};
 use crate::hasard::Alea;
 use crate::personnage::Personnage;
 use crate::regles::*;
@@ -44,6 +45,17 @@ pub struct Combattant {
     /// Ce que l'IA lui fait faire (adversaires) ; sans ordre, le programme choisit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ordre: Option<Ordre>,
+    /// Attaque magique la plus économe : coût et force. Sert au combat automatique.
+    #[serde(default)]
+    pub trait_: (i32, i32),
+    /// Tours qu'il perdra encore après celui-ci : endormi, retenu.
+    #[serde(default)]
+    pub tours_perdus: i32,
+    /// Ce que son arme magique ajoute à un coup qui porte, et combien de fois encore.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub frappe: Vec<Charme>,
+    #[serde(default)]
+    pub charge: i32,
     /// Espèce d'adversaire, pour son portrait.
     #[serde(default)]
     pub sorte: String,
@@ -61,14 +73,33 @@ pub enum Ordre {
 }
 
 impl Combattant {
+    /// Il attaque et se défend moins bien, jusqu'à la fin du combat.
+    pub(crate) fn affaiblir(&mut self, force: i32) {
+        self.attaque -= 6 * force;
+        self.defense = (self.defense - 3 * force).max(0);
+    }
+    /// Ce qu'un sort vient de changer chez un héros, reporté dans le combat en cours.
+    pub(crate) fn reporter(&mut self, avant: &Combattant, apres: &Combattant) {
+        self.attaque += apres.attaque - avant.attaque;
+        self.defense += apres.defense - avant.defense;
+        self.armure += apres.armure - avant.armure;
+        self.bonus += apres.bonus - avant.bonus;
+        self.pouvoir += apres.pouvoir - avant.pouvoir;
+        self.soins += apres.soins - avant.soins;
+        self.fuite += apres.fuite - avant.fuite;
+        self.parole += apres.parole - avant.parole;
+        self.pv_max = apres.pv_max;
+        self.pv = (self.pv + (apres.pv_max - avant.pv_max).max(0) * i32::from(self.pv > 0)).min(self.pv_max);
+    }
     pub fn actif(&self) -> bool {
         self.pv > 0 && !self.parti
     }
 
     pub fn heros(theme: &Theme, i: usize, p: &Personnage) -> Combattant {
-        let arme = theme.arme(&p.arme);
+        let arme = theme.arme(p.arme_tenue());
         let distance = arme.is_some_and(|a| a.distance);
         let competence = if distance { Competence::CombatDistance } else { Competence::CombatRapproche };
+        let magique = p.objet_porte(crate::charme::GenreObjet::Arme);
         let m = regle(R::BonusActions);
         let (competence_parole, parole) = [Competence::Persuasion, Competence::Intimidation]
             .map(|c| (c, p.chance(c, m)))
@@ -84,8 +115,8 @@ impl Combattant {
             attaque: p.chance_brute(competence) + m,
             defense: p.defense(),
             de: arme.map_or(4, |a| a.de),
-            bonus: p.carac(if distance { Carac::Agilite } else { Carac::Force }) / 3,
-            armure: theme.armure(&p.armure).map_or(0, |a| a.protection) + p.dons.protection,
+            bonus: p.carac(if distance { Carac::Agilite } else { Carac::Force }) / 3 + p.apport(Sur::Atout(Atout::Degats)),
+            armure: theme.armure(p.armure_tenue()).map_or(0, |a| a.protection) + p.dons.protection + p.apport(Sur::Atout(Atout::Armure)),
             competence: Some(competence),
             pouvoir: p.chance_brute(Competence::Pouvoir) + m,
             energie: p.energie,
@@ -101,6 +132,11 @@ impl Combattant {
             aide: false,
             parti: false,
             ordre: None,
+            trait_: p.trait_connu(theme),
+            tours_perdus: 0,
+            frappe: magique.map(|o| o.de_frappe()).unwrap_or_default(),
+            // Une arme sans réserve ni limite frappe toujours ainsi.
+            charge: magique.map_or(0, |o| if o.reserve_max > 0 { o.reserve } else if o.usages_max > 0 { o.usages } else { i32::MAX }),
             sorte: String::new(),
         }
     }
@@ -161,6 +197,10 @@ impl Combattant {
             aide: false,
             parti: false,
             ordre: None,
+            trait_: (0, 0),
+            tours_perdus: 0,
+            frappe: vec![],
+            charge: 0,
             sorte: t.id.clone(),
         }
     }
@@ -199,6 +239,13 @@ pub enum EffetCombat {
     Proteger { cible: usize },
     Avantage { cible: usize },
     Soigner { cible: usize, force: i32 },
+    /// La magie : des dégâts que l'armure n'arrête pas.
+    Foudroyer { cible: usize, force: i32 },
+    /// Endormi ou retenu, pendant ce nombre de tours.
+    Immobiliser { cible: usize, tours: i32 },
+    Desarmer { cible: usize, force: i32 },
+    Amoindrir { cible: usize, force: i32 },
+    Guerir { cible: usize, points: i32 },
     Fuite,
     Accord,
 }
@@ -300,7 +347,7 @@ impl Combat {
         };
         let ok = match g {
             Geste::Attaquer { cible } => vise(*cible, moi.heros.is_none(), true),
-            Geste::Pouvoir { cible } => moi.energie > 0 && vise(*cible, false, true),
+            Geste::Pouvoir { cible } => moi.trait_.1 > 0 && moi.energie >= moi.trait_.0 && vise(*cible, false, true),
             Geste::Soigner { cible } => moi.heros.is_some() && vise(*cible, true, false),
             Geste::Remede { cible } => moi.heros.is_some() && self.remedes > 0 && vise(*cible, true, false),
             Geste::Aider { cible } => *cible != self.actif() && vise(*cible, moi.heros.is_some(), true),
@@ -324,7 +371,7 @@ impl Combat {
         match g {
             Geste::Attaquer { cible } => self.frapper(moi, cible, false, &mut ev, alea),
             Geste::Pouvoir { cible } => {
-                self.combattants[moi].energie -= 1;
+                self.combattants[moi].energie -= self.combattants[moi].trait_.0;
                 self.frapper(moi, cible, true, &mut ev, alea);
             }
             Geste::Soigner { cible } => {
@@ -443,6 +490,36 @@ impl Combat {
                     let r = self.rendre(cible, points);
                     format!("{n} récupère {r} PV.")
                 }
+                EffetCombat::Foudroyer { cible, force } => {
+                    let n = nom(cible);
+                    let d = degats(alea.d(regle(R::DePouvoir)), force);
+                    let c = &mut self.combattants[cible];
+                    c.pv = (c.pv - d).max(0);
+                    format!("{n} perd {d} PV.{}", if c.pv == 0 { format!(" {n} s'écroule.") } else { String::new() })
+                }
+                EffetCombat::Immobiliser { cible, tours } => {
+                    let c = &mut self.combattants[cible];
+                    // Un chef se reprend vite.
+                    let tours = if c.chef { 1 } else { tours.max(1) };
+                    c.perd_tour = true;
+                    c.tours_perdus = c.tours_perdus.max(tours - 1);
+                    if tours == 1 { format!("{} va perdre son prochain tour.", nom(cible)) } else { format!("{} va perdre {tours} tours.", nom(cible)) }
+                }
+                EffetCombat::Amoindrir { cible, force } => {
+                    self.combattants[cible].affaiblir(force);
+                    format!("{} se bat moins bien.", nom(cible))
+                }
+                EffetCombat::Desarmer { cible, force } => {
+                    let c = &mut self.combattants[cible];
+                    c.de = (c.de - 2 * force).max(2);
+                    c.bonus = (c.bonus - force).max(0);
+                    format!("{} n'a plus d'arme digne de ce nom, et frappera moins fort.", nom(cible))
+                }
+                EffetCombat::Guerir { cible, points } => {
+                    let debout = self.combattants[cible].pv > 0;
+                    let r = self.rendre(cible, points);
+                    if debout { format!("{} récupère {r} PV.", nom(cible)) } else { format!("{} se relève, avec {r} PV.", nom(cible)) }
+                }
                 EffetCombat::Fuite => {
                     self.fin = self.fin.or(Some(Fin::Fuite));
                     continue;
@@ -481,7 +558,7 @@ impl Combat {
         let a = self.combattants[par].clone();
         let tirage = tirer(alea, &a.nom, "Attaque", chance);
         self.combattants[par].aide = false;
-        let (de, bonus) = if pouvoir { (regle(R::DePouvoir), 2) } else { (a.de, a.bonus) };
+        let (de, bonus) = if pouvoir { (regle(R::DePouvoir) * a.trait_.1 / 2, a.trait_.1) } else { (a.de, a.bonus) };
         let mut degats = match tirage.issue {
             Issue::Exceptionnelle => de + alea.d(6) + bonus,
             Issue::Reussite => alea.d(de) + bonus,
@@ -496,7 +573,57 @@ impl Combat {
         self.combattants[par].perd_tour = tirage.issue == Issue::EchecCritique;
         let issue = tirage.issue;
         ev.push(Evenement::Attaque { par, cible, pouvoir, tirage, degats, abattu });
+        if degats > 0 && !pouvoir {
+            self.frappe_magique(par, cible, ev, alea);
+        }
         ev.extend(self.suite(par, Some(cible), issue, alea).map(Evenement::Effet));
+    }
+
+    /// Ce que l'arme magique ajoute au coup qui vient de porter.
+    fn frappe_magique(&mut self, par: usize, cible: usize, ev: &mut Vec<Evenement>, alea: &mut Alea) {
+        let a = &mut self.combattants[par];
+        if a.frappe.is_empty() || a.charge <= 0 || (self.combattants[cible].pv == 0 && !self.combattants[par].frappe.iter().any(|e| e.genre == GenreCharme::Soigner)) {
+            return;
+        }
+        let a = &mut self.combattants[par];
+        if a.charge < i32::MAX {
+            a.charge -= 1;
+        }
+        for e in a.frappe.clone() {
+            if e.genre == GenreCharme::Soigner {
+                let points = alea.d(3) * e.force;
+                let r = self.rendre(par, points);
+                if r > 0 {
+                    ev.push(Evenement::Effet(format!("L'arme rend {r} PV à {}.", self.combattants[par].nom)));
+                }
+                continue;
+            }
+            let x = &mut self.combattants[cible];
+            if !x.actif() {
+                continue;
+            }
+            let texte = match e.genre {
+                GenreCharme::Blesser => {
+                    let d = alea.d(3 * e.force);
+                    x.pv = (x.pv - d).max(0);
+                    format!("L'arme magique mord encore : {} perd {d} PV.{}", x.nom, if x.pv == 0 { format!(" {} s'écroule.", x.nom) } else { String::new() })
+                }
+                GenreCharme::Affaiblir | GenreCharme::Desarmer => {
+                    x.affaiblir(e.force);
+                    format!("L'arme magique engourdit {}, qui se bat moins bien.", x.nom)
+                }
+                GenreCharme::Endormir | GenreCharme::Retenir if !x.chef && alea.pourcent(35) => {
+                    x.perd_tour = true;
+                    format!("L'arme magique fige {} : un tour de perdu.", x.nom)
+                }
+                GenreCharme::Effrayer if !x.chef && x.pv * 2 < x.pv_max => {
+                    x.parti = true;
+                    format!("Devant cette arme, {} prend la fuite.", x.nom)
+                }
+                _ => continue,
+            };
+            ev.push(Evenement::Effet(texte));
+        }
     }
 
     fn desarroi(&self, par: usize) -> Evenement {
@@ -511,6 +638,12 @@ impl Combat {
                 self.fin = Some(Fin::Victoire);
             }
         }
+    }
+
+    fn perdre_un_tour(&mut self, i: usize) {
+        let x = &mut self.combattants[i];
+        x.perd_tour = x.tours_perdus > 0;
+        x.tours_perdus = (x.tours_perdus - 1).max(0);
     }
 
     fn suivant(&mut self, ev: &mut Vec<Evenement>) {
@@ -535,7 +668,7 @@ impl Combat {
                 continue;
             }
             if self.combattants[i].perd_tour {
-                self.combattants[i].perd_tour = false;
+                self.perdre_un_tour(i);
                 ev.push(self.desarroi(i));
                 continue;
             }
@@ -549,7 +682,7 @@ impl Combat {
         // Premier tour : le premier combattant peut être surpris.
         if self.fin.is_none() && self.combattants[self.actif()].perd_tour {
             let i = self.actif();
-            self.combattants[i].perd_tour = false;
+            self.perdre_un_tour(i);
             ev.push(self.desarroi(i));
             self.suivant(&mut ev);
         }
@@ -619,11 +752,11 @@ impl Combat {
         {
             return Geste::Remede { cible: blesse };
         }
-        if c.energie > 0 {
+        if c.trait_.1 > 0 && c.energie >= c.trait_.0 {
             let vaut = |pouvoir: bool, de: i32, bonus: i32, armure: i32| {
                 f64::from(self.chance_attaque(moi, cible, pouvoir)) * (f64::from(de + 1) / 2.0 + f64::from(bonus - armure)).max(1.0)
             };
-            if vaut(true, regle(R::DePouvoir), 2, 0) > vaut(false, c.de, c.bonus, self.combattants[cible].armure) {
+            if vaut(true, regle(R::DePouvoir) * c.trait_.1 / 2, c.trait_.1, 0) > vaut(false, c.de, c.bonus, self.combattants[cible].armure) {
                 return Geste::Pouvoir { cible };
             }
         }
@@ -695,7 +828,12 @@ pub fn composer(theme: &Theme, groupe: &[Personnage], milieu: &str, chef: bool, 
         .iter()
         .enumerate()
         .filter(|(_, p)| p.vivant())
-        .map(|(i, p)| Combattant::heros(theme, i, &p.debutant(theme)))
+        .map(|(i, p)| {
+            let mut c = Combattant::heros(theme, i, &p.debutant(theme));
+            // Les sorts appris en chemin ne comptent pas non plus.
+            c.trait_ = if c.trait_.1 > 0 { (2, 2) } else { c.trait_ };
+            c
+        })
         .collect();
     let mut types: Vec<&TypeAdversaire> =
         theme.adversaires.iter().filter(|a| a.chef == chef && a.milieux.iter().any(|m| m == milieu)).collect();

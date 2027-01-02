@@ -163,8 +163,12 @@ impl Partie {
                 Climat { degres: t, pluies: if nature == Nature::Desert { 0.08 } else { 0.5 }, latitude: 46.0, saison, nature, eau: l.milieu == "port" || l.milieu == "marais", graine: self.graine as u32 ^ l.contree as u32 * 7919 }
             }
         };
-        let (ciel, degres) = ciel(c, self.minutes);
+        let (mut ciel, degres) = ciel(c, self.minutes);
         let (lever, coucher) = soleil(c.latitude, c.saison);
+        if self.minutes < self.ciel_clair {
+            let m = self.minutes % 1440;
+            ciel = if m < i64::from(lever) || m > i64::from(coucher) { "ciel étoilé" } else { "ciel clair" };
+        }
         Temps { ciel, degres, saison: c.saison, lever, coucher, nature: c.nature, eau: c.eau }
     }
 
@@ -180,7 +184,8 @@ impl Partie {
         let hiver = if t.saison == Saison::Hiver && t.degres < 3 { 15 } else { 0 };
         // Le temps change en route : au-delà de deux jours, il compte peu.
         let ciel = if heures > 48 { 0 } else { ciel };
-        (heures * i64::from(100 + ciel + hiver) / i64::from(regle(R::Allure).max(1))).max(1)
+        let h = heures * i64::from(100 + ciel + hiver) / i64::from(regle(R::Allure).max(1));
+        (if self.vent { (h + 1) / 2 } else { h }).max(1)
     }
 }
 

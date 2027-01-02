@@ -51,7 +51,7 @@ pub struct Dons {
     pub protection: i32,
     /// Agir plus tôt en combat.
     pub initiative: i32,
-    /// Utilisations du pouvoir en plus, pour qui l'a appris.
+    /// Réserve d'énergie plus grande (deux points chacun), pour qui a appris la magie.
     pub energie: i32,
     /// Part des points de vie rendue en plus par une nuit de repos.
     pub repos: i32,
@@ -65,7 +65,7 @@ impl Dons {
         ("vie", "Points de vie", -6, 10),
         ("protection", "Protection naturelle", 0, 2),
         ("initiative", "Initiative en combat", -3, 4),
-        ("energie", "Énergie pour le pouvoir", -1, 3),
+        ("energie", "Énergie pour la magie", -1, 3),
         ("repos", "Récupération la nuit (%)", -20, 40),
         ("penombre", "Aisance dans l'obscurité (%)", -20, 20),
     ];

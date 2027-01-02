@@ -56,6 +56,7 @@ fn lire_partie(chemin: &Path) -> Resultat<Partie> {
     if p.races.is_empty() {
         p.races = theme.races.clone();
     }
+    p.eveiller_la_magie();
     Ok(p)
 }
 

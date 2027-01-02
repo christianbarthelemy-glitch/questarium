@@ -1,0 +1,68 @@
+{
+  "sorts": [
+    {"id": "trait-de-feu", "nom": "Trait de feu", "niveau": 1, "description": "Une flèche de flammes, que l'armure n'arrête pas.", "effets": [{"type": "blesser", "force": 2, "cible": "adversaire"}]},
+    {"id": "paume-apaisante", "nom": "Paume apaisante", "niveau": 1, "description": "La douleur reflue sous la main, et la plaie se ferme.", "effets": [{"type": "soigner", "force": 2, "cible": "allie"}]},
+    {"id": "lumiere", "nom": "Lumière", "niveau": 1, "description": "Une lueur flotte au-dessus du groupe : rien ne reste caché dans la pièce.", "effets": [{"type": "eclairer", "force": 1, "cible": "groupe", "minutes": 60}]},
+    {"id": "main-invisible", "nom": "Main invisible", "niveau": 1, "description": "Saisir, tourner, arracher, sans rien toucher.", "effets": [{"type": "desarmer", "force": 1, "cible": "adversaire"}, {"type": "ameliorer", "sur": "artisanat", "force": 1, "cible": "soi", "minutes": 30}]},
+
+    {"id": "sommeil", "nom": "Sommeil", "niveau": 2, "description": "Les paupières tombent, les armes aussi.", "effets": [{"type": "endormir", "force": 2, "cible": "adversaire"}]},
+    {"id": "bouclier-de-brume", "nom": "Bouclier de brume", "niveau": 2, "description": "Une brume épaisse se glisse entre les coups et un compagnon.", "effets": [{"type": "ameliorer", "sur": "defense", "force": 10, "cible": "allie", "minutes": 60}, {"type": "ameliorer", "sur": "armure", "force": 1, "cible": "allie", "minutes": 60}]},
+    {"id": "pas-de-chat", "nom": "Pas de chat", "niveau": 2, "description": "Plus une branche ne craque sous les pieds du groupe.", "effets": [{"type": "ameliorer", "sur": "discretion", "force": 2, "cible": "groupe", "minutes": 60}]},
+    {"id": "parler-aux-betes", "nom": "Parler aux bêtes", "niveau": 2, "description": "Elles savent ce qui passe, et ce qui dort, à des lieues à la ronde.", "effets": [{"type": "betes", "force": 1, "cible": "lieu"}]},
+    {"id": "source-claire", "nom": "Source claire", "niveau": 2, "description": "L'eau jaillit de la pierre. Elle remplit les gourdes et rend des forces.", "effets": [{"type": "eau", "force": 1, "cible": "groupe"}, {"type": "soigner", "force": 1, "cible": "groupe"}]},
+
+    {"id": "eclair-en-chaine", "nom": "Éclair en chaîne", "niveau": 3, "description": "La foudre bondit d'un adversaire à un autre.", "effets": [{"type": "blesser", "force": 3, "cible": "deux_adversaires"}]},
+    {"id": "brouillard", "nom": "Brouillard", "niveau": 3, "description": "Le groupe disparaît dans une nappe blanche, et le danger passe à côté.", "effets": [{"type": "eviter_danger", "force": 1, "cible": "groupe"}]},
+    {"id": "serrure-docile", "nom": "Serrure docile", "niveau": 3, "description": "Le verrou cède comme si l'on avait la clé.", "effets": [{"type": "ouvrir", "force": 1, "cible": "lieu"}]},
+    {"id": "langue-de-miel", "nom": "Langue de miel", "niveau": 3, "description": "Jusqu'au soir, chaque mot tombe juste.", "effets": [{"type": "ameliorer", "sur": "persuasion", "force": 3, "cible": "soi", "minutes": 720}]},
+    {"id": "abri", "nom": "Abri", "niveau": 3, "description": "Une maison de lumière pour la nuit : on y dort aussi bien qu'à l'auberge.", "effets": [{"type": "abriter", "force": 1, "cible": "groupe"}]},
+
+    {"id": "guerison", "nom": "Guérison", "niveau": 4, "description": "Les os se ressoudent, les fièvres tombent.", "effets": [{"type": "soigner", "force": 5, "cible": "allie"}, {"type": "guerir", "force": 1, "cible": "allie"}]},
+    {"id": "mur-de-ronces", "nom": "Mur de ronces", "niveau": 4, "description": "Des épines surgissent du sol et tiennent tous les adversaires.", "effets": [{"type": "retenir", "force": 1, "cible": "adversaires"}, {"type": "affaiblir", "force": 2, "cible": "adversaires"}]},
+    {"id": "vent-dans-le-dos", "nom": "Vent dans le dos", "niveau": 4, "description": "Le prochain voyage dure deux fois moins longtemps.", "effets": [{"type": "hater", "force": 1, "cible": "groupe"}]},
+    {"id": "oeil-lointain", "nom": "Œil lointain", "niveau": 4, "description": "Voir au-delà des collines, ou à travers les murs d'un donjon.", "effets": [{"type": "reveler", "force": 2, "cible": "lieu"}]},
+
+    {"id": "souffle-de-vie", "nom": "Souffle de vie", "niveau": 5, "description": "Rappeler quelqu'un qui vient de tomber.", "effets": [{"type": "relever", "force": 4, "cible": "allie"}]},
+    {"id": "passage", "nom": "Passage", "niveau": 5, "description": "Une porte s'ouvre sur un lieu où le groupe est déjà allé.", "effets": [{"type": "rejoindre", "force": 1, "cible": "lieu"}]}
+  ],
+  "objets_magiques": [
+    {"id": "lame-du-givre", "nom": "Lame du givre", "genre": "arme", "base": "epee", "rang": 2, "prix": 240, "description": "L'acier fume de froid, même en plein soleil.", "effets": [{"type": "ameliorer", "sur": "degats", "force": 1}, {"type": "affaiblir", "force": 1, "cible": "adversaire"}], "reserve_max": 6, "recharge": "nuit"},
+    {"id": "arc-de-la-lune", "nom": "Arc de la lune", "genre": "arme", "base": "arc", "rang": 3, "prix": 320, "description": "Sa corde chante la nuit, sans que personne la touche.", "effets": [{"type": "ameliorer", "sur": "degats", "force": 2}, {"type": "ameliorer", "sur": "perception", "force": 1}]},
+    {"id": "hache-du-sanglier", "nom": "Hache du sanglier", "genre": "arme", "base": "hache", "rang": 4, "prix": 520, "description": "Elle pousse en avant celui qui la tient.", "effets": [{"type": "ameliorer", "sur": "force", "force": 1}, {"type": "ameliorer", "sur": "degats", "force": 2}]},
+    {"id": "dagues-jumelles", "nom": "Dagues jumelles", "genre": "arme", "base": "dagues", "rang": 1, "prix": 120, "description": "Lancée, la première attend la seconde.", "effets": [{"type": "ameliorer", "sur": "degats", "force": 1}]},
+    {"id": "masse-du-tonnerre", "nom": "Masse du tonnerre", "genre": "arme", "base": "masse", "rang": 3, "prix": 340, "description": "Chaque coup gronde comme un orage lointain.", "effets": [{"type": "blesser", "force": 1, "cible": "adversaire"}], "reserve_max": 8, "recharge": "nuit"},
+    {"id": "lame-de-braise", "nom": "Lame de braise", "genre": "arme", "base": "lame-runique", "rang": 5, "prix": 900, "description": "Le fourreau ne l'a jamais refroidie.", "effets": [{"type": "ameliorer", "sur": "degats", "force": 2}, {"type": "blesser", "force": 1, "cible": "adversaire"}], "reserve_max": 12, "recharge": "nuit"},
+
+    {"id": "cotte-du-veilleur", "nom": "Cotte du veilleur", "genre": "armure", "base": "mailles", "rang": 2, "prix": 260, "description": "Les mailles tintent quand quelqu'un approche.", "effets": [{"type": "ameliorer", "sur": "armure", "force": 1}, {"type": "ameliorer", "sur": "perception", "force": 1}]},
+    {"id": "cuir-du-lezard", "nom": "Cuir du lézard", "genre": "armure", "base": "cuir", "rang": 1, "prix": 130, "description": "Il prend la couleur des pierres.", "effets": [{"type": "ameliorer", "sur": "defense", "force": 4}, {"type": "ameliorer", "sur": "discretion", "force": 1}]},
+    {"id": "robe-des-etoiles", "nom": "Robe des étoiles", "genre": "armure", "base": "robe", "rang": 3, "prix": 380, "description": "Le ciel d'une autre saison est brodé dans la doublure.", "effets": [{"type": "ameliorer", "sur": "armure", "force": 1}, {"type": "ameliorer", "sur": "pouvoir", "force": 1}]},
+    {"id": "plates-du-geant", "nom": "Plates du géant", "genre": "armure", "base": "plates", "rang": 5, "prix": 950, "description": "Trop grandes pour tout le monde, et pourtant elles vont à chacun.", "effets": [{"type": "ameliorer", "sur": "armure", "force": 1}, {"type": "ameliorer", "sur": "constitution", "force": 2}]},
+
+    {"id": "anneau-du-renard", "nom": "Anneau du renard", "genre": "bijou", "rang": 2, "prix": 220, "description": "Un renard d'argent se mord la queue.", "effets": [{"type": "ameliorer", "sur": "agilite", "force": 1}, {"type": "ameliorer", "sur": "discretion", "force": 1}]},
+    {"id": "amulette-du-chene", "nom": "Amulette du chêne", "genre": "bijou", "rang": 1, "prix": 110, "description": "Un gland de bronze, tiède comme une main.", "effets": [{"type": "ameliorer", "sur": "vie", "force": 4}]},
+    {"id": "bague-du-conteur", "nom": "Bague du conteur", "genre": "bijou", "rang": 1, "prix": 120, "description": "Elle brille quand une histoire commence.", "effets": [{"type": "ameliorer", "sur": "persuasion", "force": 1}]},
+    {"id": "collier-des-sages", "nom": "Collier des sages", "genre": "bijou", "rang": 3, "prix": 340, "description": "Chaque perle murmure dans une langue morte.", "effets": [{"type": "ameliorer", "sur": "intelligence", "force": 1}, {"type": "ameliorer", "sur": "pouvoir", "force": 1}]},
+    {"id": "anneau-de-garde", "nom": "Anneau de garde", "genre": "bijou", "rang": 4, "prix": 480, "description": "Un œil gravé, qui ne se ferme jamais.", "effets": [{"type": "ameliorer", "sur": "defense", "force": 8}]},
+    {"id": "couronne-d-ifs", "nom": "Couronne d'ifs", "genre": "bijou", "rang": 5, "prix": 880, "description": "Elle a appartenu à des rois dont on a oublié le nom.", "effets": [{"type": "ameliorer", "sur": "volonte", "force": 2}, {"type": "ameliorer", "sur": "commandement", "force": 2}]},
+
+    {"id": "elixir-de-l-ours", "nom": "Élixir de l'ours", "genre": "fiole", "rang": 1, "prix": 45, "description": "Un liquide brun, qui sent le miel et la fourrure.", "effets": [{"type": "ameliorer", "sur": "force", "force": 2, "cible": "allie", "minutes": 60}], "usages_max": 1},
+    {"id": "larme-de-chat", "nom": "Larme de chat", "genre": "fiole", "rang": 1, "prix": 45, "description": "Deux gouttes, et la nuit devient grise.", "effets": [{"type": "ameliorer", "sur": "agilite", "force": 2, "cible": "allie", "minutes": 60}, {"type": "ameliorer", "sur": "perception", "force": 1, "cible": "allie", "minutes": 60}], "usages_max": 1},
+    {"id": "sang-de-dragon", "nom": "Sang de dragon", "genre": "fiole", "rang": 3, "prix": 120, "description": "Il bout sans feu. Il en faut peu.", "effets": [{"type": "soigner", "force": 5, "cible": "allie"}, {"type": "guerir", "force": 1, "cible": "allie"}], "usages_max": 2},
+    {"id": "feu-en-bouteille", "nom": "Feu en bouteille", "genre": "fiole", "rang": 2, "prix": 70, "description": "À lancer loin, et vite.", "effets": [{"type": "blesser", "force": 2, "cible": "adversaires"}], "usages_max": 1},
+
+    {"id": "parchemin-de-feu", "nom": "Parchemin du trait de feu", "genre": "parchemin", "rang": 1, "prix": 40, "description": "L'encre est encore chaude.", "sort": "trait-de-feu", "usages_max": 1},
+    {"id": "parchemin-de-brume", "nom": "Parchemin du brouillard", "genre": "parchemin", "rang": 2, "prix": 90, "description": "Les lettres s'effacent quand on les fixe.", "sort": "brouillard", "usages_max": 1},
+    {"id": "parchemin-de-foudre", "nom": "Parchemin de l'éclair en chaîne", "genre": "parchemin", "rang": 3, "prix": 110, "description": "Le papier crépite sous les doigts.", "sort": "eclair-en-chaine", "usages_max": 1},
+    {"id": "parchemin-de-guerison", "nom": "Parchemin de guérison", "genre": "parchemin", "rang": 3, "prix": 130, "description": "Une prière, recopiée cent fois par la même main.", "sort": "guerison", "usages_max": 1},
+    {"id": "parchemin-de-passage", "nom": "Parchemin du passage", "genre": "parchemin", "rang": 4, "prix": 180, "description": "Au centre, une porte dessinée. Elle semble entrouverte.", "sort": "passage", "usages_max": 1},
+
+    {"id": "baton-des-orages", "nom": "Bâton des orages", "genre": "baton", "rang": 4, "prix": 420, "description": "Le bois a été frappé trois fois par la foudre, au même endroit.", "sort": "eclair-en-chaine", "reserve_max": 12, "recharge": "enchanteur"},
+    {"id": "baguette-de-sureau", "nom": "Baguette de sureau", "genre": "baton", "rang": 2, "prix": 190, "description": "Légère, et un peu capricieuse.", "sort": "sommeil", "reserve_max": 9, "recharge": "magicien"},
+    {"id": "baton-du-guerisseur", "nom": "Bâton du guérisseur", "genre": "baton", "rang": 3, "prix": 300, "description": "Des feuilles y poussent encore au printemps.", "sort": "paume-apaisante", "reserve_max": 8, "recharge": "nuit"},
+
+    {"id": "lanterne-eternelle", "nom": "Lanterne éternelle", "genre": "curiosite", "rang": 1, "prix": 90, "description": "Elle brûle sans huile, mais pas sans repos.", "sort": "lumiere", "usages_max": 3, "recharge": "nuit"},
+    {"id": "gourde-de-la-source", "nom": "Gourde de la source", "genre": "curiosite", "rang": 2, "prix": 160, "description": "On entend l'eau courir à l'intérieur.", "sort": "source-claire", "usages_max": 1, "recharge": "nuit"},
+    {"id": "sifflet-des-betes", "nom": "Sifflet des bêtes", "genre": "curiosite", "rang": 2, "prix": 150, "description": "Personne ne l'entend, sauf celles qui viennent.", "sort": "parler-aux-betes", "usages_max": 2, "recharge": "nuit"},
+    {"id": "cle-muette", "nom": "Clé muette", "genre": "curiosite", "rang": 3, "prix": 260, "description": "Elle n'a pas de dents, et aucune serrure ne lui dit non.", "sort": "serrure-docile", "usages_max": 1, "recharge": "nuit"}
+  ]
+}

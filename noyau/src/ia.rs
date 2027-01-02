@@ -758,5 +758,5 @@ pub fn lire_personnage(o: &Options, numero: usize, reponse: &str) -> Option<Fich
     let nom = if nom.is_empty() { t.prenoms.first()?.clone() } else { nom };
     let genre = if f.genre == Genre::NonPrecise { Genre::lire(&lu("genre")).unwrap_or_default() } else { f.genre };
     let race = if f.race.trim().is_empty() { trouver_race(&t.races, &lu("race")).or(t.races.first()).map_or(String::new(), |r| r.id.clone()) } else { f.race.clone() };
-    Some(Fiche { race, race_description: f.race_description.clone(), nom, archetype: a.id.clone(), genre, description: { let d = lu("description"); if d.is_empty() { f.description.clone() } else { d } }, caracs: Some(caracs), competences: Some(competences), traits: f.traits.clone(), traits_ia: crate::apparence::lire_ia(&v) })
+    Some(Fiche { race, race_description: f.race_description.clone(), nom, archetype: a.id.clone(), genre, description: { let d = lu("description"); if d.is_empty() { f.description.clone() } else { d } }, caracs: Some(caracs), competences: Some(competences), sorts: f.sorts.clone(), traits: f.traits.clone(), traits_ia: crate::apparence::lire_ia(&v) })
 }

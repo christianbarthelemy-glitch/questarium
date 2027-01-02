@@ -176,7 +176,7 @@ fn champs_de_jeu() -> Vec<(String, Value)> {
     let mut v = vec![
         ("pv".into(), nombre("Points de vie", "Pour les personnages du groupe")),
         ("pv_max".into(), nombre("Points de vie au maximum", "")),
-        ("energie".into(), nombre("Énergie", "Utilisations du pouvoir jusqu'à la prochaine nuit de repos")),
+        ("energie".into(), nombre("Énergie", "Ce qu'il reste pour lancer des sorts")),
         ("arme".into(), choix("Arme", t.armes.iter().map(|a| a.nom.as_str()).collect())),
         ("armure".into(), choix("Armure", t.armures.iter().map(|a| a.nom.as_str()).collect())),
     ];
@@ -432,7 +432,7 @@ fn fiches_voulues(p: &Partie, objets: bool, races: bool) -> Vec<Voulue> {
         ]);
         champs.insert("pv".into(), h.pv.into());
         champs.insert("energie".into(), h.energie.into());
-        champs.extend(stats(|c| h.carac(c), |c| h.niveau(c), h.pv_max()));
+        champs.extend(stats(|c| h.carac_nue(c), |c| h.niveau_nu(c), h.pv_max_nu()));
         if let Some(x) = h.habitant.and_then(|x| p.monde.habitants.get(x)) {
             // Un habitant recruté garde son caractère et ses souvenirs.
             champs.extend(texte(&[("caractere", &x.temperament), ("voix", &x.voix), ("but", &x.but), ("souvenirs", &x.memoire.join("\n"))]));
