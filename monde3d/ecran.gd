@@ -15,6 +15,9 @@ var texte_carte := Label.new()
 var bouton_carte := Button.new()
 var souffle := Label.new()
 var reste_souffle := 0.0
+var explique := false
+const AIDE_DOIGT := "Glissez un doigt à gauche de l'écran pour marcher, à droite pour regarder."
+const AIDE_CLAVIER := "ZQSD ou les flèches : marcher. Un clic, puis la souris : regarder.\nMaj : courir. E : entrer. R : le récit. Échap : le menu, et rendre la souris."
 var boutons := HBoxContainer.new()
 var courir := Button.new()
 var recit := PanelContainer.new()
@@ -177,6 +180,11 @@ func _faire_le_menu() -> void:
 		if x is Button:
 			x.custom_minimum_size = Vector2(280, 50)
 			x.focus_mode = FOCUS_NONE
+	var aide: Label = titre.call(AIDE_DOIGT if OS.get_name() == "iOS" else AIDE_CLAVIER)
+	aide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	aide.custom_minimum_size = Vector2(280, 0)
+	aide.add_theme_font_size_override("font_size", 14)
+	v.add_child(aide)
 	menu.add_child(v)
 	menu.visible = false
 	add_child(menu)
@@ -190,9 +198,9 @@ func message(s: String) -> void:
 	texte_voile.text = s
 	souffler(s)
 
-func souffler(s: String) -> void:
+func souffler(s: String, duree := 4.0) -> void:
 	souffle.text = s
-	reste_souffle = 4.0
+	reste_souffle = duree
 
 func montrer(e: Dictionary) -> void:
 	ou.text = (e.ou if e.ou else _lieu(int(e.lieu)).get("nom", "")) + "\n" + "%s, %s, %d °C" % [e.contree, e.meteo, int(e.degres)]
@@ -234,6 +242,9 @@ func suivre(delta: float) -> void:
 	position = Vector2.ZERO
 	size = t
 	voile.visible = not jeu.pays.complet
+	if not voile.visible and not explique:
+		explique = true
+		souffler(AIDE_DOIGT if OS.get_name() == "iOS" else AIDE_CLAVIER, 14.0)
 	var m: float = jeu.minutes()
 	heure.text = "Jour %d, %02d h %02d" % [int(jeu.etat.jour) + (1 if m < float(jeu.etat.minutes) - 1.0 else 0), int(m) / 60, int(m) % 60]
 	boutons.position = Vector2(t.x - boutons.size.x - 20, 16)
@@ -243,7 +254,7 @@ func suivre(delta: float) -> void:
 	menu.position = (t - menu.size) / 2
 	recit.position = Vector2(t.x - recit.size.x - 20, 76)
 	reste_souffle -= delta
-	souffle.visible = reste_souffle > 0.0
+	souffle.visible = reste_souffle > 0.0 and not menu.visible
 	souffle.size = Vector2(minf(t.x - 80, 760), 0)
 	souffle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	souffle.position = Vector2((t.x - souffle.size.x) / 2, t.y * 0.20)
@@ -315,5 +326,6 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag:
 		if doigts.get(e.index) == "marche": manette = ((e.position - centre) / 62.0).limit_length(1.0)
 		elif doigts.get(e.index) == "regard": jeu.tourner(e.relative * 1.35)
-	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and not DisplayServer.is_touchscreen_available():
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and e.device != InputEvent.DEVICE_ID_EMULATION:
+		# (Un ordinateur à écran tactile a aussi une souris : seul un vrai clic la capture.)
 		if not jeu.suspendu: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
