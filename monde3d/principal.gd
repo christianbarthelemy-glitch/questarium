@@ -229,6 +229,7 @@ func _notification(quoi: int) -> void:
 func _process(delta: float) -> void:
 	reseau.ecouter()
 	_mesurer(delta)
+	if options.has("rare"): RenderingServer.render_loop_enabled = Engine.get_process_frames() % int(options.rare) == 0
 	if options.has("promenade") and Engine.get_process_frames() % 20 == 0:
 		print("ESSAI image ", Engine.get_process_frames(), " place ", place, " pays ", pays.complet, " pas ", pas, " durée ", snappedf(delta, 0.01))
 	if not place: return

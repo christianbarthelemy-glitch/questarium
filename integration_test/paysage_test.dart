@@ -42,9 +42,10 @@ void main() {
     expect(Jeu.instance.vue!['marchable'], isTrue);
     expect(await Paysage.instance.present(), isTrue, reason: 'le programme 3D doit être là');
 
+    // L'iPad simulé dessine sans carte graphique, une image peut y prendre dix secondes : on n'en dessine qu'une sur quarante.
     Future<void> promenade() async {
       Paysage.instance.mesures = null;
-      expect(await Paysage.instance.ouvrir(essai: const {'promenade': 15, 'qualite': 0}), isNull);
+      expect(await Paysage.instance.ouvrir(essai: {'promenade': 15, 'qualite': 0, if (Platform.isIOS) 'rare': 40}), isNull);
       expect(Paysage.instance.ouvert, isTrue);
       for (var i = 0; i < 3600 && Paysage.instance.ouvert; i++) {
         // Sur iPad, le paysage couvre l'application : Flutter ne dessine plus, et attendre une image bloquerait.
