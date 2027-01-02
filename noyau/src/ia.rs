@@ -149,6 +149,9 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
     monde.push("Groupe du joueur :".into());
     let mut races = std::collections::BTreeSet::new();
     let mut etats = vec![];
+    // Rang dans `monde` de chaque portrait, et sa version sans description : si la place manque,
+    // mieux vaut un portrait court qu'un personnage ou une quête en moins.
+    let (mut portraits, mut courts) = (vec![], vec![]);
     for h in p.groupe.iter().filter(|h| h.etat != Etat::Parti && !h.retire) {
         races.insert(h.race.as_str());
         let etat = match h.etat {
@@ -167,7 +170,10 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
         let desc = if h.description.is_empty() { String::new() } else { format!(" {}", couper(&h.description, 200)) };
         let look = crate::apparence::en_mots(&h.traits);
         let desc = if look.is_empty() { desc } else { format!("{desc} À voir : {look}.") };
-        monde.push(format!("- {}, {}, {}{}. Arme : {arme}. Points forts : {}.{desc}", h.nom, h.genre.mot(), race(p, &h.race, h.genre), h.archetype.to_lowercase(), doues.join(", ").to_lowercase()));
+        let court = format!("- {}, {}, {}{}. Arme : {arme}. Points forts : {}.", h.nom, h.genre.mot(), race(p, &h.race, h.genre), h.archetype.to_lowercase(), doues.join(", ").to_lowercase());
+        portraits.push(monde.len());
+        monde.push(format!("{court}{desc}"));
+        courts.push(court);
         etats.push(format!("- {} : {etat}.{mal}", h.nom));
     }
     let race_connue = |r: &crate::race::Race| format!("Race « {} » : {} {}", r.nom, couper(&r.apparence, 160), couper(&r.particularites, 120));
@@ -265,8 +271,14 @@ pub fn situation(p: &Partie, journal: &[Entree], jusque: u64, taille: usize, fin
     }
 
     let ici = couper(&v.join("\n"), taille * 2 / 3);
-    // Coupé par paliers, pour que la coupe ne bouge pas à chaque action.
-    let mut monde = couper(&monde.join("\n"), ((taille * 2 / 3).saturating_sub(ici.chars().count()) / 400 * 400).max(800));
+    // Par paliers, pour que la coupe ne bouge pas à chaque action.
+    let place = ((taille * 2 / 3).saturating_sub(ici.chars().count()) / 400 * 400).max(1600);
+    for (i, court) in portraits.into_iter().zip(courts).rev() {
+        if monde.iter().map(|l| l.chars().count() + 1).sum::<usize>() > place {
+            monde[i] = court;
+        }
+    }
+    let mut monde = couper(&monde.join("\n"), place);
     // Le passé, du plus récent au plus ancien, tant qu'il reste de la place.
     let mut place = taille.saturating_sub(ici.chars().count() + monde.chars().count());
     let souvenirs = recents(p.souvenirs.iter().enumerate().rev().map(|(i, x)| (i as u64, format!("- {x}"))), place * 35 / 100).join("\n");
