@@ -120,6 +120,13 @@ void main() {
     expect(t.takeException(), isNull);
   }
 
+  /// Attend que [f] soit à l'écran : sur un appareil lent, une page peut s'ouvrir après
+  /// une lecture de fichiers, pendant laquelle rien ne bouge et pumpAndSettle n'attend pas.
+  Future<void> voir(WidgetTester t, Finder f) async {
+    await jusqua(t, () => f.evaluate().isNotEmpty);
+    await t.pumpAndSettle();
+  }
+
   /// QUESTARIUM_CAPTURES : dossier où garder l'écran, aux deux formats d'un iPad mini.
   Future<void> capturer(WidgetTester t, String nom) async {
     final dossier = Platform.environment['QUESTARIUM_CAPTURES'];
@@ -382,7 +389,7 @@ void main() {
 
     // La fiche corrigée par le joueur entre dans la partie.
     await t.tap(find.byTooltip('Univers : fiches des personnages, lieux et quêtes'));
-    await t.pumpAndSettle();
+    await voir(t, find.text('Personnages'));
     await capturer(t, 'univers');
     // Toutes les fiches ne tiennent pas à l'écran d'un iPad : ne garder que les personnages.
     await t.ensureVisible(find.text('Personnages'));
@@ -397,10 +404,12 @@ void main() {
     await capturer(t, 'fiche');
     // L'IA lit le portrait et le décrit, complète la fiche, puis redessine.
     claude.repondre = (s, _) => 'Une femme au regard clair, une mèche blanche.';
+    await voir(t, find.text("Décrire avec l'IA"));
     await t.ensureVisible(find.text("Décrire avec l'IA"));
     await t.pumpAndSettle();
     await t.tap(find.text("Décrire avec l'IA"));
     await t.pumpAndSettle();
+    await voir(t, find.text('Décrire'));
     await t.tap(find.text('Décrire'));
     await jusqua(t, () => find.textContaining('mèche blanche').evaluate().isNotEmpty);
     expect(jsonEncode(claude.demandes.last['messages']), contains('"media_type":"image/png"'));
@@ -411,6 +420,7 @@ void main() {
     await enHaut(t);
     await t.tap(find.text('Générer / compléter'));
     await t.pumpAndSettle();
+    await voir(t, find.text('Compléter'));
     await t.tap(find.text('Compléter'));
     await jusqua(t, () => find.text('Remplir la fiche').evaluate().isNotEmpty);
     await capturer(t, 'completer');
@@ -419,6 +429,7 @@ void main() {
     claude.repondre = (s, _) => s.contains('image generator') ? 'A woman with a white lock of hair.' : 'ERREUR';
     final dessins = dessin.demandes.length;
     await enHaut(t);
+    await voir(t, find.text('Redessiner'));
     await t.ensureVisible(find.text('Redessiner'));
     await t.pumpAndSettle();
     await t.tap(find.text('Redessiner'));
@@ -431,6 +442,7 @@ void main() {
     await enHaut(t);
     await t.tap(find.byType(Tab).first);
     await t.pumpAndSettle();
+    await voir(t, find.widgetWithText(TextField, heros));
     await t.ensureVisible(find.widgetWithText(TextField, heros).first);
     await t.enterText(find.widgetWithText(TextField, heros).first, 'Marguerite');
     await t.pump(const Duration(seconds: 2));
@@ -439,7 +451,7 @@ void main() {
     await t.tap(find.byType(BackButton).last);
     await t.pumpAndSettle();
     await jusqua(t, () => listeDe(jeu.vue!['groupe']).first['nom'] == 'Marguerite');
-    expect(find.byType(TextField), findsOneWidget);
+    await jusqua(t, () => find.byType(TextField).evaluate().length == 1);
     expect(listeDe(jeu.vue!['groupe']).first['description'], contains('mèche blanche'));
 
     // Raconter autrement : le nouveau récit remplace l'ancien.
