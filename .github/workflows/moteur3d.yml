@@ -1,0 +1,54 @@
+name: Moteur 3D
+
+# Fabrique Godot pour Linux, pour l'iPad et pour l'iPad simulé, et garde le résultat : les autres
+# fabrications le reprennent sans le refaire. À relancer si outils/moteur3d/moteur.sh change.
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04 # compatible avec Ubuntu 22.04 et plus récent
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: build/moteur3d/linux
+          key: moteur3d-linux-${{ hashFiles('outils/moteur3d/moteur.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev g++-12
+          CC=gcc-12 CXX=g++-12 outils/moteur3d/moteur.sh linux
+      - run: build/moteur3d/linux/paysage-moteur --version || true
+
+  ipad:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sorte: ipad, mac: macos-26 }
+          - { sorte: simulateur, mac: macos-26 }
+          - { sorte: simulateur, mac: macos-26-intel }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: build/moteur3d/${{ matrix.sorte }}
+          key: moteur3d-${{ matrix.sorte }}-${{ matrix.sorte == 'simulateur' && runner.arch || 'tous' }}-${{ hashFiles('outils/moteur3d/moteur.sh') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: outils/moteur3d/moteur.sh ${{ matrix.sorte }}
+      - run: outils/moteur3d/cadre-ipad.sh ${{ matrix.sorte }} build/cadre
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cadre-${{ matrix.sorte }}-${{ matrix.mac }}
+          path: build/cadre

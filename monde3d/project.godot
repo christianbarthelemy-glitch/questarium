@@ -1,0 +1,48 @@
+; Le paysage de Questarium, vu par les yeux du héros.
+config_version=5
+
+[application]
+
+config/name="Questarium, le paysage"
+run/main_scene="res://principal.tscn"
+config/features=PackedStringArray("4.7", "Mobile")
+config/quit_on_go_back=false
+boot_splash/bg_color=Color(0.16, 0.2, 0.18, 1)
+boot_splash/show_image=false
+run/low_processor_mode=false
+
+[audio]
+
+driver/driver="Dummy"
+
+[debug]
+
+gdscript/warnings/enable=false
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/stretch/mode="disabled"
+window/handheld/orientation=6
+window/ios/hide_home_indicator=true
+window/ios/suppress_ui_gesture=true
+window/energy_saving/keep_screen_on=true
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+pointing/emulate_mouse_from_touch=true
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+renderer/rendering_method.web="gl_compatibility"
+rendering_device/fallback_to_opengl3=true
+textures/vram_compression/import_etc2_astc=false
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/size.mobile=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
+anti_aliasing/quality/msaa_3d=1
+environment/defaults/default_clear_color=Color(0.62, 0.72, 0.78, 1)
